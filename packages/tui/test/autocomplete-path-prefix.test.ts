@@ -129,7 +129,7 @@ describe("buildCompletionValue", () => {
 				isAtPrefix: true,
 				isQuotedPrefix: false,
 			}),
-			'"@my dir/"',
+			'@"my dir/"',
 		);
 	});
 
