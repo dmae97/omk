@@ -16,7 +16,7 @@ export const DEFAULT_FORBIDDEN_RSI_PREFIXES: readonly string[] = [
 	"packages/coding-agent/src/guardrails/",
 	"specs/constitution.md",
 	".github/workflows/",
-	"pesco/",
+	".omk/",
 ];
 
 export interface RsiPatchCandidate {
