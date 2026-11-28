@@ -8,6 +8,7 @@ export interface MemoryPruneResult {
 	readonly removedExpired: number;
 	readonly removedRevoked: number;
 	readonly removedStale: number;
+	readonly removedBudgetEvicted?: number;
 	readonly preservedUnverified: number;
 	readonly kept: number;
 }
@@ -17,6 +18,7 @@ export interface MemoryPruneContext {
 	readonly directory: string;
 	readonly filenames: readonly string[];
 	readonly nowMs: number;
+	readonly maxKeptRecords?: number;
 	readonly hasTombstone: (path: string) => boolean;
 	readonly readPrivateRecord: (path: string) => unknown;
 	readonly readSource?: (
@@ -76,6 +78,7 @@ export function pruneVerifiedMemoryDirectory(ctx: MemoryPruneContext): MemoryPru
 	let removedStale = 0;
 	let preservedUnverified = 0;
 	let kept = 0;
+	const keptVerified: Array<{ readonly recordPath: string; readonly expiresAt: number }> = [];
 	const readSource = ctx.readSource ?? createMemorySourceBatch(ctx.workspaceRoot);
 
 	for (const filename of ctx.filenames) {
@@ -129,10 +132,31 @@ export function pruneVerifiedMemoryDirectory(ctx: MemoryPruneContext): MemoryPru
 			removedStale += 1;
 		} else {
 			if (unverifiable) preservedUnverified += 1;
+			else keptVerified.push({ recordPath, expiresAt: rec.expiresAt });
 			kept += 1;
 		}
 	}
 
-	if (removedExpired + removedRevoked + removedStale > 0) fsyncDirectorySync(ctx.directory);
-	return { removedExpired, removedRevoked, removedStale, preservedUnverified, kept };
+	let removedBudgetEvicted = 0;
+	if (ctx.maxKeptRecords !== undefined && Number.isSafeInteger(ctx.maxKeptRecords) && ctx.maxKeptRecords >= 0) {
+		const excess = kept - ctx.maxKeptRecords;
+		if (excess > 0 && keptVerified.length > 0) {
+			keptVerified.sort((a, b) => a.expiresAt - b.expiresAt);
+			const toEvict = keptVerified.slice(0, Math.min(excess, keptVerified.length));
+			for (const item of toEvict) {
+				unlinkSync(item.recordPath);
+				removedBudgetEvicted += 1;
+				kept -= 1;
+			}
+		}
+	}
+	if (removedExpired + removedRevoked + removedStale + removedBudgetEvicted > 0) fsyncDirectorySync(ctx.directory);
+	return {
+		removedExpired,
+		removedRevoked,
+		removedStale,
+		preservedUnverified,
+		kept,
+		...(ctx.maxKeptRecords !== undefined ? { removedBudgetEvicted } : {}),
+	};
 }
