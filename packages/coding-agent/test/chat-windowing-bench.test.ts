@@ -106,12 +106,7 @@ function stats(times: number[]) {
 }
 
 /** Append one synthetic turn (user + assistant + finished bash tool card). */
-function addTurn(
-	chat: ChatContainer,
-	tools: ToolExecutionComponent[],
-	tui: TUI,
-	i: number,
-): void {
+function addTurn(chat: ChatContainer, tools: ToolExecutionComponent[], tui: TUI, i: number): void {
 	chat.addChild(new UserMessageComponent(`Please look at module ${i} and fix the cache.`));
 	chat.addChild(new AssistantMessageComponent(assistant(reply(i))));
 	const tool = new ToolExecutionComponent(
@@ -171,10 +166,7 @@ describe.skipIf(!enabled)("chat windowing bench", () => {
 		// Seed the prefix like the app does: InteractiveMode applies the
 		// default 50 screens unless TUI_BENCH_SEED overrides it with a line
 		// count.
-		const seedOverride =
-			process.env.TUI_BENCH_SEED === undefined
-				? undefined
-				: Number(process.env.TUI_BENCH_SEED);
+		const seedOverride = process.env.TUI_BENCH_SEED === undefined ? undefined : Number(process.env.TUI_BENCH_SEED);
 		if (seedOverride !== undefined) chat.setPrefixSeed(seedOverride);
 		else chat.setPrefixSeedViewport(DEFAULT_SEED_SCREENS, () => terminal.rows);
 
