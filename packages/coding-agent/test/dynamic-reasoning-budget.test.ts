@@ -49,4 +49,59 @@ describe("P2-1: allocateDynamicReasoningBudget", () => {
 		expect(res.escalationDelta).toBe(-1);
 		expect(res.reasons).toContain("metacog.budget_conserve");
 	});
+
+	it("orders max and ultra above xhigh and never downgrades max to low under high risk + failures (N26)", () => {
+		const allLevels = ["off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
+
+		// High risk + repeated failures + low confidence from max escalates to ultra (+1), never downgrading to low
+		const escalated = allocateDynamicReasoningBudget({
+			baseLevel: "max",
+			availableLevels: allLevels,
+			confidence: 0.2,
+			consecutiveFailures: 3,
+			remainingBudgetFraction: 0.5,
+			riskLevel: "high",
+			verificationStale: true,
+		});
+		expect(escalated.level).toBe("ultra");
+		expect(escalated.escalationDelta).toBe(1);
+
+		// When max is the top available level, escalating from max stays at max (delta 0)
+		const clamped = allocateDynamicReasoningBudget({
+			baseLevel: "max",
+			availableLevels: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+			confidence: 0.2,
+			consecutiveFailures: 3,
+			remainingBudgetFraction: 0.5,
+			riskLevel: "high",
+			verificationStale: false,
+		});
+		expect(clamped.level).toBe("max");
+		expect(clamped.escalationDelta).toBe(0);
+
+		// Budget conservation steps down monotonically: ultra -> max, max -> xhigh
+		const fromUltra = allocateDynamicReasoningBudget({
+			baseLevel: "ultra",
+			availableLevels: allLevels,
+			confidence: 0.95,
+			consecutiveFailures: 0,
+			remainingBudgetFraction: 0.2,
+			riskLevel: "low",
+			verificationStale: false,
+		});
+		expect(fromUltra.level).toBe("max");
+		expect(fromUltra.escalationDelta).toBe(-1);
+
+		const fromMax = allocateDynamicReasoningBudget({
+			baseLevel: "max",
+			availableLevels: allLevels,
+			confidence: 0.95,
+			consecutiveFailures: 0,
+			remainingBudgetFraction: 0.2,
+			riskLevel: "low",
+			verificationStale: false,
+		});
+		expect(fromMax.level).toBe("xhigh");
+		expect(fromMax.escalationDelta).toBe(-1);
+	});
 });

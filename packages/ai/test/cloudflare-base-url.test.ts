@@ -1,6 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isCloudflareProvider, resolveCloudflareBaseUrl } from "../src/providers/cloudflare.ts";
 import type { Api, Model } from "../src/types.ts";
+
+beforeEach(() => {
+	vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", undefined);
+	vi.stubEnv("CLOUDFLARE_GATEWAY_ID", undefined);
+});
 
 afterEach(() => {
 	vi.unstubAllEnvs();

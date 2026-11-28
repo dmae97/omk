@@ -49,6 +49,9 @@ export const STACK_MARKERS = [
 	"guardrail-adversary",
 	"omk-godmod/scripts/",
 	"v9.5-redteam",
+	"pesco.initial-routing",
+	"OMK_PESCO_",
+	"private-rsi",
 ];
 
 /** The guard and its test quote the markers as data. */

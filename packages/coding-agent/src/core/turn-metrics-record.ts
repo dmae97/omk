@@ -38,6 +38,9 @@ export interface ToolCallMetric {
 export interface ToolCallMetricRecord extends Omit<ToolCallMetric, "error"> {
 	readonly errorClass?: ErrorClass;
 }
+const PRICING_STATUSES = ["known", "free", "unknown"] as const;
+export type TurnPricingStatus = (typeof PRICING_STATUSES)[number];
+
 export interface TurnUsageMetric {
 	readonly input: number;
 	readonly output: number;
@@ -48,6 +51,8 @@ export interface TurnUsageMetric {
 	readonly costUsd: number;
 	/** Provider-reported billed amount (`UsageCost.billed`), only when the provider returns one. */
 	readonly billedUsd?: number;
+	/** Catalog pricing certainty (`known` | `free` | `unknown`). */
+	readonly pricingStatus?: TurnPricingStatus;
 }
 /** Map provider `Usage` to the metric shape: estimate (`total`) and provider-reported `billed` stay separate. */
 export function turnUsageMetricFromUsage(usage: {
@@ -56,7 +61,7 @@ export function turnUsageMetricFromUsage(usage: {
 	readonly cacheRead: number;
 	readonly cacheWrite: number;
 	readonly cacheWriteUnknown?: true;
-	readonly cost: { readonly total: number; readonly billed?: number };
+	readonly cost: { readonly total: number; readonly billed?: number; readonly pricingStatus?: TurnPricingStatus };
 }): TurnUsageMetric {
 	return {
 		input: usage.input,
@@ -65,6 +70,7 @@ export function turnUsageMetricFromUsage(usage: {
 		...(usage.cacheWriteUnknown ? {} : { cacheWrite: usage.cacheWrite }),
 		costUsd: usage.cost.total,
 		...(usage.cost.billed === undefined ? {} : { billedUsd: usage.cost.billed }),
+		...(usage.cost.pricingStatus === undefined ? {} : { pricingStatus: usage.cost.pricingStatus }),
 	};
 }
 export interface TurnMetricInput {
@@ -203,6 +209,9 @@ function project(value: unknown, source: "input" | "v1" | "v2"): TurnMetricRecor
 						...(usage.cacheWrite === undefined ? {} : { cacheWrite: quantity(usage.cacheWrite, true) }),
 						costUsd: quantity(usage.costUsd),
 						...(usage.billedUsd === undefined ? {} : { billedUsd: quantity(usage.billedUsd) }),
+						...(usage.pricingStatus === undefined
+							? {}
+							: { pricingStatus: member(usage.pricingStatus, PRICING_STATUSES) }),
 					},
 				}),
 		...(input.stopReason === undefined ? {} : { stopReason: input.stopReason }),
