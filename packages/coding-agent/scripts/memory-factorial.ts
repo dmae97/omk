@@ -213,7 +213,7 @@ export function runMemoryFactorial(options: MemoryFactorialOptions = {}) {
 		tokenAccounting: "fallback-estimate-evaluation-only-not-provider-usage",
 		solver: modelId,
 		limitations: [
-			"Deterministic two-session fixtures, not LLM performance or SCM/PESCO validation.",
+			"Deterministic two-session fixtures, not LLM performance validation.",
 			"Seeds vary facts, not stochastic inference. No inferential confidence interval or significance claim.",
 			"Single-record retrieval does not measure distractor ranking, long-session scaling or accelerator KV.",
 		],

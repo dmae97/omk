@@ -166,12 +166,14 @@ export function runGreedySearch(space: SkillSearchSpace): Set<string> {
 	}
 	const incumbentIds = [...best];
 	for (const evictId of incumbentIds) {
+		if (base.has(evictId)) continue;
 		const eviction = closures.get(evictId) ?? new Set([evictId]);
 		const seed = new Set([...base]);
 		let orphan = false;
 		for (const id of incumbentIds) {
+			if (base.has(id)) continue;
 			if (eviction.has(id)) continue;
-			if (skillOf(id).dependencies.some((dependency) => eviction.has(dependency))) {
+			if (skillOf(id).dependencies.some((dependency) => !base.has(dependency) && eviction.has(dependency))) {
 				orphan = true;
 				break;
 			}
@@ -185,6 +187,7 @@ export function runGreedySearch(space: SkillSearchSpace): Set<string> {
 	while (pruned) {
 		pruned = false;
 		for (const id of [...best]) {
+			if (base.has(id)) continue;
 			const without = new Set(best);
 			without.delete(id);
 			if (feasible(without) && betterValue(value(without), value(best))) {
