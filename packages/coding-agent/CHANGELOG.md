@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.0.1] - 2026-11-28
+
+### Fixed
+
+- Preserved `readOnly` through `verified-bash-adapter` and `SessionBashRuntime.executeVerified` so default persistent `/plan` read-only sessions enforce sandbox write denial.
+- Preserved explicitly requested skills and their transitive dependencies during greedy `skill-search-space` dominance pruning when >12 automatic candidates match.
+- Separated transient disk I/O errors and unverifiable sources from confirmed source-drift / TTL / revocation deletions in `verified-memory-prune.ts` and `VerifiedMemoryStore.retrieve()`.
+- Fixed `allocateDynamicReasoningBudget` level ordering to exhaustively map all `ThinkingLevel` values including `max` and `ultra`.
+- Wired `nowMs` freshness decay through `SessionMemory.enrich()` -> `memoryContextPair()` -> `selectMemoryContext()` on the `v2` memory selection path.
+- Distinguished `"known"`, `"free"`, and `"unknown"` model pricing states in `omk-ai` (`getModelPricingStatus`, `isCostComparableForRouting`, `resolveComparableCostUsd`, `calculateCost`) and `TurnUsageMetric.pricingStatus` so unconfirmed placeholder prices are never treated as free (`$0`).
+- Normalized nested test file paths and Biome formatting in `packages/ai` and `packages/tui`, and isolated Cloudflare env vars in `cloudflare-base-url.test.ts`.
+
+### Added
+
+- Added host-computed policy content hashing, approval/scope/version binding, and deterministic rollback helpers (`reasoning-router-bias-policy.ts`), attributed execution evidence aggregation (`reasoning-router-execution-evidence.ts`), bounded finite bias-snapshot verification (`bias-snapshot-verifier.ts`), and frozen-task promotion gating (`reasoning-router-task-promotion.ts`, `promote-weights.ts --task-evidence`).
+- Hardened `scripts/check-release-surface.mjs` and `scripts/check-private-agent-home.mjs` to scan shipped npm package paths and text content against accidental private-artifact leakage.
+
 ## [3.0.0] - 2026-11-27
 
 ### Added

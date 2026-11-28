@@ -24,10 +24,13 @@ describe("P0-09: zero Pi runtime dependency on default path with notices preserv
 
 describe("P0-10: embedded standalone single-file assets", () => {
 	it("populates dist/bun/embedded-assets.js with current package version and built-in themes", async () => {
+		const pkg = JSON.parse(readFileSync(resolve(REPO_ROOT, "packages/coding-agent/package.json"), "utf8")) as {
+			version: string;
+		};
 		const embeddedPath = resolve(REPO_ROOT, "packages/coding-agent/dist/bun/embedded-assets.js");
 		expect(existsSync(embeddedPath)).toBe(true);
 		const text = readFileSync(embeddedPath, "utf8");
-		expect(text).toContain('"3.0.0"');
+		expect(text).toContain(`"${pkg.version}"`);
 		expect(text).toContain('"dark.json"');
 		expect(text).toContain('"omk-paper-dark.json"');
 	});
