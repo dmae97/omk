@@ -37,6 +37,8 @@ export interface VerifiedBashExecutionRequest {
 	readonly signal?: AbortSignal;
 	/** Optional process env forwarded to BashOperations.exec (session PI_*, spawnHook). */
 	readonly env?: NodeJS.ProcessEnv;
+	/** Forward read-only filesystem enforcement (e.g. /plan mode) to BashOperations.exec. */
+	readonly readOnly?: boolean;
 	/** Optional live output fan-out; receipt capture still runs independently. */
 	readonly onData?: (data: Buffer) => void;
 }
@@ -107,6 +109,7 @@ export async function executeVerifiedBash(
 					...(request.signal !== undefined ? { signal: request.signal } : {}),
 					...(request.timeoutMs !== null ? { timeout: request.timeoutMs / 1000 } : {}),
 					...(request.env !== undefined ? { env: request.env } : {}),
+					...(request.readOnly !== undefined ? { readOnly: request.readOnly } : {}),
 				});
 				if (request.signal?.aborted) {
 					return { status: "aborted", exitCode: null, alreadyRedactedOutput: alreadyRedactedOutput() };
@@ -179,6 +182,7 @@ export function createVerifiedBashOperations(
 				executor: "bash-tool",
 				...(options.signal !== undefined ? { signal: options.signal } : {}),
 				...(options.env !== undefined ? { env: options.env } : {}),
+				...(options.readOnly !== undefined ? { readOnly: options.readOnly } : {}),
 				onData: options.onData,
 			});
 			const status = execution.receipt.core.status;

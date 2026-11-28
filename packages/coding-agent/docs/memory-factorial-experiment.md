@@ -2,7 +2,7 @@
 
 ## Scope and design
 
-Implement the briefing's selected 2×2 experiment only: independent/dependent episodes × memory off/on. The operator selected offline execution. This is a synthetic observability and isolation check using OMK's real source-quote store and V2 selector, not an LLM benchmark, SCM/PESCO implementation, or reproduction of the paper's results.
+Implement the briefing's selected 2×2 experiment only: independent/dependent episodes × memory off/on. The operator selected offline execution. This is a synthetic observability and isolation check using OMK's real source-quote store and V2 selector, not an LLM benchmark or reproduction of the paper's results.
 
 Primary source checked on 2026-10-08: [Persistent Memory in Multi-Agent LLM Inference](https://arxiv.org/html/2610.07782v1), sections 4 and 5. C1 requires proving the memory path ran; C2 requires independent stores; C3 requires the same solver/parser and counterbalanced order; C4 requires repeated runs. The paper's abstract reports +0.015 accuracy with 95% CI [-0.011, +0.046]; this does not establish no memory effect in dependent sessions.
 

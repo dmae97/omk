@@ -7,6 +7,7 @@ import { selectMemoryContext } from "./verified-memory-selection.ts";
 export interface MemorySelectionOptions {
 	readonly mode?: "legacy" | "v2";
 	readonly fits?: (messages: AgentMessage[]) => boolean;
+	readonly nowMs?: number;
 }
 export function memoryContextPair(
 	records: readonly VerifiedMemoryRecord[],
@@ -19,6 +20,6 @@ export function memoryContextPair(
 	if (options.mode !== undefined && options.mode !== "legacy" && options.mode !== "v2")
 		throw new RangeError("memory.invalid_selection_mode");
 	return options.mode === "v2"
-		? selectMemoryContext(records, budget, query, counter, modelId, options.fits)
+		? selectMemoryContext(records, budget, query, counter, modelId, options.fits, options.nowMs)
 		: legacyMemoryContextPair(records, budget, query, counter, modelId);
 }
