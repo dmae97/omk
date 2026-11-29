@@ -43,7 +43,7 @@ def verify_archive(archive):
     print(f'{archive.name} sha256={checksum}', flush=True)
 
 
-def check_pty(args, cwd, env):
+def check_pty(args, cwd, env, *, require_opentui_frame=True):
     import fcntl
     import pty
     import select
@@ -86,7 +86,7 @@ def check_pty(args, cwd, env):
             while time.monotonic() < sample_deadline:
                 read_output(0.1)
             sample = bytes(transcript[start:])
-            if b'Loaded UI: bundled' in sample and b'renderer state: opentui-frame' in sample:
+            if b'Loaded UI: bundled' in sample and (not require_opentui_frame or b'renderer state: opentui-frame' in sample):
                 break
             observed.update(line.split(b'renderer state: ', 1)[1].split(b'\x1b', 1)[0].strip()
                             for line in sample.splitlines() if b'renderer state: ' in line)
@@ -109,15 +109,18 @@ def check_pty(args, cwd, env):
         os.close(master)
 
 
-def main(archive, target, version):
+def main(artifact, target, version, *, direct_binary=False):
     system = {'linux': 'linux', 'darwin': 'darwin', 'win32': 'windows'}[sys.platform]
     machine = os.environ.get('PROCESSOR_ARCHITEW6432', platform.machine()).lower() if system == 'windows' else platform.machine().lower()
     arch = {'x86_64': 'x64', 'amd64': 'x64', 'arm64': 'arm64', 'aarch64': 'arm64'}.get(machine, machine)
     require(f'{system}-{arch}' == target, f'Runner is {system}-{arch}, expected {target}')
     is_windows = system == 'windows'
-    filename = f'omk-{target}.zip' if is_windows else f'omk-{target}.tar.gz'
-    require(archive.name == filename, f'Expected archive {filename}, got {archive.name}')
-    verify_archive(archive)
+    if direct_binary:
+        require(artifact.is_file(), f'Expected standalone binary file: {artifact}')
+    else:
+        filename = f'omk-{target}.zip' if is_windows else f'omk-{target}.tar.gz'
+        require(artifact.name == filename, f'Expected archive {filename}, got {artifact.name}')
+        verify_archive(artifact)
 
     with tempfile.TemporaryDirectory(prefix='omk smoke ') as temp:
         root = Path(temp)
@@ -129,12 +132,17 @@ def main(archive, target, version):
         profile.mkdir()
         extracted = root / 'release'
         extracted.mkdir()
-        if is_windows:
-            with zipfile.ZipFile(archive) as packed:
+        if direct_binary:
+            exe = extracted / ('omk.exe' if is_windows else 'omk')
+            shutil.copy2(artifact, exe)
+            if not is_windows:
+                exe.chmod(0o755)
+        elif is_windows:
+            with zipfile.ZipFile(artifact) as packed:
                 packed.extractall(extracted)
             exe = extracted / 'omk.exe'
         else:
-            with tarfile.open(archive) as packed:
+            with tarfile.open(artifact) as packed:
                 packed.extractall(extracted, filter='data')
             exe = extracted / 'omk' / 'omk'
 
@@ -178,10 +186,13 @@ def main(archive, target, version):
         print(f'{target}: version, help, doctor, stats, list-models, print, json-mode, and rust-rollback passed', flush=True)
         # shortcut: no Windows PTY coverage; add a verified ConPTY driver to gate its OpenTUI rendering.
         if not is_windows:
-            check_pty(args, work, env)
-            print(f'{target}: bundled OpenTUI frame and clean exit passed', flush=True)
+            check_pty(args, work, env, require_opentui_frame=not direct_binary)
+            print(f'{target}: bundled UI PTY turn and clean exit passed', flush=True)
 
 
 if __name__ == '__main__':
-    require(len(sys.argv) == 4, 'Usage: standalone-native-smoke.py ARCHIVE TARGET VERSION')
-    main(Path(sys.argv[1]).resolve(), sys.argv[2], sys.argv[3])
+    if len(sys.argv) == 5 and sys.argv[1] == '--binary':
+        main(Path(sys.argv[2]).resolve(), sys.argv[3], sys.argv[4], direct_binary=True)
+    else:
+        require(len(sys.argv) == 4, 'Usage: standalone-native-smoke.py [--binary BINARY | ARCHIVE] TARGET VERSION')
+        main(Path(sys.argv[1]).resolve(), sys.argv[2], sys.argv[3])

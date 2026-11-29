@@ -1,14 +1,19 @@
 /**
- * Single-generation closed-loop RSI cycle reusing the B12 anytime-valid promotion gate.
- *
- * Lifecycle: boundary check -> observe baseline -> materialize isolated candidate ->
- * measure paired A/B blocks -> evaluate B12 gate -> atomic promote, rollback, or hold -> seal receipt.
+ * Single-generation closed-loop RSI cycle reusing the B12 anytime-valid promotion gate
+ * and optional RRSI proposal/selection regularization (arXiv:2609.24972v3).
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { evaluatePromotion, type PairedBlock, type PromotionPolicy, type PromotionReport } from "./promotion-gate.ts";
+import {
+	evaluateRrsiPreEval,
+	evaluateRrsiSelection,
+	type RrsiSelectionVerdict,
+	type RsiRegularizationConfig,
+	type RsiRegularizationReport,
+} from "./rrsi-regularization.ts";
 
 export const RSI_GENERATION_SCHEMA_VERSION = "omk.rsi.generation.v1" as const;
 
@@ -16,18 +21,25 @@ export const DEFAULT_FORBIDDEN_RSI_PREFIXES: readonly string[] = [
 	"packages/coding-agent/src/guardrails/",
 	"specs/constitution.md",
 	".github/workflows/",
-	"pesco/",
+	".omk/",
 ];
 
 export interface RsiPatchCandidate {
 	readonly targetRelativePath: string;
 	readonly nextContent: string;
 	readonly summary: string;
+	readonly hypothesisKey?: string;
+	readonly components?: readonly string[];
+	readonly editCount?: number;
 }
 
 export interface RsiPairedMeasurement {
 	readonly semanticGate: boolean;
 	readonly blocks: readonly PairedBlock[];
+	readonly incumbentScore?: number;
+	readonly candidateScore?: number;
+	readonly incumbentPolicyTokens?: number;
+	readonly candidatePolicyTokens?: number;
 }
 
 export interface RsiGenerationConfig {
@@ -40,10 +52,16 @@ export interface RsiGenerationConfig {
 		candidateWorkspaceRoot: string,
 	) => Promise<RsiPairedMeasurement> | RsiPairedMeasurement;
 	readonly forbiddenPathPrefixes?: readonly string[];
+	readonly regularization?: RsiRegularizationConfig;
 	readonly now?: () => string;
 }
 
-export type RsiGenerationOutcome = "promoted" | "rolled_back" | "held" | "rejected_boundary";
+export type RsiGenerationOutcome =
+	| "promoted"
+	| "rolled_back"
+	| "held"
+	| "rejected_boundary"
+	| "rejected_regularization";
 
 export interface RsiGenerationReceipt {
 	readonly schemaVersion: typeof RSI_GENERATION_SCHEMA_VERSION;
@@ -57,6 +75,7 @@ export interface RsiGenerationReceipt {
 	readonly reason: string;
 	readonly semanticGate: boolean;
 	readonly promotion: PromotionReport | null;
+	readonly regularization?: RsiRegularizationReport;
 	readonly completedAt: string;
 	readonly receiptDigest: string;
 }
@@ -118,6 +137,36 @@ export async function runRsiGenerationCycle(config: RsiGenerationConfig): Promis
 	const baselineContent = existsSync(pathCheck.resolvedTarget) ? readFileSync(pathCheck.resolvedTarget, "utf8") : "";
 	const baselineSha256 = sha256Text(baselineContent);
 
+	let regReport: RsiRegularizationReport | undefined;
+	if (config.regularization) {
+		const pre = evaluateRrsiPreEval({
+			reg: config.regularization,
+			baselineContent,
+			nextContent: config.candidate.nextContent,
+			editCount: config.candidate.editCount,
+			hypothesisKey: config.candidate.hypothesisKey,
+			components: config.candidate.components,
+		});
+		regReport = pre.report;
+		if (pre.rejectReason) {
+			return sealReceipt({
+				schemaVersion: RSI_GENERATION_SCHEMA_VERSION,
+				generationId: config.generationId,
+				parentDigest: config.parentDigest,
+				targetRelativePath: pathCheck.normalizedRel,
+				baselineSha256,
+				candidateSha256,
+				finalSha256: baselineSha256,
+				outcome: "rejected_regularization",
+				reason: pre.rejectReason,
+				semanticGate: false,
+				promotion: null,
+				regularization: regReport,
+				completedAt: now(),
+			});
+		}
+	}
+
 	const candidateRoot = mkdtempSync(join(tmpdir(), "omk-rsi-candidate-"));
 	let measurement: RsiPairedMeasurement;
 	try {
@@ -130,23 +179,49 @@ export async function runRsiGenerationCycle(config: RsiGenerationConfig): Promis
 	}
 
 	const promotion = evaluatePromotion(measurement.blocks, config.policy, measurement.semanticGate);
+	let selectionVerdict: RrsiSelectionVerdict | null = null;
+	if (config.regularization?.selection && regReport) {
+		selectionVerdict = evaluateRrsiSelection({
+			incumbentScore: measurement.incumbentScore ?? Number.NaN,
+			candidateScore: measurement.candidateScore ?? Number.NaN,
+			bestObservedScore: config.regularization.bestObservedScore ?? measurement.incumbentScore ?? Number.NaN,
+			incumbentPolicyTokens: measurement.incumbentPolicyTokens ?? Number.NaN,
+			candidatePolicyTokens: measurement.candidatePolicyTokens ?? Number.NaN,
+			structuralNovelty: regReport.structuralNovelty,
+			config: config.regularization.selection,
+		});
+		regReport = { ...regReport, selection: selectionVerdict };
+	}
+
 	let outcome: RsiGenerationOutcome;
 	let reason: string;
 	let finalSha256 = baselineSha256;
 
-	if (measurement.semanticGate && promotion.decision === "promote") {
+	if (
+		measurement.semanticGate &&
+		promotion.decision === "promote" &&
+		(!selectionVerdict || selectionVerdict.admissible)
+	) {
 		mkdirSync(dirname(pathCheck.resolvedTarget), { recursive: true });
 		const stagePath = `${pathCheck.resolvedTarget}.rsi.${process.pid}.tmp`;
 		writeFileSync(stagePath, config.candidate.nextContent, "utf8");
 		renameSync(stagePath, pathCheck.resolvedTarget);
 		finalSha256 = candidateSha256;
 		outcome = "promoted";
-		reason = `B12 promote (${promotion.n} paired blocks, semanticGate=true)`;
-	} else if (!measurement.semanticGate || promotion.decision === "harm") {
+		reason = selectionVerdict
+			? `B12+RRSI promote (${promotion.n} paired blocks, ${selectionVerdict.branch})`
+			: `B12 promote (${promotion.n} paired blocks, semanticGate=true)`;
+	} else if (
+		!measurement.semanticGate ||
+		promotion.decision === "harm" ||
+		(selectionVerdict && !selectionVerdict.admissible)
+	) {
 		outcome = "rolled_back";
 		reason = !measurement.semanticGate
 			? "semanticGate failed; candidate rejected and baseline retained"
-			: `B12 harm detected (${promotion.n} paired blocks); baseline retained`;
+			: promotion.decision === "harm"
+				? `B12 harm detected (${promotion.n} paired blocks); baseline retained`
+				: `RRSI selection veto: ${selectionVerdict?.reason ?? "inadmissible"}`;
 	} else {
 		outcome = "held";
 		reason = `B12 noDecision (${promotion.n} paired blocks); baseline retained`;
@@ -164,6 +239,7 @@ export async function runRsiGenerationCycle(config: RsiGenerationConfig): Promis
 		reason,
 		semanticGate: measurement.semanticGate,
 		promotion,
+		...(regReport ? { regularization: regReport } : {}),
 		completedAt: now(),
 	});
 }
