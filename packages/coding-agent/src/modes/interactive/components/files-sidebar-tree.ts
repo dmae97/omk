@@ -56,14 +56,27 @@ export function computePreviewDrawerLayout(termHeight: number): PreviewDrawerLay
 	};
 }
 
+/** What the user actually sees: an open or collapsed sidebar that does not fit the terminal is "narrow". */
+export type FilesSidebarDisplayState = FilesSidebarMode | "narrow";
+
+export function filesSidebarDisplayState(
+	mode: FilesSidebarMode,
+	termWidth: number,
+	termHeight: number,
+): FilesSidebarDisplayState {
+	if (mode === "hidden") return mode;
+	return termWidth < FILES_SIDEBAR_MIN_COLS || termHeight < FILES_SIDEBAR_MIN_ROWS ? "narrow" : mode;
+}
+
 export function filesSidebarGutterWidth(
 	mode: FilesSidebarMode,
 	sidebarWidth: number,
 	termWidth: number,
 	termHeight: number,
 ): number {
-	if (mode === "hidden" || termWidth < FILES_SIDEBAR_MIN_COLS || termHeight < FILES_SIDEBAR_MIN_ROWS) return 0;
-	if (mode === "collapsed") return FILES_SIDEBAR_RAIL_WIDTH;
+	const state = filesSidebarDisplayState(mode, termWidth, termHeight);
+	if (state === "hidden" || state === "narrow") return 0;
+	if (state === "collapsed") return FILES_SIDEBAR_RAIL_WIDTH;
 	return Math.min(sidebarWidth, Math.max(FILES_SIDEBAR_MIN_WIDTH, Math.floor(termWidth * 0.28)));
 }
 

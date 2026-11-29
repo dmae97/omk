@@ -156,6 +156,7 @@ import { ExtensionEditorComponent } from "./components/extension-editor.ts";
 import { ExtensionInputComponent } from "./components/extension-input.ts";
 import { guardExtensionRender } from "./components/extension-render-guard.ts";
 import { ExtensionSelectorComponent } from "./components/extension-selector.ts";
+import { filesSidebarDisplayState } from "./components/files-sidebar-model.ts";
 import { FooterComponent } from "./components/footer.ts";
 import { abortHeadroomVersionProbe, repaintWhenHeadroomVersionResolves } from "./components/headroom-version-probe.ts";
 import { InputReadinessComponent } from "./components/input-readiness.ts";
@@ -875,7 +876,14 @@ export class InteractiveMode {
 				() => this.session,
 				this.footerDataProvider,
 				() => this.ui.viewportTop === 0,
-				() => this.filesSidebar?.model.getMode() ?? "hidden",
+				() =>
+					this.filesSidebar
+						? filesSidebarDisplayState(
+								this.filesSidebar.model.getMode(),
+								this.ui.terminal.columns,
+								this.ui.terminal.rows,
+							)
+						: "hidden",
 				() => this.filesSidebar?.isTodosVisible() ?? true,
 			);
 			this.headerContainer.addChild(this.builtInHeader);
