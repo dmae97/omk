@@ -14,7 +14,6 @@ import {
 	padBoxColumn,
 	semanticBoxTextLine,
 	sidebarRule,
-	textLine,
 } from "./control-panel-box.ts";
 import { compactLede, heroBodyLines, narrowBrandLines } from "./control-panel-brand.ts";
 import {
@@ -129,10 +128,10 @@ function renderCompact(frame: DeckFrame, width: number): string[] {
 	}
 	return [
 		divider(width, theme.bold(OPENING_LABEL), "text", "top"),
-		textLine(width, compactLede()),
+		boxTextLine(width, compactLede()),
 		statusLine(frame, width),
-		textLine(width, frame.content.compactInstructions()),
-		textLine(width, frame.content.compactOnboarding(), "dim"),
+		boxTextLine(width, frame.content.compactInstructions()),
+		boxTextLine(width, frame.content.compactOnboarding(), "dim"),
 		divider(width, "", "borderMuted", "bottom"),
 	];
 }
@@ -240,11 +239,11 @@ function renderExpanded(frame: DeckFrame, width: number): string[] {
 	}
 
 	const lines = [divider(width, theme.bold(OPENING_LABEL), "text", "top"), statusLine(frame, width)];
-	if (width >= 32) lines.push(...narrowBrandLines(width - 4, frame.reveal).map((line) => textLine(width, line)));
+	if (width >= 32) lines.push(...narrowBrandLines(width - 4, frame.reveal).map((line) => boxTextLine(width, line)));
 	lines.push(divider(width, "SYSTEM MAP", "mdHeading"));
-	for (const instruction of content.expandedInstructions().split("\n")) lines.push(textLine(width, instruction));
+	for (const instruction of content.expandedInstructions().split("\n")) lines.push(boxTextLine(width, instruction));
 	lines.push(divider(width, "STARTUP LINK", "muted"));
-	for (const onboardingLine of content.onboarding().split("\n")) lines.push(textLine(width, onboardingLine, "dim"));
+	for (const onboardingLine of content.onboarding().split("\n")) lines.push(boxTextLine(width, onboardingLine, "dim"));
 	lines.push(divider(width, "", "borderMuted", "bottom"));
 	return lines;
 }
@@ -287,5 +286,5 @@ function statusLine({ content, snapshot }: DeckFrame, width: number): string {
 		// Terminal colour setting, not an authority state: neutral colour.
 		`${theme.fg("muted", "ANSI")} ${theme.fg("text", (snapshot.ansiColorState ?? "?").toUpperCase())}`,
 	];
-	return textLine(width, segments.join(theme.fg("dim", " · ")));
+	return boxTextLine(width, segments.join(theme.fg("dim", " · ")));
 }
