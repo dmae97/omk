@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.1] - 2026-11-28
+
+### Changed
+
+- Distinguished `known`, `free`, and `unknown` model pricing states (`ModelPricingStatus`, `getModelPricingStatus`, `isCostComparableForRouting`, `resolveComparableCostUsd`, `UsageCost.pricingStatus`), normalized `cloudflare-base-url.test.ts` path and env isolation.
+
 ## [3.0.0] - 2026-11-26
 
 ### Fixed

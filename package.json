@@ -83,7 +83,7 @@
 	"engines": {
 		"node": ">=22.19.0"
 	},
-	"version": "3.0.0",
+	"version": "3.0.1",
 	"overrides": {
 		"@stryker-mutator/core": {
 			"typed-rest-client": {

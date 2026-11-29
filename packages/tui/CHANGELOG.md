@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.1] - 2026-11-28
+
+### Changed
+
+- Normalized `autocomplete-path-prefix.test.ts` path and Biome formatting so `node --test test/*.test.ts` discovers and runs it cleanly.
+
 ## [3.0.0] - 2026-11-26
 
 ### Added

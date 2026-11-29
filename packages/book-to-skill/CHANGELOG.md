@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.1] - 2026-11-28
+
+### Changed
+
+- Lockstep release with OMK 3.0.1.
+
 ## [3.0.0] - 2026-11-26
 
 - Version alignment only.
