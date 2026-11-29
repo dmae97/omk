@@ -77,14 +77,3 @@ export function backoffDelayMs(packetId: string, retryCount: number, cfg?: Backo
 	const jitter = 0.5 + h / UINT32_MOD;
 	return Math.round(base * jitter);
 }
-
-/**
- * Computes the ISO-8601 "not-before" timestamp by adding `delayMs` milliseconds to `nowIso`.
- * If `nowIso` is not a parseable date, falls back to `Date.now()` so a corrupt stored
- * timestamp can never freeze a packet permanently.
- */
-export function retryNotBefore(nowIso: string, delayMs: number): string {
-	const parsed = Date.parse(nowIso);
-	const t = Number.isNaN(parsed) ? Date.now() : parsed;
-	return new Date(t + delayMs).toISOString();
-}
