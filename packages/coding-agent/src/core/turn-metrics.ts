@@ -70,8 +70,9 @@ export interface TurnMetricsSummary {
 	readonly costIsLowerBound: boolean;
 	readonly compactions: number;
 	readonly failovers: number;
-	readonly compactionCoverage: MetricFieldCoverage;
-	readonly failoverCoverage: MetricFieldCoverage;
+	/** Present only when some turn measured the field; absent means every turn is unmeasured, keeping legacy summaries byte-identical. */
+	readonly compactionCoverage?: MetricFieldCoverage;
+	readonly failoverCoverage?: MetricFieldCoverage;
 	readonly contextCachePlanHitRate?: number;
 	/** Turns where a valid projection's response model differs from the selected model. */
 	readonly provenanceMismatchTurns: number;
@@ -228,16 +229,24 @@ export function summarizeTurnMetrics(lines: readonly string[]): TurnMetricsSumma
 		costIsLowerBound: turnsMissingCacheWrite > 0,
 		compactions,
 		failovers,
-		compactionCoverage: {
-			turnsMeasured: compactionsMeasured,
-			turnsUnknown: mainRecords.length - compactionsMeasured,
-			turnsTotal: mainRecords.length,
-		},
-		failoverCoverage: {
-			turnsMeasured: failoversMeasured,
-			turnsUnknown: mainRecords.length - failoversMeasured,
-			turnsTotal: mainRecords.length,
-		},
+		...(compactionsMeasured > 0
+			? {
+					compactionCoverage: {
+						turnsMeasured: compactionsMeasured,
+						turnsUnknown: mainRecords.length - compactionsMeasured,
+						turnsTotal: mainRecords.length,
+					},
+				}
+			: {}),
+		...(failoversMeasured > 0
+			? {
+					failoverCoverage: {
+						turnsMeasured: failoversMeasured,
+						turnsUnknown: mainRecords.length - failoversMeasured,
+						turnsTotal: mainRecords.length,
+					},
+				}
+			: {}),
 		contextCachePlanHitRate: planObservations === 0 ? undefined : planHits / planObservations,
 		provenanceMismatchTurns,
 		tools,

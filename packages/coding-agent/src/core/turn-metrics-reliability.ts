@@ -30,7 +30,12 @@ export class TurnReliabilityCollector {
 	}
 }
 
-export function formatMeasuredMetricCount(count: number, coverage: MetricFieldCoverage): string {
+export function formatMeasuredMetricCount(
+	count: number,
+	measured: MetricFieldCoverage | undefined,
+	turnsTotal: number,
+): string {
+	const coverage = measured ?? { turnsMeasured: 0, turnsUnknown: turnsTotal, turnsTotal };
 	const formatted = count.toLocaleString("en-US");
 	if (coverage.turnsTotal === 0 || coverage.turnsUnknown === 0) return formatted;
 	if (coverage.turnsMeasured === 0) {

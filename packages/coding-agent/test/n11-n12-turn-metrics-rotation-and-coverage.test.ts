@@ -70,8 +70,9 @@ describe("N12: compaction and failover telemetry wiring and unmeasured/coverage 
 			JSON.stringify(buildTurnMetricRecord(makeTurn({ turnIndex: 1 }))),
 		];
 		const summary = summarizeTurnMetrics(rawLines);
-		expect(summary.compactionCoverage).toEqual({ turnsMeasured: 0, turnsUnknown: 2, turnsTotal: 2 });
-		expect(summary.failoverCoverage).toEqual({ turnsMeasured: 0, turnsUnknown: 2, turnsTotal: 2 });
+		// Absent coverage means every turn is unmeasured; it keeps legacy summaries byte-identical.
+		expect(summary).not.toHaveProperty("compactionCoverage");
+		expect(summary).not.toHaveProperty("failoverCoverage");
 
 		const report = renderStatsReport(summary, "/tmp/turns.jsonl").join("\n");
 		expect(report).toContain("compactions unknown (0/2 measured)");
