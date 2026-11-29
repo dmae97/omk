@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>npm install -g open-multi-agent-kit --ignore-scripts</code> then run <code>omk</code> in your repo ·
+  <code>curl -fsSL https://github.com/dmae97/omk/releases/latest/download/install.sh | sh</code> then run <code>omk</code> in your repo ·
   <a href="#60-second-start">60-second start</a>
 </p>
 
@@ -32,7 +32,8 @@
   <a href="#omkcontrol">TUI workspace (v3.0.0)</a> ·
   <a href="#what-runs-by-default">Default or opt-in?</a> ·
   <a href="#context-cache-and-memory">Context &amp; memory</a> ·
-  <a href="#evidence-and-limits">Evidence and limits</a><br />
+  <a href="#evidence-and-limits">Evidence and limits</a> ·
+  <a href="#release-status-and-limitations">Release status</a><br />
   <a href="#faq">Choosing OMK</a> ·
   <a href="packages/coding-agent/docs/index.md">Documentation</a> ·
   <a href="https://discord.gg/zgCX5uRy4">Discord</a> ·
@@ -49,124 +50,37 @@
   <sub>Terminal IDE workspace in OMK v3.0.0: default-on repository file explorer, line-numbered preview drawer, mouse wheel transcript scrolling, and read-only <code>/plan</code> mode.</sub>
 </p>
 
-<!-- Community PR authors: non-owner, non-bot accounts with a pull request directly in dmae97/omk.
-     Include open, merged, and closed PRs; keep the profiles in alphabetical order. -->
-<h2 align="center">Built with our community</h2>
-
-<p align="center">
-  Thank you to everyone who has opened a pull request directly in OMK.<br />
-  Your time, ideas, and care help this project grow.
-</p>
-
-<table align="center">
-  <tr>
-    <td align="center"><a href="https://github.com/2409324124"><img src="https://avatars.githubusercontent.com/u/89211418?v=4" width="68" height="68" alt="@2409324124" /><br /><sub><strong>2409324124</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/Abhinav3499"><img src="https://avatars.githubusercontent.com/u/143208042?v=4" width="68" height="68" alt="@Abhinav3499" /><br /><sub><strong>Abhinav3499</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/AndreIsraelAO"><img src="https://avatars.githubusercontent.com/u/209568354?v=4" width="68" height="68" alt="@AndreIsraelAO" /><br /><sub><strong>AndreIsraelAO</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/anhnt256"><img src="https://avatars.githubusercontent.com/u/19179293?v=4" width="68" height="68" alt="@anhnt256" /><br /><sub><strong>anhnt256</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/AnushreeKasturi"><img src="https://avatars.githubusercontent.com/u/219416439?v=4" width="68" height="68" alt="@AnushreeKasturi" /><br /><sub><strong>AnushreeKasturi</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/arrafipd"><img src="https://avatars.githubusercontent.com/u/125668433?v=4" width="68" height="68" alt="@arrafipd" /><br /><sub><strong>arrafipd</strong></sub></a></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="https://github.com/dannyward630"><img src="https://avatars.githubusercontent.com/u/71604164?v=4" width="68" height="68" alt="@dannyward630" /><br /><sub><strong>dannyward630</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/HangMine"><img src="https://avatars.githubusercontent.com/u/32837290?v=4" width="68" height="68" alt="@HangMine" /><br /><sub><strong>HangMine</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/imsurya26"><img src="https://avatars.githubusercontent.com/u/219236223?v=4" width="68" height="68" alt="@imsurya26" /><br /><sub><strong>imsurya26</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/joshuaallgaier2-cmd"><img src="https://avatars.githubusercontent.com/u/285511128?v=4" width="68" height="68" alt="@joshuaallgaier2-cmd" /><br /><sub><strong>joshuaallgaier2-cmd</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/laozhej"><img src="https://avatars.githubusercontent.com/u/104217479?v=4" width="68" height="68" alt="@laozhej" /><br /><sub><strong>laozhej</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/lj1166"><img src="https://avatars.githubusercontent.com/u/187236931?v=4" width="68" height="68" alt="@lj1166" /><br /><sub><strong>lj1166</strong></sub></a></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="https://github.com/mikeytenji"><img src="https://avatars.githubusercontent.com/u/316991671?v=4" width="68" height="68" alt="@mikeytenji" /><br /><sub><strong>mikeytenji</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/Muhtasim-Munif-Fahim"><img src="https://avatars.githubusercontent.com/u/204097607?v=4" width="68" height="68" alt="@Muhtasim-Munif-Fahim" /><br /><sub><strong>Muhtasim-Munif-Fahim</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/nova-loop"><img src="https://avatars.githubusercontent.com/u/332996007?v=4" width="68" height="68" alt="@nova-loop" /><br /><sub><strong>nova-loop</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/pemalama12"><img src="https://avatars.githubusercontent.com/u/221099317?v=4" width="68" height="68" alt="@pemalama12" /><br /><sub><strong>pemalama12</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/prascli"><img src="https://avatars.githubusercontent.com/u/11029197?v=4" width="68" height="68" alt="@prascli" /><br /><sub><strong>prascli</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/sanketpatel32"><img src="https://avatars.githubusercontent.com/u/77952740?v=4" width="68" height="68" alt="@sanketpatel32" /><br /><sub><strong>sanketpatel32</strong></sub></a></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="https://github.com/Shellghostt"><img src="https://avatars.githubusercontent.com/u/144815351?v=4" width="68" height="68" alt="@Shellghostt" /><br /><sub><strong>Shellghostt</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/shishir2305"><img src="https://avatars.githubusercontent.com/u/87112493?v=4" width="68" height="68" alt="@shishir2305" /><br /><sub><strong>shishir2305</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/shoaibriazdev"><img src="https://avatars.githubusercontent.com/u/334688131?v=4" width="68" height="68" alt="@shoaibriazdev" /><br /><sub><strong>shoaibriazdev</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/Sudhakar7J"><img src="https://avatars.githubusercontent.com/u/35969068?v=4" width="68" height="68" alt="@Sudhakar7J" /><br /><sub><strong>Sudhakar7J</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/Unluckyathecking"><img src="https://avatars.githubusercontent.com/u/111193970?v=4" width="68" height="68" alt="@Unluckyathecking" /><br /><sub><strong>Unluckyathecking</strong></sub></a></td>
-  </tr>
-</table>
-
-<p align="center">
-  <sub>Open, merged, and closed pull requests · <a href="https://github.com/dmae97/omk/pulls?q=is%3Apr">Explore OMK pull requests</a></sub>
-</p>
-
-<p align="center">
-  <a href="https://adaptorch.com/?utm_source=github&utm_medium=readme&utm_campaign=omk-community">
-    <img
-      src="readmeasset/adaptorch/omk-adaptorch-banner.svg"
-      alt="OMK writes and runs code. AdaptOrch checks what it wrote. correctness_claim: false — it ran, and this is what happened."
-      width="100%"
-    />
-  </a>
-</p>
-
-<p align="center">
-  <strong>OMK writes and runs the code. AdaptOrch checks what it wrote.</strong><br />
-  When an agent's “done” is not enough for your review, AdaptOrch keeps a record of what actually ran
-  and what happened, and every report says <code>correctness_claim=false</code>.<br />
-  <sub>A separate, optional product: OMK never calls it by default.
-  <a href="#omk--adaptorch">How it fits</a> |
-  <a href="https://adaptorch.com/?utm_source=github&utm_medium=readme&utm_campaign=omk-community#pricing">Plans</a> |
-  <a href="https://adaptorch.com/claim-boundary?utm_source=github&utm_medium=readme&utm_campaign=omk-community">Claim boundary</a></sub>
-</p>
-
-<h3 align="center">AdaptOrch on arXiv</h3>
-
-<p align="center">
-  <a href="https://arxiv.org/abs/2602.16873"><img alt="arXiv 2602.16873" src="https://img.shields.io/badge/arXiv-2602.16873-b31b1b?style=flat-square" /></a>
-  <a href="https://adaptorch.com/research/?utm_source=github&utm_medium=readme&utm_campaign=omk-community"><img alt="AdaptOrch research summary" src="https://img.shields.io/badge/adaptorch.com-research-111111?style=flat-square" /></a><br />
-  <em>AdaptOrch: Task-Adaptive Multi-Agent Orchestration in the Era of LLM Performance Convergence</em><br />
-  Geunbin Yu, 2026 · cs.MA
-</p>
-
-The paper routes each task to a parallel, sequential, hierarchical or hybrid
-topology from its dependency graph. It reports 12-23% over static
-single-topology baselines with the same underlying models.
-
-| Benchmark (paper Table 2) | Metric | Single best | AdaptOrch | Gain over single best |
-| :--- | :--- | ---: | ---: | ---: |
-| SWE-bench Verified (500) | pass@1 | 42.8 | **52.6** | +22.9% |
-| GPQA Diamond (198) | accuracy | 46.2 | **53.1** | +14.9% |
-| HotpotQA distractor (500) | F1 | 68.3 | **76.4** | +11.9% |
-
-<sub>Paper-reported results, not reproduced by OMK. Per the paper, a single top model with
-self-consistency voting at the same token budget (Self-MoA, matched) recovers 89% of the gain
-over single best. The paper limits its scope to three benchmarks and notes that results depend
-on decomposition quality. OMK does not call AdaptOrch by default.</sub>
-
----
-
-| **CONTROL** | **CHOICE** | **EVIDENCE** |
-| :--- | :--- | :--- |
-| Keep the work in your terminal and repository. | Switch providers and models in one session. | Define a check before a goal can complete. |
-
-OMK is a lightweight, MIT-licensed AI coding agent for your terminal, written in
-TypeScript. Switch models in one session, add subagents when you need them, and
-mark a goal done only when your own check passes. It is a standalone CLI, so it
-can serve as an open-source alternative to a single-provider agent such as
-Claude Code.
-
-> **OMK 2.0 is released; the Rust core is still in progress.** The 2.0.x
-> versions are regular releases on GitHub and npm. The shipped breaking change is
-> native `omk` package loading. The default agent still runs on Node, and complete
-> Pi removal and Rust/platform acceptance remain open.
-> See [why 2.0.0](#why-200-and-what-changed).
+<!-- TODO: terminal demo GIF goes here (install, `omk`, a `/goal verify` run passing).
+     Record a real session; do not use a mock-up. -->
 
 ## 60-second start
 
-You need Node.js 22.19 or newer and a git repository that has a test command.
+You need a git repository that has a test command. The standalone binary needs
+no Node.js (macOS, Linux):
 
 ```bash
-npm install -g open-multi-agent-kit --ignore-scripts
+curl -fsSL https://github.com/dmae97/omk/releases/latest/download/install.sh | sh
+```
+
+The installer checks the download against the release's `SHA256SUMS` and
+installs to `~/.omk/bin`; add that folder to your `PATH` as it tells you. Then
+start in your repository:
+
+```bash
 cd your-project
 omk
 ```
+
+<details>
+<summary>Install with npm instead (Node.js 22.19 or newer)</summary>
+
+```bash
+npm install -g open-multi-agent-kit --ignore-scripts
+```
+
+Or run `npx --ignore-scripts open-multi-agent-kit` without a global install.
+
+</details>
 
 On the first run OMK opens `/login` (subscription, API key, or local model).
 Then, inside OMK, give it a goal and name the check:
@@ -180,15 +94,22 @@ OMK asks you to approve the command, runs it, and runs it again after each
 settled turn. The goal completes only when it exits 0. Swap `npm test` for your
 project's own check.
 
-No global install? Run `npx --ignore-scripts open-multi-agent-kit`. The
-standalone binary and the setup details are in [Quick start](#quick-start).
-
-<!-- TODO: terminal demo GIF goes here (install, `omk`, a `/goal verify` run passing).
-     Record a real session; do not use a mock-up. -->
+`omk doctor` checks the runtime, credentials, model and sandbox if the first run
+fails. Windows builds and setup details are in [Quick start](#quick-start).
 
 If omk helps you, a ⭐ on GitHub helps other people find it.
 
 ## Why OMK
+
+| **CONTROL** | **CHOICE** | **EVIDENCE** |
+| :--- | :--- | :--- |
+| Keep the work in your terminal and repository. | Switch providers and models in one session. | Define a check before a goal can complete. |
+
+OMK is a lightweight, MIT-licensed AI coding agent for your terminal, written in
+TypeScript. Switch models in one session, add subagents when you need them, and
+mark a goal done only when your own check passes. It is a standalone CLI, so it
+can serve as an open-source alternative to a single-provider agent such as
+Claude Code.
 
 An AI saying “done” is not an acceptance check. With `/goal verify`, you choose
 the command that checks your goal. OMK runs it after each settled turn and
@@ -208,45 +129,11 @@ Choose a model, work on your repository, then switch models with `/model` when
 another one suits the next step. The conversation stays in the same session.
 You can also stop and return later with `/resume` or `omk -c`.
 
-OMK is a standalone CLI, not a plugin for Claude Code or OpenCode. It supports
+OMK supports
 [subscription providers, API keys, and local models](packages/coding-agent/docs/providers.md).
 Start with one agent that reads files, edits code, and runs commands. Add
 subagents or explicit verification workflows when you need them; neither is
 required for your first task.
-
-### Why 2.0.0 and what changed
-
-2.0.0 marks the move to OMK-native packages by default, rather than silently
-loading legacy Pi manifests and substituting Pi SDK imports. That breaks some
-existing extension installations, so the owner declared a milestone version.
-It does not mean the Rust rewrite is complete. The 2.0.x versions are regular
-releases on GitHub and npm, but that release status is not Rust-core acceptance
-evidence. The Rust core work below is still open.
-
-| Area | What shipped in the 2.0.0 milestone | What remains |
-| --- | --- | --- |
-| Native packages | The default manifest dialect is `omk`; Pi-only manifests and imports that relied on implicit aliases no longer load by default | Migrate extension manifests and imports, then check them with `omk package doctor <source>`. Native mode is not proof that every Pi dependency is gone |
-| Extension SDK | Session-scoped models and `registerEntryRenderer()` for display-only persisted entries; optional `omk-speak-like-you-eat` companions | Existing extensions still need migration and compatibility checks |
-| Suggestions and skills | Next-task suggestions with Tab insertion (`OMK_NEXT_SUGGESTIONS`, flag, default off); clause-aware automatic skill selection | These do not enable multi-agent execution or verify an answer |
-| Rust core | K0 contract types and generated TypeScript declarations | Provider, loop, tool and extension-host migration, the K5 headless candidate, and packaged-artifact acceptance on Linux, macOS and Windows |
-
-For native extensions, rename the `pi` manifest key to `omk` and replace legacy
-SDK imports with the matching `open-multi-agent-kit`, `omk-ai`, `omk-tui` or
-`omk-agent-core` API. Do not enable `omk+pi` just to hide migration failures.
-The explicit compatibility adapter remains available for installations that
-choose it; it is not the native migration path or the default.
-
-The standalone download bundles the current JavaScript runtime. Needing no
-separate Node installation does not make it a Rust-owned agent core. The
-opt-in Linux Rust sandbox supervisor is also a separate, bounded capability,
-not the full core. The Rust terminal UI and remaining subsystem ownership follow
-the headless candidate in the existing staged plan. Upstream copyright and
-license notices remain required throughout the port.
-
-See the [migration guide](packages/coding-agent/docs/omk-2-migration.md),
-[Rust core plan](packages/coding-agent/docs/omk-2-rust-core.md) and
-[published milestone notes](https://github.com/dmae97/omk/releases/tag/v2.0.0) for the scope and gates.
-This status note was checked on 2026-11-21; it does not retag or republish 2.0.0.
 
 ### At a glance
 
@@ -271,17 +158,7 @@ and extensions depend on your configuration.
 
 ## Quick start
 
-Install from npm (Node.js 22.19 or newer), then start in your repository:
-
-```bash
-npm install -g open-multi-agent-kit --ignore-scripts
-cd your-project
-omk
-```
-
-Or run `npx --ignore-scripts open-multi-agent-kit` without a global install.
-
-Or install the standalone binary, which needs no Node.js (macOS, Linux):
+Install the standalone binary, which needs no Node.js (macOS, Linux):
 
 ```bash
 curl -fsSL https://github.com/dmae97/omk/releases/latest/download/install.sh | sh
@@ -290,6 +167,16 @@ curl -fsSL https://github.com/dmae97/omk/releases/latest/download/install.sh | s
 The script checks the download against the release's `SHA256SUMS` and installs
 to `~/.omk/bin`; add that folder to your `PATH` as it tells you. Windows builds
 are attached to each [release](https://github.com/dmae97/omk/releases/latest).
+
+Or install from npm (Node.js 22.19 or newer), then start in your repository:
+
+```bash
+npm install -g open-multi-agent-kit --ignore-scripts
+cd your-project
+omk
+```
+
+Or run `npx --ignore-scripts open-multi-agent-kit` without a global install.
 
 1. On a first run OMK opens `/login` for you: sign in with a subscription or an
    API key. An existing Claude Code or Codex CLI login can be reused with
@@ -718,6 +605,52 @@ Not automatically. Subagents require setup, and verification must be part of
 the chosen workflow. Its result covers the declared checks, not all behavior. See
 [what runs by default](#what-runs-by-default) and [evidence and limits](#evidence-and-limits).
 
+## Release status and limitations
+
+> **OMK 3.0.x is the current release; the Rust core is still in progress.**
+> The default agent runs on Node/TypeScript, and native `omk` package loading
+> has been the default since 2.0.0. Complete Pi removal and Rust/platform
+> acceptance, including the K5 headless candidate, remain open. See the
+> [Rust core plan](packages/coding-agent/docs/omk-2-rust-core.md) for the
+> current gates. Scope limits for workflows and benchmarks are in
+> [what runs by default](#what-runs-by-default),
+> [evidence and limits](#evidence-and-limits) and the
+> [verification boundary](#verification-boundary).
+
+### Why 2.0.0 and what changed
+
+2.0.0 marks the move to OMK-native packages by default, rather than silently
+loading legacy Pi manifests and substituting Pi SDK imports. That breaks some
+existing extension installations, so the owner declared a milestone version.
+It does not mean the Rust rewrite is complete. The 2.0.x versions are regular
+releases on GitHub and npm, but that release status is not Rust-core acceptance
+evidence. The Rust core work below is still open.
+
+| Area | What shipped in the 2.0.0 milestone | What remains |
+| --- | --- | --- |
+| Native packages | The default manifest dialect is `omk`; Pi-only manifests and imports that relied on implicit aliases no longer load by default | Migrate extension manifests and imports, then check them with `omk package doctor <source>`. Native mode is not proof that every Pi dependency is gone |
+| Extension SDK | Session-scoped models and `registerEntryRenderer()` for display-only persisted entries; optional `omk-speak-like-you-eat` companions | Existing extensions still need migration and compatibility checks |
+| Suggestions and skills | Next-task suggestions with Tab insertion (`OMK_NEXT_SUGGESTIONS`, flag, default off); clause-aware automatic skill selection | These do not enable multi-agent execution or verify an answer |
+| Rust core | K0 contract types and generated TypeScript declarations | Provider, loop, tool and extension-host migration, the K5 headless candidate, and packaged-artifact acceptance on Linux, macOS and Windows |
+
+For native extensions, rename the `pi` manifest key to `omk` and replace legacy
+SDK imports with the matching `open-multi-agent-kit`, `omk-ai`, `omk-tui` or
+`omk-agent-core` API. Do not enable `omk+pi` just to hide migration failures.
+The explicit compatibility adapter remains available for installations that
+choose it; it is not the native migration path or the default.
+
+The standalone download bundles the current JavaScript runtime. Needing no
+separate Node installation does not make it a Rust-owned agent core. The
+opt-in Linux Rust sandbox supervisor is also a separate, bounded capability,
+not the full core. The Rust terminal UI and remaining subsystem ownership follow
+the headless candidate in the existing staged plan. Upstream copyright and
+license notices remain required throughout the port.
+
+See the [migration guide](packages/coding-agent/docs/omk-2-migration.md),
+[Rust core plan](packages/coding-agent/docs/omk-2-rust-core.md) and
+[published milestone notes](https://github.com/dmae97/omk/releases/tag/v2.0.0) for the scope and gates.
+This status note was checked on 2026-11-21; it does not retag or republish 2.0.0.
+
 ## Recent releases
 
 <details>
@@ -784,6 +717,53 @@ Release notes live in [RELEASE_NOTES_v2.0.4.md](.github/RELEASE_NOTES_v2.0.4.md)
 
 </details>
 
+<!-- Community PR authors: non-owner, non-bot accounts with a pull request directly in dmae97/omk.
+     Include open, merged, and closed PRs; keep the profiles in alphabetical order. -->
+<h2 align="center">Built with our community</h2>
+
+<p align="center">
+  Thank you to everyone who has opened a pull request directly in OMK.<br />
+  Your time, ideas, and care help this project grow.
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center"><a href="https://github.com/2409324124"><img src="https://avatars.githubusercontent.com/u/89211418?v=4" width="68" height="68" alt="@2409324124" /><br /><sub><strong>2409324124</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/Abhinav3499"><img src="https://avatars.githubusercontent.com/u/143208042?v=4" width="68" height="68" alt="@Abhinav3499" /><br /><sub><strong>Abhinav3499</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/AndreIsraelAO"><img src="https://avatars.githubusercontent.com/u/209568354?v=4" width="68" height="68" alt="@AndreIsraelAO" /><br /><sub><strong>AndreIsraelAO</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/anhnt256"><img src="https://avatars.githubusercontent.com/u/19179293?v=4" width="68" height="68" alt="@anhnt256" /><br /><sub><strong>anhnt256</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/AnushreeKasturi"><img src="https://avatars.githubusercontent.com/u/219416439?v=4" width="68" height="68" alt="@AnushreeKasturi" /><br /><sub><strong>AnushreeKasturi</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/arrafipd"><img src="https://avatars.githubusercontent.com/u/125668433?v=4" width="68" height="68" alt="@arrafipd" /><br /><sub><strong>arrafipd</strong></sub></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/dannyward630"><img src="https://avatars.githubusercontent.com/u/71604164?v=4" width="68" height="68" alt="@dannyward630" /><br /><sub><strong>dannyward630</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/HangMine"><img src="https://avatars.githubusercontent.com/u/32837290?v=4" width="68" height="68" alt="@HangMine" /><br /><sub><strong>HangMine</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/imsurya26"><img src="https://avatars.githubusercontent.com/u/219236223?v=4" width="68" height="68" alt="@imsurya26" /><br /><sub><strong>imsurya26</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/joshuaallgaier2-cmd"><img src="https://avatars.githubusercontent.com/u/285511128?v=4" width="68" height="68" alt="@joshuaallgaier2-cmd" /><br /><sub><strong>joshuaallgaier2-cmd</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/laozhej"><img src="https://avatars.githubusercontent.com/u/104217479?v=4" width="68" height="68" alt="@laozhej" /><br /><sub><strong>laozhej</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/lj1166"><img src="https://avatars.githubusercontent.com/u/187236931?v=4" width="68" height="68" alt="@lj1166" /><br /><sub><strong>lj1166</strong></sub></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/mikeytenji"><img src="https://avatars.githubusercontent.com/u/316991671?v=4" width="68" height="68" alt="@mikeytenji" /><br /><sub><strong>mikeytenji</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/Muhtasim-Munif-Fahim"><img src="https://avatars.githubusercontent.com/u/204097607?v=4" width="68" height="68" alt="@Muhtasim-Munif-Fahim" /><br /><sub><strong>Muhtasim-Munif-Fahim</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/nova-loop"><img src="https://avatars.githubusercontent.com/u/332996007?v=4" width="68" height="68" alt="@nova-loop" /><br /><sub><strong>nova-loop</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/pemalama12"><img src="https://avatars.githubusercontent.com/u/221099317?v=4" width="68" height="68" alt="@pemalama12" /><br /><sub><strong>pemalama12</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/prascli"><img src="https://avatars.githubusercontent.com/u/11029197?v=4" width="68" height="68" alt="@prascli" /><br /><sub><strong>prascli</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/sanketpatel32"><img src="https://avatars.githubusercontent.com/u/77952740?v=4" width="68" height="68" alt="@sanketpatel32" /><br /><sub><strong>sanketpatel32</strong></sub></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Shellghostt"><img src="https://avatars.githubusercontent.com/u/144815351?v=4" width="68" height="68" alt="@Shellghostt" /><br /><sub><strong>Shellghostt</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/shishir2305"><img src="https://avatars.githubusercontent.com/u/87112493?v=4" width="68" height="68" alt="@shishir2305" /><br /><sub><strong>shishir2305</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/shoaibriazdev"><img src="https://avatars.githubusercontent.com/u/334688131?v=4" width="68" height="68" alt="@shoaibriazdev" /><br /><sub><strong>shoaibriazdev</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/Sudhakar7J"><img src="https://avatars.githubusercontent.com/u/35969068?v=4" width="68" height="68" alt="@Sudhakar7J" /><br /><sub><strong>Sudhakar7J</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/Unluckyathecking"><img src="https://avatars.githubusercontent.com/u/111193970?v=4" width="68" height="68" alt="@Unluckyathecking" /><br /><sub><strong>Unluckyathecking</strong></sub></a></td>
+  </tr>
+</table>
+
+<p align="center">
+  <sub>Open, merged, and closed pull requests · <a href="https://github.com/dmae97/omk/pulls?q=is%3Apr">Explore OMK pull requests</a></sub>
+</p>
+
 ## Contributing
 
 Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -824,6 +804,50 @@ projects stands. Thank you.
 AdaptOrch is a separate, optional product and is not called by default. See
 [OMK + AdaptOrch](packages/coding-agent/docs/omk-adaptorch.md) for the optional integration and
 [TRADEMARKS.md](TRADEMARKS.md) for the name and marks.
+
+<p align="center">
+  <a href="https://adaptorch.com/?utm_source=github&utm_medium=readme&utm_campaign=omk-community">
+    <img
+      src="readmeasset/adaptorch/omk-adaptorch-banner.svg"
+      alt="OMK writes and runs code. AdaptOrch checks what it wrote. correctness_claim: false — it ran, and this is what happened."
+      width="100%"
+    />
+  </a>
+</p>
+
+<p align="center">
+  <strong>OMK writes and runs the code. AdaptOrch checks what it wrote.</strong><br />
+  When an agent's “done” is not enough for your review, AdaptOrch keeps a record of what actually ran
+  and what happened, and every report says <code>correctness_claim=false</code>.<br />
+  <sub>A separate, optional product: OMK never calls it by default.
+  <a href="#omk--adaptorch">How it fits</a> |
+  <a href="https://adaptorch.com/?utm_source=github&utm_medium=readme&utm_campaign=omk-community#pricing">Plans</a> |
+  <a href="https://adaptorch.com/claim-boundary?utm_source=github&utm_medium=readme&utm_campaign=omk-community">Claim boundary</a></sub>
+</p>
+
+<h3 align="center">AdaptOrch on arXiv</h3>
+
+<p align="center">
+  <a href="https://arxiv.org/abs/2602.16873"><img alt="arXiv 2602.16873" src="https://img.shields.io/badge/arXiv-2602.16873-b31b1b?style=flat-square" /></a>
+  <a href="https://adaptorch.com/research/?utm_source=github&utm_medium=readme&utm_campaign=omk-community"><img alt="AdaptOrch research summary" src="https://img.shields.io/badge/adaptorch.com-research-111111?style=flat-square" /></a><br />
+  <em>AdaptOrch: Task-Adaptive Multi-Agent Orchestration in the Era of LLM Performance Convergence</em><br />
+  Geunbin Yu, 2026 · cs.MA
+</p>
+
+The paper routes each task to a parallel, sequential, hierarchical or hybrid
+topology from its dependency graph. It reports 12-23% over static
+single-topology baselines with the same underlying models.
+
+| Benchmark (paper Table 2) | Metric | Single best | AdaptOrch | Gain over single best |
+| :--- | :--- | ---: | ---: | ---: |
+| SWE-bench Verified (500) | pass@1 | 42.8 | **52.6** | +22.9% |
+| GPQA Diamond (198) | accuracy | 46.2 | **53.1** | +14.9% |
+| HotpotQA distractor (500) | F1 | 68.3 | **76.4** | +11.9% |
+
+<sub>Paper-reported results, not reproduced by OMK. Per the paper, a single top model with
+self-consistency voting at the same token budget (Self-MoA, matched) recovers 89% of the gain
+over single best. The paper limits its scope to three benchmarks and notes that results depend
+on decomposition quality. OMK does not call AdaptOrch by default.</sub>
 
 ## License
 
