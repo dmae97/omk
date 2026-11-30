@@ -157,7 +157,7 @@ Use `/goal <objective>` to create or update the durable goal for the current wor
 
 | Safeguard | Behavior | Opt out |
 | --- | --- | --- |
-| Identical-loop guard | Warns from the third consecutive identical tool call and blocks the sixth | `OMK_IDENTICAL_LOOP=0` |
+| Identical-loop guard | Warns from the third consecutive identical tool call, or the third repeat of a two- or three-call cycle with the same args, and blocks the sixth | `OMK_IDENTICAL_LOOP=0` |
 | Tool-pair repair | Removes unmatched tool-use and tool-result blocks from outbound context | `OMK_TOOL_PAIR_REPAIR=0` |
 | Model prompt presets | Adds model-specific execution guidance for GPT-6 Astra and supported Claude, Kimi, GLM, and Grok models | `OMK_PROMPT_PRESET=0` |
 | DeepSeek engine | Adds DeepSeek-only guidance and prunes oversized successful tool results in outbound context at 80% context pressure; original history stays intact | `OMK_DEEPSEEK_HARNESS=0` |
