@@ -23,7 +23,7 @@ Registered extension commands without an explicit run budget do not open an infe
 ## Other behavior changes
 
 - Print and JSON modes exit `1` when the final response reaches the output-token limit. Text mode retains the partial response and writes a warning to stderr.
-- `PI_CLIPBOARD_OSC52=1` also sends copied text to the terminal after a successful local clipboard write, even without SSH markers.
+- `OMK_CLIPBOARD_OSC52=1` (legacy alias `PI_CLIPBOARD_OSC52=1`) also sends copied text to the terminal after a successful local clipboard write, even without SSH markers.
 - Resource include/exclude and forced exact patterns expand home-relative `~` paths.
 - MCP structured content preserves arrays, primitives and `null`, while rejecting non-JSON values. Existing result-content validation remains in place.
 - Summarization input omits thinking blocks without mutating retained session messages.
