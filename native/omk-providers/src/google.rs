@@ -1,14 +1,16 @@
 //! Bounded port of packages/ai/src/providers/google.ts buildParams and the text-only part of
-//! google-shared.ts convertMessages (MIT; root LICENSE/NOTICE). Request bytes only: no client,
-//! response parser, images, tool calls/results, thinking replay or Vertex.
+//! google-shared.ts convertMessages with the transform-messages.ts tool-result repair (MIT; root
+//! LICENSE/NOTICE). Request bytes only: no client, response parser, images, thought signatures,
+//! thinking replay, cross-model id normalization or Vertex.
 use crate::{
     openai_completions::endpoint,
     request::{Tool, compact_raw},
-    request_history::nonblank,
+    request_history::{blank, nonblank},
     tool_schema,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
+use std::collections::HashSet;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -25,11 +27,85 @@ pub struct Input {
     tool_choice: Option<Mode>,
     thinking: Option<Thinking>,
 }
+/// Flat wire shape, so raw tool arguments are never buffered by a tagged enum.
 #[derive(Deserialize)]
-#[serde(tag = "role", rename_all = "lowercase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawMessage {
+    role: Role,
+    content: Box<RawValue>,
+    stop_reason: Option<Finish>,
+    tool_call_id: Option<String>,
+    tool_name: Option<String>,
+    is_error: Option<bool>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Role {
+    User,
+    Assistant,
+    ToolResult,
+}
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
+enum Finish {
+    Stop,
+    Length,
+    ToolUse,
+    Error,
+    Aborted,
+}
+#[derive(Deserialize)]
+#[serde(try_from = "RawMessage")]
 enum Message {
-    User { content: UserContent },
-    Assistant { content: Vec<Block> },
+    User(UserContent),
+    /// Errored and aborted turns are dropped with their tool results, as transform-messages.ts does.
+    Assistant {
+        blocks: Vec<AssistantBlock>,
+        dropped: bool,
+    },
+    ToolResult {
+        id: String,
+        name: String,
+        text: String,
+        is_error: bool,
+    },
+}
+impl TryFrom<RawMessage> for Message {
+    type Error = String;
+    fn try_from(m: RawMessage) -> Result<Self, String> {
+        let content = m.content.get();
+        let json = |e: serde_json::Error| e.to_string();
+        let tool_fields = m.tool_call_id.is_some() || m.tool_name.is_some() || m.is_error.is_some();
+        match m.role {
+            Role::User if m.stop_reason.is_none() && !tool_fields => {
+                Ok(Self::User(serde_json::from_str(content).map_err(json)?))
+            }
+            Role::Assistant if !tool_fields => Ok(Self::Assistant {
+                blocks: serde_json::from_str(content).map_err(json)?,
+                dropped: matches!(m.stop_reason, Some(Finish::Error | Finish::Aborted)),
+            }),
+            Role::ToolResult if m.stop_reason.is_none() => {
+                let (Some(id), Some(name), Some(is_error)) =
+                    (m.tool_call_id, m.tool_name, m.is_error)
+                else {
+                    return Err("tool result needs toolCallId, toolName and isError".into());
+                };
+                let blocks: Vec<Block> = serde_json::from_str(content).map_err(json)?;
+                let text = blocks
+                    .iter()
+                    .map(Block::text)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                Ok(Self::ToolResult {
+                    id,
+                    name,
+                    text,
+                    is_error,
+                })
+            }
+            _ => Err("field not valid for this role".into()),
+        }
+    }
 }
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -46,6 +122,50 @@ impl Block {
     fn text(&self) -> &str {
         match self {
             Self::Text { text } => text,
+        }
+    }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBlock {
+    r#type: Kind,
+    text: Option<String>,
+    id: Option<String>,
+    name: Option<String>,
+    arguments: Option<Box<RawValue>>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Kind {
+    Text,
+    ToolCall,
+}
+#[derive(Deserialize)]
+#[serde(try_from = "RawBlock")]
+enum AssistantBlock {
+    Text(String),
+    Call {
+        id: String,
+        name: String,
+        args: Box<RawValue>,
+    },
+}
+impl TryFrom<RawBlock> for AssistantBlock {
+    type Error = String;
+    fn try_from(b: RawBlock) -> Result<Self, String> {
+        match (b.r#type, b.text, b.id, b.name, b.arguments) {
+            (Kind::Text, Some(text), None, None, None) => Ok(Self::Text(text)),
+            (Kind::ToolCall, None, Some(id), Some(name), Some(raw)) => {
+                // Validates the whole value (including lone surrogates) before the order-preserving re-emit.
+                let value: Value = serde_json::from_str(raw.get()).map_err(|e| e.to_string())?;
+                if !value.is_object() {
+                    return Err("tool call arguments must be a JSON object".into());
+                }
+                let args = RawValue::from_string(tool_schema::js_reparse(&raw)?)
+                    .map_err(|e| e.to_string())?;
+                Ok(Self::Call { id, name, args })
+            }
+            _ => Err("unsupported assistant block".into()),
         }
     }
 }
@@ -75,8 +195,39 @@ enum Level {
 }
 
 #[derive(Serialize)]
-struct Part<'a> {
-    text: &'a str,
+#[serde(untagged)]
+enum Part<'a> {
+    Text {
+        text: &'a str,
+    },
+    Call {
+        #[serde(rename = "functionCall")]
+        call: Call<'a>,
+    },
+    Response {
+        #[serde(rename = "functionResponse")]
+        response: Response<'a>,
+    },
+}
+#[derive(Serialize)]
+struct Call<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<&'a str>,
+    args: &'a RawValue,
+    name: &'a str,
+}
+#[derive(Serialize)]
+struct Response<'a> {
+    name: &'a str,
+    response: Outcome<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<&'a str>,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Outcome<'a> {
+    Output(&'a str),
+    Error(&'a str),
 }
 #[derive(Serialize)]
 struct Content<'a> {
@@ -144,32 +295,151 @@ struct Body<'a> {
     generation_config: GenerationConfig,
 }
 
-fn contents(messages: &[Message]) -> Vec<Content<'_>> {
-    fn text(block: &Block) -> Part<'_> {
-        Part { text: block.text() }
+/// A replayed turn after transform-messages.ts drops, synthesizes and trims tool results.
+enum Turn<'a> {
+    User(&'a UserContent),
+    Model(&'a [AssistantBlock]),
+    Result {
+        id: &'a str,
+        name: &'a str,
+        text: &'a str,
+        is_error: bool,
+    },
+}
+
+fn repair(messages: &[Message]) -> Vec<Turn<'_>> {
+    let mut out = Vec::new();
+    let mut pending: Vec<(&str, &str)> = Vec::new();
+    let mut answered: HashSet<&str> = HashSet::new();
+    let mut live: HashSet<&str> = HashSet::new();
+    fn flush<'a>(
+        out: &mut Vec<Turn<'a>>,
+        pending: &mut Vec<(&'a str, &'a str)>,
+        answered: &mut HashSet<&'a str>,
+    ) {
+        for (id, name) in pending.drain(..) {
+            if !answered.contains(id) {
+                out.push(Turn::Result {
+                    id,
+                    name,
+                    text: "No result provided",
+                    is_error: true,
+                });
+            }
+        }
+        answered.clear();
     }
-    messages
-        .iter()
-        .filter_map(|message| {
-            let (parts, role): (Vec<Part<'_>>, _) = match message {
-                Message::User {
-                    content: UserContent::String(text),
-                } => (vec![Part { text }], "user"),
-                Message::User {
-                    content: UserContent::Blocks(blocks),
-                } => (blocks.iter().map(text).collect(), "user"),
-                Message::Assistant { content } => (
-                    content
-                        .iter()
-                        .filter(|block| nonblank(block.text()))
-                        .map(text)
-                        .collect(),
-                    "model",
-                ),
-            };
-            (!parts.is_empty()).then_some(Content { parts, role })
-        })
-        .collect()
+    for message in messages {
+        match message {
+            Message::Assistant { blocks, dropped } => {
+                flush(&mut out, &mut pending, &mut answered);
+                if *dropped {
+                    continue;
+                }
+                for block in blocks {
+                    if let AssistantBlock::Call { id, name, .. } = block {
+                        pending.push((id, name));
+                        if !id.is_empty() {
+                            live.insert(id);
+                        }
+                    }
+                }
+                out.push(Turn::Model(blocks));
+            }
+            Message::ToolResult {
+                id,
+                name,
+                text,
+                is_error,
+            } => {
+                let id = id.trim_matches(blank);
+                if id.is_empty() || !live.contains(id) {
+                    continue;
+                }
+                answered.insert(id);
+                out.push(Turn::Result {
+                    id,
+                    name,
+                    text,
+                    is_error: *is_error,
+                });
+            }
+            Message::User(content) => {
+                flush(&mut out, &mut pending, &mut answered);
+                out.push(Turn::User(content));
+            }
+        }
+    }
+    flush(&mut out, &mut pending, &mut answered);
+    out
+}
+
+/// google-shared.ts: ids only for models served through Google that require them.
+fn requires_tool_call_id(model: &str) -> bool {
+    model.starts_with("claude-") || model.starts_with("gpt-oss-")
+}
+
+fn contents<'a>(messages: &'a [Message], model: &str) -> Vec<Content<'a>> {
+    let with_id = requires_tool_call_id(model);
+    let mut out: Vec<Content<'a>> = Vec::new();
+    for turn in repair(messages) {
+        let (parts, role): (Vec<Part<'a>>, _) = match turn {
+            Turn::User(UserContent::String(text)) => (vec![Part::Text { text }], "user"),
+            Turn::User(UserContent::Blocks(blocks)) => (
+                blocks
+                    .iter()
+                    .map(|b| Part::Text { text: b.text() })
+                    .collect(),
+                "user",
+            ),
+            Turn::Model(blocks) => (
+                blocks
+                    .iter()
+                    .filter_map(|block| match block {
+                        AssistantBlock::Text(text) => nonblank(text).then_some(Part::Text { text }),
+                        AssistantBlock::Call { id, name, args } => Some(Part::Call {
+                            call: Call {
+                                id: with_id.then_some(id.as_str()),
+                                args,
+                                name,
+                            },
+                        }),
+                    })
+                    .collect(),
+                "model",
+            ),
+            Turn::Result {
+                id,
+                name,
+                text,
+                is_error,
+            } => {
+                let part = Part::Response {
+                    response: Response {
+                        name,
+                        response: if is_error {
+                            Outcome::Error(text)
+                        } else {
+                            Outcome::Output(text)
+                        },
+                        id: with_id.then_some(id),
+                    },
+                };
+                // Consecutive function responses share one user turn.
+                if let Some(last) = out.last_mut().filter(|c| {
+                    c.role == "user" && c.parts.iter().any(|p| matches!(p, Part::Response { .. }))
+                }) {
+                    last.parts.push(part);
+                    continue;
+                }
+                (vec![part], "user")
+            }
+        };
+        if !parts.is_empty() {
+            out.push(Content { parts, role });
+        }
+    }
+    out
 }
 
 /// Every index where `prefix` occurs, followed by the rest of `id`.
@@ -273,9 +543,9 @@ pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
         .into_iter()
         .collect();
     let body = Body {
-        contents: contents(&input.messages),
+        contents: contents(&input.messages, model),
         system_instruction: (!input.system.is_empty()).then(|| Content {
-            parts: vec![Part {
+            parts: vec![Part::Text {
                 text: &input.system,
             }],
             role: "user",
