@@ -8,10 +8,10 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
-import { isAbsolute, join, normalize, sep } from "node:path";
+import { lstatSync, readFileSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
+import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 
-/** Relative path to the SHA-256 of its bytes, or `missing`. */
+/** Relative path to its state (see `pathState`): a SHA-256, `missing`, `symlink:<target>` or `special`. */
 export type LockedPathSnapshot = ReadonlyMap<string, string>;
 
 export const GOAL_LOCK_MAX_FILES = 10_000;
@@ -54,27 +54,63 @@ function gitListFiles(cwd: string, pathspecs: readonly string[]): string[] {
 	return out.split("\0").filter((path) => path.length > 0);
 }
 
-function digestOf(path: string): string {
+function errorCode(error: unknown): string {
+	const code = (error as NodeJS.ErrnoException | undefined)?.code;
+	return typeof code === "string" ? code : "unknown";
+}
+
+/** True when `path`'s parent directory resolves inside `root`, so reading `path` stays in the workspace. */
+function parentInside(root: string, path: string): boolean {
 	try {
-		return createHash("sha256").update(readFileSync(path)).digest("hex");
-	} catch {
-		return "missing";
+		const parent = realpathSync.native(dirname(path));
+		return parent === root || parent.startsWith(`${root}${sep}`);
+	} catch (error) {
+		// A missing parent cannot lead outside; any other failure is not provably safe.
+		return errorCode(error) === "ENOENT";
 	}
 }
 
-/** Resolve and hash the locked files now. Throws when a path escapes the workspace or git cannot list a directory. */
+/**
+ * The state of one locked path without following links: the SHA-256 of a regular
+ * file, `missing`, `symlink:<target>`, `special` (FIFO, socket, device, directory),
+ * or `unsafe:<reason>` when it resolves outside the workspace or cannot be read.
+ */
+function pathState(root: string, rel: string): string {
+	const path = join(root, rel);
+	if (!parentInside(root, path)) return "unsafe:outside";
+	let stats: Stats;
+	try {
+		stats = lstatSync(path);
+	} catch (error) {
+		const code = errorCode(error);
+		return code === "ENOENT" || code === "ENOTDIR" ? "missing" : `unsafe:${code}`;
+	}
+	if (stats.isSymbolicLink()) return `symlink:${readlinkSync(path)}`;
+	if (!stats.isFile()) return "special";
+	try {
+		return createHash("sha256").update(readFileSync(path)).digest("hex");
+	} catch (error) {
+		return `unsafe:${errorCode(error)}`;
+	}
+}
+
+/** Resolve and hash the locked files now. Throws when a path escapes the workspace or cannot be read. */
 export function snapshotLockedPaths(cwd: string, explicit: readonly string[], lockTests: boolean): LockedPathSnapshot {
+	const root = realpathSync.native(cwd);
 	const files = new Set<string>();
 	const pathspecs: string[] = lockTests ? [...LOCK_TESTS_PATHSPECS] : [];
 	for (const path of explicit) {
 		const rel = relativeInside(path);
-		if (isDirectory(join(cwd, rel))) pathspecs.push(`:(literal)${rel}`);
+		const state = pathState(root, rel);
+		if (state === "unsafe:outside") throw new Error(`--lock path resolves outside the workspace: ${path}`);
+		if (state.startsWith("unsafe:")) throw new Error(`cannot read --lock path ${path} (${state.slice(7)})`);
+		if (state === "special" && isDirectory(join(root, rel))) pathspecs.push(`:(literal)${rel}`);
 		else files.add(rel);
 	}
 	if (pathspecs.length > 0) {
 		let listed: string[];
 		try {
-			listed = gitListFiles(cwd, pathspecs);
+			listed = gitListFiles(root, pathspecs);
 		} catch (error) {
 			throw new Error(`could not list locked paths with git: ${error instanceof Error ? error.message : error}`);
 		}
@@ -83,7 +119,11 @@ export function snapshotLockedPaths(cwd: string, explicit: readonly string[], lo
 	if (files.size > GOAL_LOCK_MAX_FILES) {
 		throw new Error(`too many locked files (${files.size} > ${GOAL_LOCK_MAX_FILES}); lock narrower paths`);
 	}
-	return new Map([...files].sort().map((rel) => [rel, digestOf(join(cwd, rel))]));
+	const snapshot = new Map([...files].sort().map((rel) => [rel, pathState(root, rel)]));
+	for (const [rel, state] of snapshot) {
+		if (state.startsWith("unsafe:")) throw new Error(`cannot read locked path ${rel} (${state.slice(7)})`);
+	}
+	return snapshot;
 }
 
 /** The approved check's digest; without locks it is the SHA-256 of the command alone, as before locks existed. */
@@ -105,8 +145,14 @@ export function lockSnapshotDigest(snapshot: LockedPathSnapshot | undefined): st
 /** `locked paths changed: ...` when any locked file differs from its snapshot, else `undefined`. */
 export function lockedPathViolation(cwd: string, snapshot: LockedPathSnapshot | undefined): string | undefined {
 	if (snapshot === undefined) return undefined;
+	let root: string | undefined;
+	try {
+		root = realpathSync.native(cwd);
+	} catch {
+		// The workspace itself is gone, so no locked path can still match.
+	}
 	const changed: string[] = [];
-	for (const [rel, digest] of snapshot) if (digestOf(join(cwd, rel)) !== digest) changed.push(rel);
+	for (const [rel, state] of snapshot) if (root === undefined || pathState(root, rel) !== state) changed.push(rel);
 	if (changed.length === 0) return undefined;
 	const shown = changed.slice(0, MAX_REPORTED_PATHS).join(", ");
 	const more = changed.length > MAX_REPORTED_PATHS ? ` (+${changed.length - MAX_REPORTED_PATHS} more)` : "";
