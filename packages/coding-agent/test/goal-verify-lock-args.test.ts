@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -38,4 +38,43 @@ describe("/goal verify lock flags", () => {
 		rmSync(join(root, "pkg", "src", "a.test.ts"));
 		expect(lockedPathViolation(root, snapshot)).toBe("locked paths changed: pkg/src/a.test.ts");
 	});
+
+	it("never reads through links and keeps unsafe paths apart from missing ones", () => {
+		const root = realpathSync(mkdtempSync(join(tmpdir(), "omk-goal-lock-")));
+		const outside = realpathSync(mkdtempSync(join(tmpdir(), "omk-goal-lock-out-")));
+		roots.push(root, outside);
+		writeFileSync(join(outside, "secret.txt"), "outside");
+		writeFileSync(join(outside, "other.txt"), "outside");
+		symlinkSync(outside, join(root, "linkdir"), "dir");
+		expect(() => snapshotLockedPaths(root, ["linkdir/secret.txt"], false)).toThrow("outside the workspace");
+
+		symlinkSync(join(outside, "secret.txt"), join(root, "check.sh"));
+		const snapshot = snapshotLockedPaths(root, ["check.sh"], false);
+		expect(snapshot.get("check.sh")).toBe(`symlink:${join(outside, "secret.txt")}`);
+		rmSync(join(root, "check.sh"));
+		symlinkSync(join(outside, "other.txt"), join(root, "check.sh"));
+		expect(lockedPathViolation(root, snapshot)).toBe("locked paths changed: check.sh");
+
+		writeFileSync(join(root, "fifo-target"), "x");
+		const fifo = snapshotLockedPaths(root, ["fifo-target"], false);
+		rmSync(join(root, "fifo-target"));
+		execFileSync("mkfifo", [join(root, "fifo-target")]);
+		expect(lockedPathViolation(root, fifo)).toBe("locked paths changed: fifo-target");
+	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"refuses to lock an unreadable file and tells it apart from a deleted one",
+		() => {
+			const root = realpathSync(mkdtempSync(join(tmpdir(), "omk-goal-lock-")));
+			roots.push(root);
+			writeFileSync(join(root, "a.sh"), "x");
+			chmodSync(join(root, "a.sh"), 0o000);
+			expect(() => snapshotLockedPaths(root, ["a.sh"], false)).toThrow("cannot read");
+			chmodSync(join(root, "a.sh"), 0o644);
+			const snapshot = snapshotLockedPaths(root, ["a.sh"], false);
+			chmodSync(join(root, "a.sh"), 0o000);
+			expect(lockedPathViolation(root, snapshot)).toBe("locked paths changed: a.sh");
+			chmodSync(join(root, "a.sh"), 0o644);
+		},
+	);
 });
