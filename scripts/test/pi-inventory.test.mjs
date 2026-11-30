@@ -152,3 +152,12 @@ test("repo manifests carry zero core Pi runtime dependencies (only optional clip
 	});
 	assert.deepEqual(forbiddenCore, []);
 });
+
+test("production src imports no Pi package except the native clipboard addon", () => {
+	const inv = JSON.parse(readFileSync(new URL("../../specs/108-pi-decoupling/pi-inventory.generated.json", import.meta.url), "utf8"));
+	const forbidden = inv.imports.filter(
+		(entry) => entry.scope === "src" && entry.specifier !== ["@mariozechner", "clipboard"].join("/"),
+	);
+	assert.deepEqual(forbidden, []);
+	assert.deepEqual(inv.aliasConsumers.filter((file) => !/^packages\/(ai|coding-agent)\/src\//.test(file)), []);
+});
