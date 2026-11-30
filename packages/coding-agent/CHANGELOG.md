@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `/goal verify --lock <path> <command>` and `--lock-tests` hash the named files (or the workspace's test files and root `package.json`) when the check is approved. A check that exits 0 after a locked file changed is refused with `locked paths changed: ...`, and the goal cannot complete on it.
+
+### Security
+
+- The write and edit tools refuse `.git/config` as well as `.git/hooks/**`, since both make later git commands run code.
+
 ## [3.0.1] - 2026-11-28
 
 ### Fixed

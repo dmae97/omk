@@ -73,6 +73,7 @@ export class GoalAcceptanceFlow {
 		const { command, tools } = args;
 		const previous = this.acceptance.approvedCommand(existing);
 		const previousTools = this.acceptance.requiredTools(existing);
+		const previousLocks = this.acceptance.lockedPaths(existing);
 		if (command.length > 0) {
 			const denial = await evaluateCommandGate(command, {
 				hasUI: ctx.hasUI,
@@ -85,7 +86,7 @@ export class GoalAcceptanceFlow {
 					`command safety blocked the acceptance check: ${denial.reason}`,
 				);
 			}
-			this.acceptance.approve(existing, command, tools);
+			this.acceptance.approve(existing, command, tools, verifyArgs.lockSnapshotFor(args, ctx.cwd));
 		} else if (this.acceptance.approvedCommand(existing) === undefined) {
 			throw new DurableGoalError(
 				"invalid-input",
@@ -102,7 +103,7 @@ export class GoalAcceptanceFlow {
 		} catch (error) {
 			if (error instanceof DurableGoalError) throw error;
 			// An approval must name a check that can run; keep the one that could.
-			this.acceptance.approve(existing, previous, previousTools);
+			this.acceptance.approve(existing, previous, previousTools, previousLocks);
 			const approval = command.length > 0 ? ", so it was not approved" : "";
 			throw new DurableGoalError(
 				"invalid-input",

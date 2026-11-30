@@ -155,7 +155,7 @@ describe("G0: flag off is main", () => {
 			vi.stubEnv("OMK_GOAL_AUTONOMY", value as string);
 			const cwd = repo();
 			const h = harness(cwd);
-			expect([...h.handlers.keys()].sort()).toEqual(["agent_settled", "session_shutdown"]);
+			expect([...h.handlers.keys()].sort()).toEqual(["agent_settled", "session_compact", "session_shutdown"]);
 			await h.goal("Ship v2");
 			await h.goal("budget 1");
 			expect((await store(cwd).current())?.objective).toBe("budget 1");

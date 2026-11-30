@@ -1,5 +1,4 @@
 import { rm } from "node:fs/promises";
-import { join } from "node:path";
 import {
 	createDurableGoal,
 	DurableGoalError,
@@ -15,9 +14,9 @@ import { decideGoalContinuation, goalAutonomyEnabled } from "../../goal-continua
 import { deleteGoalRecallFiles, goalOutputRecallEnabled, outputRecallDir } from "../../goal-output-recall.ts";
 import { rewriteRecallLinksInMessages } from "../../goal-output-recall-links.ts";
 import { GoalResumePreflightSession } from "../../goal-resume-preflight-session.ts";
-import { goalStateDirectory } from "../../goal-verification.ts";
 import type { ExtensionAPI } from "../types.ts";
 import { GoalAutonomy } from "./goal-autonomy.ts";
+import { goalPath, registerGoalCompactionPin } from "./goal-compaction-pin.ts";
 import { GoalAcceptanceFlow, type GoalAcceptanceTestHooks } from "./goal-controller-acceptance.ts";
 import { GoalRequiredTools } from "./goal-controller-required-tools.ts";
 import { checkpointPayload, continuationSeam, renderGoal, unavailableWorkspaceCode } from "./goal-controller-text.ts";
@@ -30,10 +29,6 @@ export interface GoalControllerOptions {
 	readonly testHooks?: GoalAcceptanceTestHooks;
 }
 
-function goalPath(cwd: string): string {
-	return join(goalStateDirectory(cwd), "current.json");
-}
-
 export default function goalController(omk: ExtensionAPI, options: GoalControllerOptions = {}): void {
 	const trustedCheckpointDigests = new Set<string>();
 	const acceptance = new GoalAcceptance(options.createVerifier);
@@ -43,6 +38,7 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 	const requiredTools = new GoalRequiredTools(omk, acceptance);
 	// Spec 119: only with `OMK_GOAL_AUTONOMY=1`; off adds no handler, entry or prompt change (G0).
 	const autonomy = goalAutonomyEnabled() ? new GoalAutonomy(omk, acceptance) : undefined;
+	registerGoalCompactionPin(omk, acceptance);
 
 	if (autonomy !== undefined) {
 		registerGoalCostAccounting(omk, autonomy);
