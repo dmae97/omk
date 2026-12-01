@@ -2487,7 +2487,9 @@ export class AgentSession {
 	 */
 	prompt(text: string, options?: PromptOptions): Promise<void> {
 		if (
-			options?.expandPromptTemplates !== false &&
+			// An extension message without streamingBehavior would hit "already processing" inside the settling run.
+			(options?.expandPromptTemplates !== false ||
+				(options?.source === "extension" && options.streamingBehavior === undefined)) &&
 			this._extensionSettlement.defer(() => this.prompt(text, continuationPromptOptions(options)))
 		)
 			return Promise.resolve();
