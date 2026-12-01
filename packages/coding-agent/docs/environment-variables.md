@@ -86,6 +86,7 @@ These variables are read by OMK itself. The default-on built-in harness flags be
 | `OMK_CODING_AGENT_DIR` | Override the config directory; default is `~/.omk/agent` |
 | `OMK_CODING_AGENT_SESSION_DIR` | Override session storage; overridden by `--session-dir` |
 | `OMK_PACKAGE_DIR` | Override the package directory, useful for Nix/Guix store paths |
+| `OMK_AUTO_PSTACK` | Default off. `1` makes a bare `omk` launch install the bundled pstack agents into `~/.omk/agent/agents/` and missing pstack skills and agents into the current project, preserving existing files. Without it, run `omk init --global` or `omk init --project` |
 | `OMK_PROJECT_CONTEXT_BOOTSTRAP` | Default on for a bare `omk` launch in an otherwise empty Git repository root: create the standard project context documents without overwriting files. `0`, `false`, or `off` disables the bootstrap. Commands with arguments and non-empty or non-Git directories never auto-bootstrap; `omk init --project` covers explicit setup |
 | `OMK_OFFLINE` | Disable startup network operations, including update checks and install/update telemetry |
 | `OMK_SKIP_VERSION_CHECK` | Disable the latest-version request |
