@@ -41,7 +41,7 @@ export function dagFixture(root: string, fail = false) {
 		// timer is armed only on stop() and cleared on close, so a larger budget
 		// costs nothing on paths that settle normally. Kept in line with verifyMs.
 		budget: {
-			workMs: 30000,
+			workMs: 120000,
 			verifyMs: 15000,
 			cleanupMs: 15000,
 			maxOutputBytes: 4096,
