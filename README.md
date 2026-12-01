@@ -40,6 +40,53 @@
   <a href="#sponsor">Sponsor</a>
 </p>
 
+<!-- Community PR authors: non-owner, non-bot accounts with a pull request directly in dmae97/omk.
+     Include open, merged, and closed PRs; keep the profiles in alphabetical order. -->
+<h2 align="center">Built with our community</h2>
+
+<p align="center">
+  Thank you to everyone who has opened a pull request directly in OMK.<br />
+  Your time, ideas, and care help this project grow.
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center"><a href="https://github.com/2409324124"><img src="https://avatars.githubusercontent.com/u/89211418?v=4" width="68" height="68" alt="@2409324124" /><br /><sub><strong>2409324124</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/Abhinav3499"><img src="https://avatars.githubusercontent.com/u/143208042?v=4" width="68" height="68" alt="@Abhinav3499" /><br /><sub><strong>Abhinav3499</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/AndreIsraelAO"><img src="https://avatars.githubusercontent.com/u/209568354?v=4" width="68" height="68" alt="@AndreIsraelAO" /><br /><sub><strong>AndreIsraelAO</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/anhnt256"><img src="https://avatars.githubusercontent.com/u/19179293?v=4" width="68" height="68" alt="@anhnt256" /><br /><sub><strong>anhnt256</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/AnushreeKasturi"><img src="https://avatars.githubusercontent.com/u/219416439?v=4" width="68" height="68" alt="@AnushreeKasturi" /><br /><sub><strong>AnushreeKasturi</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/arrafipd"><img src="https://avatars.githubusercontent.com/u/125668433?v=4" width="68" height="68" alt="@arrafipd" /><br /><sub><strong>arrafipd</strong></sub></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/dannyward630"><img src="https://avatars.githubusercontent.com/u/71604164?v=4" width="68" height="68" alt="@dannyward630" /><br /><sub><strong>dannyward630</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/HangMine"><img src="https://avatars.githubusercontent.com/u/32837290?v=4" width="68" height="68" alt="@HangMine" /><br /><sub><strong>HangMine</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/imsurya26"><img src="https://avatars.githubusercontent.com/u/219236223?v=4" width="68" height="68" alt="@imsurya26" /><br /><sub><strong>imsurya26</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/joshuaallgaier2-cmd"><img src="https://avatars.githubusercontent.com/u/285511128?v=4" width="68" height="68" alt="@joshuaallgaier2-cmd" /><br /><sub><strong>joshuaallgaier2-cmd</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/laozhej"><img src="https://avatars.githubusercontent.com/u/104217479?v=4" width="68" height="68" alt="@laozhej" /><br /><sub><strong>laozhej</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/lj1166"><img src="https://avatars.githubusercontent.com/u/187236931?v=4" width="68" height="68" alt="@lj1166" /><br /><sub><strong>lj1166</strong></sub></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/mikeytenji"><img src="https://avatars.githubusercontent.com/u/316991671?v=4" width="68" height="68" alt="@mikeytenji" /><br /><sub><strong>mikeytenji</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/Muhtasim-Munif-Fahim"><img src="https://avatars.githubusercontent.com/u/204097607?v=4" width="68" height="68" alt="@Muhtasim-Munif-Fahim" /><br /><sub><strong>Muhtasim-Munif-Fahim</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/nova-loop"><img src="https://avatars.githubusercontent.com/u/332996007?v=4" width="68" height="68" alt="@nova-loop" /><br /><sub><strong>nova-loop</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/pemalama12"><img src="https://avatars.githubusercontent.com/u/221099317?v=4" width="68" height="68" alt="@pemalama12" /><br /><sub><strong>pemalama12</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/prascli"><img src="https://avatars.githubusercontent.com/u/11029197?v=4" width="68" height="68" alt="@prascli" /><br /><sub><strong>prascli</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/sanketpatel32"><img src="https://avatars.githubusercontent.com/u/77952740?v=4" width="68" height="68" alt="@sanketpatel32" /><br /><sub><strong>sanketpatel32</strong></sub></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Shellghostt"><img src="https://avatars.githubusercontent.com/u/144815351?v=4" width="68" height="68" alt="@Shellghostt" /><br /><sub><strong>Shellghostt</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/shishir2305"><img src="https://avatars.githubusercontent.com/u/87112493?v=4" width="68" height="68" alt="@shishir2305" /><br /><sub><strong>shishir2305</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/shoaibriazdev"><img src="https://avatars.githubusercontent.com/u/334688131?v=4" width="68" height="68" alt="@shoaibriazdev" /><br /><sub><strong>shoaibriazdev</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/Sudhakar7J"><img src="https://avatars.githubusercontent.com/u/35969068?v=4" width="68" height="68" alt="@Sudhakar7J" /><br /><sub><strong>Sudhakar7J</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/Unluckyathecking"><img src="https://avatars.githubusercontent.com/u/111193970?v=4" width="68" height="68" alt="@Unluckyathecking" /><br /><sub><strong>Unluckyathecking</strong></sub></a></td>
+  </tr>
+</table>
+
+<p align="center">
+  <sub>Open, merged, and closed pull requests · <a href="https://github.com/dmae97/omk/pulls?q=is%3Apr">Explore OMK pull requests</a></sub>
+</p>
+
 <p align="center">
   <img
     src="readmeasset/omk-ide-tui.png"
@@ -544,7 +591,7 @@ material that is not published with the repository.
 - [Containerization](packages/coding-agent/docs/containerization.md)
 - [Public skill catalog](SKILLS.md)
 - [Changelog](packages/coding-agent/CHANGELOG.md)
-- [Release notes for v3.0.2](.github/RELEASE_NOTES_v3.0.2.md)
+- [Release notes for v3.0.3](.github/RELEASE_NOTES_v3.0.3.md)
 - Latest public release: [GitHub Releases](https://github.com/dmae97/omk/releases/latest). The source-version notes linked above can describe a candidate until its tag workflow completes.
 
 ## Development
@@ -663,6 +710,19 @@ This status note was checked on 2026-11-21; it does not retag or republish 2.0.0
 
 <!-- releases:start -->
 
+## Release v3.0.3
+
+### Changed
+
+- A bare `omk` launch no longer writes pstack agents into `~/.omk/agent/agents/` or pstack skills and agents into the current repository. Set `OMK_AUTO_PSTACK=1` to keep the previous automatic setup, or run `omk init --global` / `omk init --project`.
+
+### Fixed
+
+- An extension `sendUserMessage` call without `deliverAs` that arrives while the previous turn is settling (`agent_settled`) is deferred and runs as a new turn, instead of failing with `Agent is already processing` and being dropped.
+- On Node.js older than 22.19, `omk` prints the required version and exits 1 instead of crashing with `SyntaxError: Invalid flags supplied to RegExp constructor 'v'`.
+
+Release notes live in [RELEASE_NOTES_v3.0.3.md](.github/RELEASE_NOTES_v3.0.3.md).
+
 ## Release v3.0.2
 
 ### Added
@@ -710,76 +770,9 @@ Release notes live in [RELEASE_NOTES_v3.0.2.md](.github/RELEASE_NOTES_v3.0.2.md)
 
 Release notes live in [RELEASE_NOTES_v3.0.1.md](.github/RELEASE_NOTES_v3.0.1.md).
 
-## Release v3.0.0
-
-### Added
-
-- Default-on Paper Academic left repository file explorer (`FilesSidebarComponent`) with recursive search (`/files <query>`), live arrow/Tab filter navigation, one-key `@`/Space path insertion, scrollable line-numbered preview drawer (`FilePreviewDrawerComponent`), and SGR mouse click/wheel support (`Ctrl+B`/`Alt+B`, `Alt+E`, `OMK_FILES_SIDEBAR=0` opt-out, `OMK_TUI_MOUSE=0` or `/files mouse off` to disable mouse).
-- Chat transcript mouse wheel scrolling (`chat-wheel-scroll.ts`, `chat-scroll-model.ts`) with `Shift`/`Ctrl` half-page fast scroll, Paper Academic `HISTORY` hairline, live `[Latest ▾]` return-to-tail button, streaming scroll lock with live `below` counter, and automatic return to tail on `Enter` submit or session switch while keeping left/right gutters and input box pinned.
-- Paper Academic hairline chrome, 4-line `OMK · STATUS` header with sidebar toggle indicator, readable working spinner, `/open` local path opener, and built-in `<builtin:pstack-workflow>` (`/plan` read-only planning, `/branch` worktree management), `<builtin:metacog>`, and `<builtin:herdr-agent-state>` extensions.
-- Self-contained standalone single-file binary bootstrap (`embedded-bundle.ts`) that materializes embedded package metadata and built-in themes into an owner-only (`0700`) cache when launched without adjacent asset files.
-- Goal restart recovery (`goal-restart-recovery.ts`), final request budget enforcement (`final-request-budget.ts`), tool output compaction (`tool-output-compactor.ts`), dynamic reasoning budget (`dynamic-reasoning-budget.ts`), multi-session resource fleet ledger (`omk doctor resources --fleet`), verified memory pruning (`verified-memory-prune.ts`), unified multi-agent dispatch (`unified-multiagent-dispatch.ts`), typed Rust core runtime bridge (`rust-core-runtime-bridge.ts`), and SHA-256 release artifact verification gate (`release-artifact-gate.mjs`).
-
-### Fixed
-
-- Hardened `/plan` read-only command guards to reject `env`/`command` execution wrappers, embedded newlines, background `&`, process substitution (`<(`/ `>(`), `sort -o`/`--output`, and `git --output`/`--ext-diff`/`--textconv`.
-- Hardened sandbox and workspace write boundaries against symlink secret escapes and `.git/hooks` writes, filtered symlinks pointing outside the repository root out of `listRepoDirectory()` results, and expanded secret preview blocking to cover `.npmrc`, `.netrc`, `.pypirc`, `secrets.*`, `id_ecdsa`, `id_dsa`, `*.jks`, and `*.keystore`.
-- Fixed `ModelRegistry.refreshIfChanged()` missing same-size edits made within the same coarse filesystem clock tick.
-- Fixed next-task Tab suggestions dropping fresh suggestions after all todos complete, misclassifying proxy effort variants or zero-price subscription endpoints with `cacheRead > 0`, and falling back cleanly when quota refresh is still pending.
-- Added long-session virtualization and bounded caches, deferred browser imports, and improved WSL path/clipboard image handling.
-
-Release notes live in [RELEASE_NOTES_v3.0.0.md](.github/RELEASE_NOTES_v3.0.0.md).
-
 <!-- releases:end -->
 
 </details>
-
-<!-- Community PR authors: non-owner, non-bot accounts with a pull request directly in dmae97/omk.
-     Include open, merged, and closed PRs; keep the profiles in alphabetical order. -->
-<h2 align="center">Built with our community</h2>
-
-<p align="center">
-  Thank you to everyone who has opened a pull request directly in OMK.<br />
-  Your time, ideas, and care help this project grow.
-</p>
-
-<table align="center">
-  <tr>
-    <td align="center"><a href="https://github.com/2409324124"><img src="https://avatars.githubusercontent.com/u/89211418?v=4" width="68" height="68" alt="@2409324124" /><br /><sub><strong>2409324124</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/Abhinav3499"><img src="https://avatars.githubusercontent.com/u/143208042?v=4" width="68" height="68" alt="@Abhinav3499" /><br /><sub><strong>Abhinav3499</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/AndreIsraelAO"><img src="https://avatars.githubusercontent.com/u/209568354?v=4" width="68" height="68" alt="@AndreIsraelAO" /><br /><sub><strong>AndreIsraelAO</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/anhnt256"><img src="https://avatars.githubusercontent.com/u/19179293?v=4" width="68" height="68" alt="@anhnt256" /><br /><sub><strong>anhnt256</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/AnushreeKasturi"><img src="https://avatars.githubusercontent.com/u/219416439?v=4" width="68" height="68" alt="@AnushreeKasturi" /><br /><sub><strong>AnushreeKasturi</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/arrafipd"><img src="https://avatars.githubusercontent.com/u/125668433?v=4" width="68" height="68" alt="@arrafipd" /><br /><sub><strong>arrafipd</strong></sub></a></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="https://github.com/dannyward630"><img src="https://avatars.githubusercontent.com/u/71604164?v=4" width="68" height="68" alt="@dannyward630" /><br /><sub><strong>dannyward630</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/HangMine"><img src="https://avatars.githubusercontent.com/u/32837290?v=4" width="68" height="68" alt="@HangMine" /><br /><sub><strong>HangMine</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/imsurya26"><img src="https://avatars.githubusercontent.com/u/219236223?v=4" width="68" height="68" alt="@imsurya26" /><br /><sub><strong>imsurya26</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/joshuaallgaier2-cmd"><img src="https://avatars.githubusercontent.com/u/285511128?v=4" width="68" height="68" alt="@joshuaallgaier2-cmd" /><br /><sub><strong>joshuaallgaier2-cmd</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/laozhej"><img src="https://avatars.githubusercontent.com/u/104217479?v=4" width="68" height="68" alt="@laozhej" /><br /><sub><strong>laozhej</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/lj1166"><img src="https://avatars.githubusercontent.com/u/187236931?v=4" width="68" height="68" alt="@lj1166" /><br /><sub><strong>lj1166</strong></sub></a></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="https://github.com/mikeytenji"><img src="https://avatars.githubusercontent.com/u/316991671?v=4" width="68" height="68" alt="@mikeytenji" /><br /><sub><strong>mikeytenji</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/Muhtasim-Munif-Fahim"><img src="https://avatars.githubusercontent.com/u/204097607?v=4" width="68" height="68" alt="@Muhtasim-Munif-Fahim" /><br /><sub><strong>Muhtasim-Munif-Fahim</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/nova-loop"><img src="https://avatars.githubusercontent.com/u/332996007?v=4" width="68" height="68" alt="@nova-loop" /><br /><sub><strong>nova-loop</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/pemalama12"><img src="https://avatars.githubusercontent.com/u/221099317?v=4" width="68" height="68" alt="@pemalama12" /><br /><sub><strong>pemalama12</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/prascli"><img src="https://avatars.githubusercontent.com/u/11029197?v=4" width="68" height="68" alt="@prascli" /><br /><sub><strong>prascli</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/sanketpatel32"><img src="https://avatars.githubusercontent.com/u/77952740?v=4" width="68" height="68" alt="@sanketpatel32" /><br /><sub><strong>sanketpatel32</strong></sub></a></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="https://github.com/Shellghostt"><img src="https://avatars.githubusercontent.com/u/144815351?v=4" width="68" height="68" alt="@Shellghostt" /><br /><sub><strong>Shellghostt</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/shishir2305"><img src="https://avatars.githubusercontent.com/u/87112493?v=4" width="68" height="68" alt="@shishir2305" /><br /><sub><strong>shishir2305</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/shoaibriazdev"><img src="https://avatars.githubusercontent.com/u/334688131?v=4" width="68" height="68" alt="@shoaibriazdev" /><br /><sub><strong>shoaibriazdev</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/Sudhakar7J"><img src="https://avatars.githubusercontent.com/u/35969068?v=4" width="68" height="68" alt="@Sudhakar7J" /><br /><sub><strong>Sudhakar7J</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/Unluckyathecking"><img src="https://avatars.githubusercontent.com/u/111193970?v=4" width="68" height="68" alt="@Unluckyathecking" /><br /><sub><strong>Unluckyathecking</strong></sub></a></td>
-  </tr>
-</table>
-
-<p align="center">
-  <sub>Open, merged, and closed pull requests · <a href="https://github.com/dmae97/omk/pulls?q=is%3Apr">Explore OMK pull requests</a></sub>
-</p>
 
 ## Contributing
 

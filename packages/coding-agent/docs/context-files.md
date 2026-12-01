@@ -16,7 +16,7 @@ The first command previews the operation without creating even the target direct
 The second creates missing documents and bundled pstack agent definitions in `~/.omk/agent/`. Existing agents are preserved. Pstack skills remain project-scoped and are installed by `omk init --project`; see [Pstack setup](pstack.md). Both commands are offline and return
 before migrations, settings, credentials, sessions, extensions, and model startup.
 There is no install hook: installing or updating the npm package does not alter
-user instructions, including when installed with `--ignore-scripts`. A bare `omk` launch also installs missing bundled pstack agents in the user agent directory without changing existing files or creating context documents. Installation failures are reported as warnings and do not stop startup; explicit `omk init --global` can be used to retry.
+user instructions, including when installed with `--ignore-scripts`. With `OMK_AUTO_PSTACK=1`, a bare `omk` launch also installs missing bundled pstack agents in the user agent directory without changing existing files or creating context documents. Installation failures are reported as warnings and do not stop startup; explicit `omk init --global` can be used to retry.
 
 ### Project context
 
