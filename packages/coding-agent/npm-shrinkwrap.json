@@ -12,9 +12,9 @@
 				"@silvia-odwyer/photon-node": "0.3.4",
 				"canonicalize": "4.0.0",
 				"chalk": "5.6.2",
-				"cross-spawn": "7.0.6",
+				"cross-spawn": "7.1.2",
 				"diff": "8.0.4",
-				"glob": "14.0.4",
+				"glob": "14.0.6",
 				"highlight.js": "10.7.3",
 				"hosted-git-info": "9.0.3",
 				"ignore": "7.0.6",
@@ -1081,9 +1081,9 @@
 			}
 		},
 		"node_modules/cross-spawn": {
-			"version": "7.0.6",
-			"resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
-			"integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+			"version": "7.1.2",
+			"resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
+			"integrity": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
 			"license": "MIT",
 			"dependencies": {
 				"path-key": "^3.1.0",
@@ -1235,9 +1235,9 @@
 			}
 		},
 		"node_modules/glob": {
-			"version": "14.0.4",
-			"resolved": "https://registry.npmjs.org/glob/-/glob-14.0.4.tgz",
-			"integrity": "sha512-mMiwNKoJZ4HAIRVJxotO6LsNRReA30gQwP9E2/p94tfLv+jygCNpKDjhhSL6OLY6LE371EZm5EAf7RpYuUqlsw==",
+			"version": "14.0.6",
+			"resolved": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
+			"integrity": "sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==",
 			"license": "BlueOak-1.0.0",
 			"dependencies": {
 				"minimatch": "^11.0.5",

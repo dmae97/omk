@@ -91,6 +91,7 @@
 				"qs": "6.16.0"
 			}
 		},
+		"cross-spawn": "7.1.2",
 		"rimraf": "6.1.2",
 		"gaxios": {
 			"rimraf": "6.1.2"
