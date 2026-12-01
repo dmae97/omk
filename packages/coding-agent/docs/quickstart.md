@@ -139,7 +139,7 @@ OMK loads:
 - `AGENTS.md` or `CLAUDE.md` from parent directories and the current directory
 - `PRD.md`, `ARCHITECTURE.md`, `DESIGN.md`, `RULES.md`, `TASKS.md`, and `PROGRESS.md` from the same project-directory walk
 
-A bare `omk` launch creates missing standard documents in an otherwise empty Git repository root. Set `OMK_PROJECT_CONTEXT_BOOTSTRAP=0` to disable that default.
+With `OMK_PROJECT_CONTEXT_BOOTSTRAP=1`, a bare `omk` launch creates missing standard documents in an otherwise empty Git repository root. It is off by default.
 
 Restart omk, or run `/reload`, after changing context files.
 

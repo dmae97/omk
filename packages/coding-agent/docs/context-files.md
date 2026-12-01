@@ -29,11 +29,11 @@ Project setup creates the standard document set in the current working directory
 `AGENTS.md`, `CLAUDE.md`, `PRD.md`, `ARCHITECTURE.md`, `DESIGN.md`, `RULES.md`,
 `TASKS.md`, and `PROGRESS.md`. It never overwrites existing documents.
 
-A bare `omk` launch with no arguments also runs this setup when the current directory
-is the root of an otherwise empty Git repository, meaning it contains only `.git`.
-This default bootstrap does not run for non-Git directories, non-empty repositories,
-subdirectories, or commands with arguments. Set `OMK_PROJECT_CONTEXT_BOOTSTRAP=0`
-to disable it. Use explicit `init --project` for other empty directories.
+With `OMK_PROJECT_CONTEXT_BOOTSTRAP=1`, a bare `omk` launch with no arguments also
+runs this setup when the current directory is the root of an otherwise empty Git
+repository, meaning it contains only `.git`. It is off by default and never runs for
+non-Git directories, non-empty repositories, subdirectories, or commands with arguments.
+Use explicit `init --project` otherwise.
 
 Choose another user config directory with the existing environment override:
 
