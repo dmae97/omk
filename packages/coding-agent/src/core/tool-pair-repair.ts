@@ -14,21 +14,21 @@ function asBlocks(content: ToolPairMessage["content"]): readonly ToolContentBloc
 }
 
 export function applyToolPairRepair<T extends ToolPairMessage>(messages: readonly T[]): T[] {
-	const resultIds = new Set<string>();
-	for (const message of messages) {
+	const lastResultIndex = new Map<string, number>();
+	for (const [index, message] of messages.entries()) {
 		if (message.role === "toolResult" && typeof message.toolCallId === "string") {
-			resultIds.add(message.toolCallId);
+			lastResultIndex.set(message.toolCallId, index);
 		}
 	}
 
 	const keptIds = new Set<string>();
 	const repaired: T[] = [];
-	for (const message of messages) {
+	for (const [index, message] of messages.entries()) {
 		if (message.role === "assistant") {
 			const original = asBlocks(message.content);
 			const content = original.filter((block) => {
 				if (block.type !== "toolCall") return true;
-				if (typeof block.id !== "string" || !resultIds.has(block.id)) return false;
+				if (typeof block.id !== "string" || (lastResultIndex.get(block.id) ?? -1) <= index) return false;
 				keptIds.add(block.id);
 				return true;
 			});
