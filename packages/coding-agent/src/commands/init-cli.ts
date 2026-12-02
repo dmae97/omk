@@ -10,6 +10,7 @@ const PROJECT_DOCUMENTS = ["AGENTS.md", "CLAUDE.md", ...PROJECT_CONTEXT_DOCUMENT
 const USAGE = "Usage: omk init --global|--project [--dry-run] [--offline]";
 const FLAGS = new Set(["--global", "--project", "--dry-run", "--offline", "--help", "-h"]);
 const BOOTSTRAP_DISABLED_VALUES = new Set(["0", "false", "off"]);
+const BOOTSTRAP_ENABLED_VALUES = new Set(["1", "true", "on"]);
 
 type InitOptions = {
 	readonly agentDir?: string;
@@ -31,8 +32,10 @@ export function bootstrapEmptyProjectContext(
 ): { readonly ran: boolean; readonly exitCode: number } {
 	const env = options.env ?? process.env;
 	if (args.length !== 0 && env.OMK_BARE_INTERACTIVE !== "1") return { ran: false, exitCode: 0 };
-	const override = env.OMK_PROJECT_CONTEXT_BOOTSTRAP?.trim().toLowerCase();
-	if (override && BOOTSTRAP_DISABLED_VALUES.has(override)) return { ran: false, exitCode: 0 };
+	// Creating files in the user's repository on launch is opt-in.
+	if (!BOOTSTRAP_ENABLED_VALUES.has(env.OMK_PROJECT_CONTEXT_BOOTSTRAP?.trim().toLowerCase() ?? "")) {
+		return { ran: false, exitCode: 0 };
+	}
 
 	const cwd = realpathSync(resolve(options.cwd ?? process.cwd()));
 	const git = spawnSync("git", ["rev-parse", "--show-toplevel"], {

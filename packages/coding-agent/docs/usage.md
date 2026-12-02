@@ -314,7 +314,7 @@ OMK loads `AGENTS.md` or `CLAUDE.md` at startup from:
 - parent directories, walking up from the current working directory
 - the current directory
 
-During the same project-directory walk, it loads `PRD.md`, `ARCHITECTURE.md`, `DESIGN.md`, `RULES.md`, `TASKS.md`, and `PROGRESS.md` once each. Use `omk init --project` to create missing project documents without overwriting existing files. A bare `omk` launch also creates them in an otherwise empty Git repository root; `OMK_PROJECT_CONTEXT_BOOTSTRAP=0` disables that bootstrap. See [User context setup](context-files.md) for the exact scope and preservation rules.
+During the same project-directory walk, it loads `PRD.md`, `ARCHITECTURE.md`, `DESIGN.md`, `RULES.md`, `TASKS.md`, and `PROGRESS.md` once each. Use `omk init --project` to create missing project documents without overwriting existing files. With `OMK_PROJECT_CONTEXT_BOOTSTRAP=1`, a bare `omk` launch also creates them in an otherwise empty Git repository root; it is off by default. See [User context setup](context-files.md) for the exact scope and preservation rules.
 
 Use context files for project conventions, commands, safety rules, and preferences. Disable all context document loading with `--no-context-files` or `-nc`.
 

@@ -28,6 +28,7 @@ function initialize(args = ["init", "--global"]) {
 }
 
 const AUTO_PSTACK = { OMK_AUTO_PSTACK: "1" };
+const BOOTSTRAP = { OMK_PROJECT_CONTEXT_BOOTSTRAP: "1" };
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "omk-context-init-"));
@@ -38,6 +39,18 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("user context initialization", () => {
+	it("creates no files in an empty Git repository unless OMK_PROJECT_CONTEXT_BOOTSTRAP=1", () => {
+		const workspace = join(root, "empty-default");
+		mkdirSync(workspace);
+		expect(spawnSync("git", ["init", "--quiet", workspace]).status).toBe(0);
+		expect(runInitCli([], { cwd: workspace, agentDir, env: {}, writeLine: (line) => lines.push(line) })).toEqual({
+			handled: false,
+			exitCode: 0,
+		});
+		expect(readdirSync(workspace)).toEqual([".git"]);
+		expect(lines).toEqual([]);
+	});
+
 	it("installs nothing on a bare launch unless OMK_AUTO_PSTACK=1", () => {
 		const workspace = join(root, "plain-user-repo");
 		mkdirSync(workspace);
@@ -276,7 +289,7 @@ describe("user context initialization", () => {
 			cwd: workspace,
 			agentDir,
 			templatesDir: projectTemplates,
-			env: {},
+			env: BOOTSTRAP,
 			writeLine: (line) => lines.push(line),
 		});
 		expect(outcome).toEqual({ ran: true, exitCode: 0 });
@@ -356,7 +369,7 @@ describe("user context initialization", () => {
 			cwd: workspace,
 			agentDir,
 			templatesDir: projectTemplates,
-			env: {},
+			env: BOOTSTRAP,
 			writeLine: (line: string) => lines.push(line),
 		};
 		expect(runInitCli([], options)).toEqual({ handled: false, exitCode: 0 });
@@ -411,7 +424,7 @@ describe("user context initialization", () => {
 			cwd: workspace,
 			agentDir,
 			templatesDir: join(root, "missing-templates"),
-			env: {},
+			env: BOOTSTRAP,
 			writeLine: (line) => lines.push(line),
 		});
 		expect(result).toEqual({ handled: true, exitCode: 1 });
@@ -428,7 +441,7 @@ describe("user context initialization", () => {
 			cwd: workspace,
 			agentDir,
 			templatesDir: projectTemplates,
-			env: { OMK_BARE_INTERACTIVE: "1" },
+			env: { ...BOOTSTRAP, OMK_BARE_INTERACTIVE: "1" },
 			writeLine: (line) => lines.push(line),
 		});
 		expect(outcome).toEqual({ ran: true, exitCode: 0 });
