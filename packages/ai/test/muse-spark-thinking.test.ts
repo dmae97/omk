@@ -137,7 +137,14 @@ describe("Muse Spark thinking levels", () => {
 					.filter(({ model }) => EFFORT_CARRYING_APIS.has(model.api))
 					.map(({ provider }) => provider),
 			);
-			expect([...providers].sort()).toEqual(["experientiallabs", "huggingface", "meta", "opencode", "opencode-go", "openrouter"]);
+			expect([...providers].sort()).toEqual([
+				"experientiallabs",
+				"huggingface",
+				"meta",
+				"opencode",
+				"opencode-go",
+				"openrouter",
+			]);
 		});
 
 		it("leaves the anthropic-messages variants unmapped, since that path ignores the map", () => {
