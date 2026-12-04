@@ -2,7 +2,7 @@
   "schema": "omk.model-catalog.v1",
   "source": {
     "scripts/fixtures/catalog-recorder.ts": "9f4bdd03305282699b57fefaef9811eea8a7dfdf639d91552dbd54131e74b1ee",
-    "packages/ai/src/models.generated.ts": "9ab5c0b0612675365a2351df980bab765cc2998a4ede7f62ad3c186b0e04034b",
+    "packages/ai/src/models.generated.ts": "533e74fe70b6322baefc0b06c38010319506c9171818ccfa7fcadacf339a1365",
     "packages/ai/src/models.ts": "788e34c7cf8b5976fbe46ff5f3f8e8e8b854672214d7ff476e0115d62d52cc7e",
     "packages/ai/src/providers/grok-thinking.ts": "f4bc6166052f27deca753c134074125d36b183af0b66bd8b77fc6990fdd1fca2",
     "packages/coding-agent/src/core/model-registry.ts": "6d415e392e1dd74ef33e681cbfeaa53709852e2b0fb6e9dbb71f97f08aa658e7",
@@ -1532,26 +1532,6 @@
       "maxTokens": 128000
     },
     {
-      "id": "global.moonshotai.kimi-k3.1",
-      "name": "Kimi K3.1 Pro Highspeed (Global)",
-      "api": "bedrock-converse-stream",
-      "provider": "amazon-bedrock",
-      "baseUrl": "https://bedrock-runtime.us-east-1.amazonaws.com",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 4,
-        "output": 20,
-        "cacheRead": 0.2,
-        "cacheWrite": 5
-      },
-      "contextWindow": 1048576,
-      "maxTokens": 1048576
-    },
-    {
       "id": "global.openai.gpt-5.6-luna",
       "name": "GPT-5.6 Luna (Global)",
       "api": "bedrock-converse-stream",
@@ -1964,26 +1944,6 @@
       },
       "contextWindow": 1000000,
       "maxTokens": 128000
-    },
-    {
-      "id": "in.moonshotai.kimi-k3.1",
-      "name": "Kimi K3.1 Pro Highspeed (India)",
-      "api": "bedrock-converse-stream",
-      "provider": "amazon-bedrock",
-      "baseUrl": "https://bedrock-runtime.us-east-1.amazonaws.com",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 4.4,
-        "output": 22,
-        "cacheRead": 0.22,
-        "cacheWrite": 5.5
-      },
-      "contextWindow": 1048576,
-      "maxTokens": 1048576
     },
     {
       "id": "in.openai.gpt-5.6-luna",
@@ -3828,26 +3788,6 @@
       },
       "contextWindow": 128000,
       "maxTokens": 8192
-    },
-    {
-      "id": "us.moonshotai.kimi-k3.1",
-      "name": "Kimi K3.1 Pro Highspeed (US)",
-      "api": "bedrock-converse-stream",
-      "provider": "amazon-bedrock",
-      "baseUrl": "https://bedrock-runtime.us-east-1.amazonaws.com",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 4.4,
-        "output": 22,
-        "cacheRead": 0.22,
-        "cacheWrite": 5.5
-      },
-      "contextWindow": 1048576,
-      "maxTokens": 1048576
     },
     {
       "id": "us.openai.gpt-5.6-luna",

@@ -59,6 +59,8 @@ describe("Muse Spark thinking levels", () => {
 				.map((m) => m.id)
 				.sort();
 			expect(ids).toEqual([
+				// The 2026-12-04 add-only refresh added the Ember tier.
+				"muse-ember-1.0",
 				"muse-spark-1.1",
 				"muse-spark-1.2",
 				"muse-spark-1.2-contributor",
@@ -135,7 +137,7 @@ describe("Muse Spark thinking levels", () => {
 					.filter(({ model }) => EFFORT_CARRYING_APIS.has(model.api))
 					.map(({ provider }) => provider),
 			);
-			expect([...providers].sort()).toEqual(["experientiallabs", "meta", "opencode", "opencode-go", "openrouter"]);
+			expect([...providers].sort()).toEqual(["experientiallabs", "huggingface", "meta", "opencode", "opencode-go", "openrouter"]);
 		});
 
 		it("leaves the anthropic-messages variants unmapped, since that path ignores the map", () => {
