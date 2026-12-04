@@ -966,7 +966,7 @@ async function loadModelsDevData(): Promise<Model<any>[]> {
 					continue;
 				}
 
-				if (/(?:^|\.)moonshotai\.kimi-k3$/.test(id)) {
+				if (/(?:^|\.)moonshotai\.kimi-k3(?:\.\d+)?$/.test(id)) {
 					// AWS's Kimi K3 model card: Converse fails with InternalServerException once reasoning
 					// from earlier turns is included, and convertMessages replays it for non-Claude models.
 					// Admit the model together with a provider fix that drops that replay.
@@ -2827,7 +2827,11 @@ async function generateModels() {
 		...experientialModels,
 	);
 
-	writeModelCatalog(applyCatalogPins(allModels, MODELS));
+	// --add-only: committed entries go first, so writeModelCatalog's first-wins dedupe keeps them and adds only new IDs.
+	const preserved: Model<Api>[] = process.argv.includes("--add-only")
+		? Object.values(MODELS).flatMap((models) => Object.values(models))
+		: [];
+	writeModelCatalog([...preserved, ...applyCatalogPins(allModels, MODELS)]);
 }
 
 function writeModelCatalog(allModels: Model<Api>[]) {

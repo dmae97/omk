@@ -2,7 +2,7 @@
   "schema": "omk.model-overlay.v1",
   "source": {
     "scripts/fixtures/catalog-recorder.ts": "9f4bdd03305282699b57fefaef9811eea8a7dfdf639d91552dbd54131e74b1ee",
-    "packages/ai/src/models.generated.ts": "da6736bcdb3ecbc0e939fc86e0c736dde4cd6eba81c1c8ca4ad9eafcf660e344",
+    "packages/ai/src/models.generated.ts": "533e74fe70b6322baefc0b06c38010319506c9171818ccfa7fcadacf339a1365",
     "packages/ai/src/models.ts": "788e34c7cf8b5976fbe46ff5f3f8e8e8b854672214d7ff476e0115d62d52cc7e",
     "packages/ai/src/providers/grok-thinking.ts": "f4bc6166052f27deca753c134074125d36b183af0b66bd8b77fc6990fdd1fca2",
     "packages/coding-agent/src/core/model-registry.ts": "6d415e392e1dd74ef33e681cbfeaa53709852e2b0fb6e9dbb71f97f08aa658e7",
@@ -15,7 +15,7 @@
       "overlay": "{}",
       "expected": {
         "invalid": true,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -546,7 +546,7 @@
       "overlay": "{\"providers\":{\"synthetic\":{\"api\":\"anthropic-messages\",\"baseUrl\":\"https://synthetic.invalid/v2/\",\"apiKey\":\"faux-key\",\"models\":[{\"id\":\"one\"},{\"id\":\"two\",\"maxTokens\":42,\"input\":[\"text\",\"image\"]}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2250,
+        "total": 2481,
         "models": [
           {
             "id": "claude-fable-5",
@@ -1124,7 +1124,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"models\":[{\"id\":\"synthetic-new\"}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2249,
+        "total": 2480,
         "models": [
           {
             "id": "claude-fable-5",
@@ -1678,7 +1678,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"baseUrl\":\"https://synthetic.invalid/route/V12/\",\"compat\":{\"supportsEagerToolInputStreaming\":false}}}}",
       "expected": {
         "invalid": false,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -2238,7 +2238,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"modelOverrides\":{\"claude-fable-5\":{\"name\":\"Synthetic\",\"cost\":{\"output\":7},\"reasoning\":false,\"thinkingLevelMap\":{\"off\":null},\"input\":[\"text\"],\"maxTokens\":32}}}}}",
       "expected": {
         "invalid": false,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -2768,7 +2768,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"models\":[{\"id\":\"claude-fable-5\",\"name\":\"Replacement\"}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -3284,7 +3284,7 @@
       "overlay": "{\"providers\":{\"synthetic\":{\"api\":\"anthropic-messages\",\"baseUrl\":\"https://synthetic.invalid\",\"apiKey\":\"faux-key\",\"models\":[{\"id\":\"one\",\"name\":\"First\"},{\"id\":\"one\",\"name\":\"Last\"}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2249,
+        "total": 2480,
         "models": [
           {
             "id": "claude-fable-5",
@@ -3838,7 +3838,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"headers\":{\"x-test\":\"provider\",\"x-extra\":\"literal\"},\"modelOverrides\":{\"claude-fable-5\":{\"headers\":{\"x-test\":\"model\"}}}}}}",
       "expected": {
         "invalid": false,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -4369,7 +4369,7 @@
       "overlay": "{\"providers\":{},\"visibility\":{\"providers\":[\"anthropic\"],\"models\":{\"anthropic\":[\"claude-fable-5\"]}}}",
       "expected": {
         "invalid": false,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -4836,7 +4836,7 @@
       "overlay": "{// line\n\"providers\":{\"anthropic\":{\"baseUrl\":\"https://synthetic.invalid/v1\",},},}",
       "expected": {
         "invalid": false,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -5367,7 +5367,7 @@
       "overlay": "{\"providers\":{\"synthetic\":{\"api\":\"openai-completions\",\"baseUrl\":\"https://synthetic.invalid/v1/\",\"apiKey\":\"faux-key\",\"models\":[{\"id\":\"one\"}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2249,
+        "total": 2480,
         "models": [
           {
             "id": "claude-fable-5",
@@ -5921,7 +5921,7 @@
       "overlay": "{\"providers\":{\"grok-oauth-proxy\":{\"baseUrl\":\"https://synthetic.invalid\",\"models\":[{\"id\":\"old\"}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -6452,7 +6452,7 @@
       "overlay": "{",
       "expected": {
         "invalid": true,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -6983,7 +6983,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"models\":[{\"id\":\"broken\",\"maxTokens\":0}]}}}",
       "expected": {
         "invalid": true,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -7514,7 +7514,7 @@
       "overlay": "{\"providers\":{\"synthetic\":{\"baseUrl\":\"https://synthetic.invalid\",\"apiKey\":\"faux-key\",\"models\":[{\"id\":\"one\"}]}}}",
       "expected": {
         "invalid": true,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -8045,7 +8045,7 @@
       "overlay": "{\"providers\":{\"synthetic\":{\"api\":\"anthropic-messages\",\"baseUrl\":\"https://synthetic.invalid\",\"models\":[{\"id\":\"one\"}]}}}",
       "expected": {
         "invalid": true,
-        "total": 2248,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
