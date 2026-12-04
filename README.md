@@ -591,7 +591,7 @@ material that is not published with the repository.
 - [Containerization](packages/coding-agent/docs/containerization.md)
 - [Public skill catalog](SKILLS.md)
 - [Changelog](packages/coding-agent/CHANGELOG.md)
-- [Release notes for v3.0.3](.github/RELEASE_NOTES_v3.0.3.md)
+- [Release notes for v3.0.4](.github/RELEASE_NOTES_v3.0.4.md)
 - Latest public release: [GitHub Releases](https://github.com/dmae97/omk/releases/latest). The source-version notes linked above can describe a candidate until its tag workflow completes.
 
 ## Development
@@ -710,6 +710,19 @@ This status note was checked on 2026-11-21; it does not retag or republish 2.0.0
 
 <!-- releases:start -->
 
+## Release v3.0.4
+
+### Changed
+
+- `OMK_PROJECT_CONTEXT_BOOTSTRAP` is now off by default. A bare `omk` launch in an otherwise empty Git repository root creates the project context documents only when it is `1`, `true` or `on`; `omk init --project` still sets them up on request.
+- `cross-spawn` moves to 7.1.2 and `glob` to 14.0.6.
+
+### Fixed
+
+- Running `dist/cli.js` directly no longer fails at startup with `Theme not found: dark`. Built-in assets fall back to the package root when the resolved package directory is `dist` and the asset is not under `dist/`.
+
+Release notes live in [RELEASE_NOTES_v3.0.4.md](.github/RELEASE_NOTES_v3.0.4.md).
+
 ## Release v3.0.3
 
 ### Changed
@@ -750,25 +763,6 @@ Release notes live in [RELEASE_NOTES_v3.0.3.md](.github/RELEASE_NOTES_v3.0.3.md)
 - The write and edit tools refuse `.git/config` as well as `.git/hooks/**`, since both make later git commands run code.
 
 Release notes live in [RELEASE_NOTES_v3.0.2.md](.github/RELEASE_NOTES_v3.0.2.md).
-
-## Release v3.0.1
-
-### Fixed
-
-- Preserved `readOnly` through `verified-bash-adapter` and `SessionBashRuntime.executeVerified` so default persistent `/plan` read-only sessions enforce sandbox write denial.
-- Preserved explicitly requested skills and their transitive dependencies during greedy `skill-search-space` dominance pruning when >12 automatic candidates match.
-- Separated transient disk I/O errors and unverifiable sources from confirmed source-drift / TTL / revocation deletions in `verified-memory-prune.ts` and `VerifiedMemoryStore.retrieve()`.
-- Fixed `allocateDynamicReasoningBudget` level ordering to exhaustively map all `ThinkingLevel` values including `max` and `ultra`.
-- Wired `nowMs` freshness decay through `SessionMemory.enrich()` -> `memoryContextPair()` -> `selectMemoryContext()` on the `v2` memory selection path.
-- Distinguished `"known"`, `"free"`, and `"unknown"` model pricing states in `omk-ai` (`getModelPricingStatus`, `isCostComparableForRouting`, `resolveComparableCostUsd`, `calculateCost`) and `TurnUsageMetric.pricingStatus` so unconfirmed placeholder prices are never treated as free (`$0`).
-- Normalized nested test file paths and Biome formatting in `packages/ai` and `packages/tui`, and isolated Cloudflare env vars in `cloudflare-base-url.test.ts`.
-
-### Added
-
-- Added host-computed policy content hashing, approval/scope/version binding, and deterministic rollback helpers (`reasoning-router-bias-policy.ts`), attributed execution evidence aggregation (`reasoning-router-execution-evidence.ts`), bounded finite bias-snapshot verification (`bias-snapshot-verifier.ts`), and frozen-task promotion gating (`reasoning-router-task-promotion.ts`, `promote-weights.ts --task-evidence`).
-- Hardened `scripts/check-release-surface.mjs` and `scripts/check-private-agent-home.mjs` to scan shipped npm package paths and text content against accidental private-artifact leakage.
-
-Release notes live in [RELEASE_NOTES_v3.0.1.md](.github/RELEASE_NOTES_v3.0.1.md).
 
 <!-- releases:end -->
 

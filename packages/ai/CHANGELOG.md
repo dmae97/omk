@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.4] - 2026-12-04
+
+### Added
+
+- `generate-models.ts` and `generate-image-models.ts` accept `--add-only`: committed catalog entries stay unchanged and only model IDs the catalog does not have yet are appended. Without the flag the generators behave as before.
+- The catalogs gain 244 models from 21 providers and OpenRouter image models (including OpenCode Go `glm-5.4`, `qwen4-max`, `minimax-m4` and `step-5`, and Meta `muse-ember-1.0`). No existing entry was removed or changed; upstream removals and metadata changes are left for a separate per-model review.
+- Amazon Bedrock `moonshotai.kimi-k3.1` is withheld like Kimi K3, because Converse rejects the earlier-turn reasoning that requests replay to non-Claude models.
+
 ## [3.0.3] - 2026-12-01
 
 ### Changed

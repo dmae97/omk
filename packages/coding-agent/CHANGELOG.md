@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.0.4] - 2026-12-04
+
+### Changed
+
+- `OMK_PROJECT_CONTEXT_BOOTSTRAP` is now off by default. A bare `omk` launch in an otherwise empty Git repository root creates the project context documents only when it is `1`, `true` or `on`; `omk init --project` still sets them up on request.
+- `cross-spawn` moves to 7.1.2 and `glob` to 14.0.6.
+
+### Fixed
+
+- Running `dist/cli.js` directly no longer fails at startup with `Theme not found: dark`. Built-in assets fall back to the package root when the resolved package directory is `dist` and the asset is not under `dist/`.
+
 ## [3.0.3] - 2026-12-01
 
 ### Changed
