@@ -2827,7 +2827,11 @@ async function generateModels() {
 		...experientialModels,
 	);
 
-	writeModelCatalog(applyCatalogPins(allModels, MODELS));
+	// --add-only: committed entries go first, so writeModelCatalog's first-wins dedupe keeps them and adds only new IDs.
+	const preserved: Model<Api>[] = process.argv.includes("--add-only")
+		? Object.values(MODELS).flatMap((models) => Object.values(models))
+		: [];
+	writeModelCatalog([...preserved, ...applyCatalogPins(allModels, MODELS)]);
 }
 
 function writeModelCatalog(allModels: Model<Api>[]) {

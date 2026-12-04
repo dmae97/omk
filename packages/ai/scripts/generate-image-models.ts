@@ -3,6 +3,7 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { IMAGE_MODELS } from "../src/image-models.generated.ts";
 import type { ImagesModel } from "../src/types.ts";
 import { catalogPricePerMillion } from "./catalog-pricing.ts";
 
@@ -128,10 +129,15 @@ ${providerEntries}
 }
 
 async function main(): Promise<void> {
-	const models = await fetchOpenRouterImageModels();
-	if (models.length === 0) {
+	const fresh = await fetchOpenRouterImageModels();
+	if (fresh.length === 0) {
 		throw new Error("OpenRouter returned no image models; refusing to overwrite the committed catalog.");
 	}
+	// --add-only keeps every committed entry unchanged and appends only IDs the catalog does not have yet.
+	const committed: ImagesModel<"openrouter-images">[] = process.argv.includes("--add-only")
+		? Object.values(IMAGE_MODELS.openrouter)
+		: [];
+	const models = [...committed, ...fresh.filter((model) => !committed.some((kept) => kept.id === model.id))];
 	const output = generateImageModelsFile(models);
 	const outputPath = join(packageRoot, "src", "image-models.generated.ts");
 	writeFileSync(outputPath, output, "utf-8");
