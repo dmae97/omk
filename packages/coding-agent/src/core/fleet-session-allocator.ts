@@ -139,15 +139,12 @@ export class SessionFleetCoordinator {
 					rssBytes: process.memoryUsage().rss,
 					cpuSlots: decision ? Math.max(1, decision.allocatedCpuSlots) : 1,
 					tokensUsed: this.tokensUsed,
-					...(decision &&
-					Number.isFinite(decision.allocatedTokenCap) &&
-					decision.allocatedTokenCap < Number.MAX_SAFE_INTEGER
-						? { tokenBudgetCap: decision.allocatedTokenCap }
-						: {}),
+					...(decision ? { tokenBudgetCap: decision.allocatedTokenCap } : {}),
 					updatedAtMs: nowMs,
 				});
-			} catch {
-				// Fail-open on unwritable lease dir unless explicit fleet limits denied admission above.
+			} catch (error) {
+				// With a limit, an unrecorded grant would leave the same capacity available to the next caller.
+				if (limits) throw error;
 			}
 			return decision;
 		};

@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -128,6 +129,37 @@ describe("P0-3: multi-session live cross-process resource contention", () => {
 		expect(afterSnapshot.totalCpuSlots).toBe(3);
 	}, 20000);
 
+	it("reserves 10 tokens once and admits the denied process after unused release", async () => {
+		const script = `
+import { SessionFleetCoordinator } from ${JSON.stringify(allocatorModuleUrl)};
+const fleet = new SessionFleetCoordinator();
+const sid = 'worker-' + process.pid;
+process.on('message', command => {
+	if (command === 'release') { fleet.release(sid); process.send('released'); return; }
+	try { process.send(fleet.admitAndHeartbeat(sid, 10).allocatedTokenCap); }
+	catch (e) { process.send(e.decision?.reasons ?? String(e)); }
+});
+process.send('ready');`;
+		const workers = await Promise.all([0, 1].map(async () => {
+			const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+				env: { ...process.env, OMK_FLEET_LEDGER_DIR: leaseDir, OMK_FLEET_LEDGER: "1", OMK_FLEET_MAX_TOKENS: "10", OMK_FLEET_MAX_CPU_SLOTS: "2", OMK_FLEET_MAX_RSS_BYTES: "" },
+				stdio: ["ignore", "ignore", "inherit", "ipc"],
+			});
+			children.push(child);
+			expect((await once(child, "message"))[0]).toBe("ready");
+			return async (command: "reserve" | "release") => {
+				const reply = once(child, "message");
+				child.send(command);
+				return (await reply)[0];
+			};
+		}));
+		const grants = await Promise.all(workers.map((worker) => worker("reserve")));
+		expect(grants.filter((grant) => grant === 10)).toHaveLength(1);
+		const winner = grants.indexOf(10);
+		expect(grants[1 - winner]).toEqual(["fleet.tokens.exhausted"]);
+		expect(await workers[winner]!("release")).toBe("released");
+		expect(await workers[1 - winner]!("reserve")).toBe(10);
+	}, 15000);
 	it("denies excess concurrent token requests once peer token usage hits OMK_FLEET_MAX_TOKENS", async () => {
 		const ledger = new MultiSessionResourceLedger(leaseDir);
 		ledger.heartbeat({
