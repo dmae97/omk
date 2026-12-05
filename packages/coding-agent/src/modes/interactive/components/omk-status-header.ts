@@ -11,6 +11,8 @@ import {
 	type UiAuthorityState,
 } from "../control-plane-view-model.ts";
 import { theme } from "../theme/theme.ts";
+import { filesHeaderChipLabel } from "../todos-visibility.ts";
+import type { FilesSidebarDisplayState } from "./files-sidebar-tree.ts";
 import { formatCwdForFooter, formatTokens } from "./footer.ts";
 
 export interface OmkStatusHeaderSnapshot {
@@ -29,7 +31,8 @@ export interface OmkStatusHeaderSnapshot {
 	readonly mcpReady: number;
 	readonly mcpTotal: number;
 	readonly herdrActive: boolean;
-	readonly filesSidebarMode?: "open" | "collapsed" | "hidden";
+	readonly filesSidebarMode?: FilesSidebarDisplayState;
+	readonly todosVisible?: boolean;
 }
 
 const ANSI_SGR_RE = /\x1b\[[0-9;]*m/g;
@@ -93,13 +96,13 @@ export function renderOmkStatusHeader(snapshot: OmkStatusHeaderSnapshot, width: 
 	const git = snapshot.gitBranch ? s(snapshot.gitBranch) : undefined;
 	const cwd = s(snapshot.cwdLabel || "~");
 
-	const filesChip =
-		snapshot.filesSidebarMode === "open"
-			? `${theme.fg("muted", "◧ Files ◂")}  `
-			: snapshot.filesSidebarMode === "collapsed"
-				? `${theme.fg("dim", "◧ Files ▸")}  `
-				: "";
-	const title = `${filesChip}${theme.fg("accent", "◉")} ${theme.bold(theme.fg("text", "OMK · STATUS"))}`;
+	const filesState = snapshot.filesSidebarMode;
+	const filesLabel = filesHeaderChipLabel(filesState);
+	const filesColor = filesState === "open" ? "muted" : filesState === "narrow" ? "warning" : "dim";
+	const filesChip = filesLabel ? `${theme.fg(filesColor, filesLabel)}  ` : "";
+	const todosChip =
+		snapshot.todosVisible === false ? `${theme.fg("dim", "☐ Todos ▸")}  ` : `${theme.fg("muted", "☑ Todos ▾")}  `;
+	const title = `${filesChip}${todosChip}${theme.fg("accent", "◉")} ${theme.bold(theme.fg("text", "OMK · STATUS"))}`;
 	if (width < 88) {
 		const rightTop = theme.fg("dim", `v${version}`);
 		const segs = [theme.fg("text", modelWithThink), runToken];
@@ -144,8 +147,8 @@ export function renderOmkStatusHeader(snapshot: OmkStatusHeaderSnapshot, width: 
 	const hints = theme.fg(
 		"dim",
 		snapshot.filesSidebarMode
-			? "/plan · /branch · /files · ctrl+b files · ctrl+o details · ctrl+q rail"
-			: "/plan · /branch · /resume · ctrl+o details · ctrl+q rail",
+			? "/plan · /branch · /files · /todos · ctrl+b files · alt+t todos · ctrl+q rail"
+			: "/plan · /branch · /todos · alt+t todos · ctrl+o details · ctrl+q rail",
 	);
 
 	return [
@@ -185,7 +188,8 @@ export function createOmkStatusHeader(
 	getSession: () => AgentSession,
 	footerData: ReadonlyFooterDataProvider,
 	isInViewport: () => boolean,
-	getFilesSidebarMode?: () => "open" | "collapsed" | "hidden",
+	getFilesSidebarMode?: () => FilesSidebarDisplayState,
+	getTodosVisible?: () => boolean,
 ): OmkStatusHeaderComponent {
 	return new OmkStatusHeaderComponent(() => {
 		const session = getSession();
@@ -212,6 +216,7 @@ export function createOmkStatusHeader(
 			mcpTotal: mcpStatuses.length,
 			herdrActive: resolveHerdrConfig() !== undefined,
 			filesSidebarMode: getFilesSidebarMode?.(),
+			todosVisible: getTodosVisible?.() ?? true,
 		};
 	}, isInViewport);
 }

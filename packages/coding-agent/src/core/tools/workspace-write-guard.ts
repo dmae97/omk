@@ -44,6 +44,13 @@ function readSymlink(path: string): string | undefined {
 	}
 }
 
+/** `.git/hooks/**` and `.git/config`: both make later git commands run code the agent wrote. */
+const GIT_CONTROL_PATH = /(?:^|\/)\.git\/(?:hooks(?:\/|$)|config$)/;
+
+function isProtectedGitControlPath(canonicalPath: string): boolean {
+	return GIT_CONTROL_PATH.test(canonicalPath.replace(/\\/g, "/"));
+}
+
 function isInside(root: string, candidate: string): boolean {
 	if (candidate === root) return true;
 	const rel = relative(root, candidate);
@@ -57,6 +64,12 @@ export function createWorkspaceWriteGuard(roots: readonly string[]): WorkspaceWr
 	}
 	return (absolutePath: string) => {
 		const candidate = canonicalizeForWrite(absolutePath);
+		if (isProtectedGitControlPath(candidate)) {
+			return {
+				allowed: false,
+				reason: `resolves to ${candidate}, a protected git control path (.git/hooks, .git/config). Change git settings with git commands instead.`,
+			};
+		}
 		if (canonicalRoots.some((root) => isInside(root, candidate))) return { allowed: true };
 		const where = canonicalRoots.length === 1 ? canonicalRoots[0] : canonicalRoots.join(", ");
 		return {

@@ -1,8 +1,7 @@
 /**
  * Lane SA3 - Command Safety Parser V2.
  *
- * Pure, side-effect-free shell command analysis layered on top of the existing
- * `classifyShellCommand` engine. It adds quoting-aware detection of:
+ * Pure, side-effect-free shell command analysis. Detects quoting-aware:
  *   - command substitution: `$(...)` and backticks
  *   - subshell grouping: `(...)`
  *   - process substitution: `<(...)` and `>(...)`
@@ -11,12 +10,8 @@
  *   - decoder pipelines: `base64 -d` / `xxd -r` / `openssl enc -d` feeding a shell
  *   - wrapper nesting depth and parser diagnostics (fail-closed)
  *
- * It does NOT execute, decode, or normalize away the original command. The
- * classifier composes the existing verdict with V2 detections and never lowers
- * the existing risk tier.
+ * It does NOT execute, decode, or normalize away the original command.
  */
-import { classifyShellCommand } from "./command-safety.ts";
-
 /** Maximum structural recursion depth ($() inside $(...) inside ...). */
 const MAX_SCAN_DEPTH = 6;
 
@@ -95,26 +90,6 @@ const SENSITIVE_NAME_EXACT = new Set<string>([
 const SENSITIVE_NAME_REGEX =
 	/(^|_)(API_KEY|API_TOKEN|ACCESS_TOKEN|SECRET|SECRET_KEY|PRIVATE_KEY|PASSWORD|PASSWD|TOKEN)$/i;
 
-/**
- * Commands whose arguments become filesystem or history targets. An
- * unresolved `$VAR` expansion in their argument position is treated as a
- * dynamic target (could expand to /, ~, or a sensitive path).
- */
-const RISKY_EXPANSION_EXEC = new Set<string>([
-	"rm",
-	"dd",
-	"mkfs",
-	"find",
-	"git",
-	"chmod",
-	"chown",
-	"cp",
-	"mv",
-	"install",
-	"rsync",
-	"scp",
-]);
-
 export interface ShellSegment {
 	/** Raw top-level command text (split on `;`, `&&`, `||`, `&`, newline). */
 	readonly text: string;
@@ -179,28 +154,6 @@ export interface ShellAnalysis {
 	readonly wrapperDepth: number;
 	readonly diagnostics: readonly ParseDiagnostic[];
 }
-
-export type CommandAction = "allow" | "confirm" | "block" | "escalate";
-
-export interface RiskReason {
-	readonly code: string;
-	readonly message: string;
-}
-
-export interface CommandRiskV2Verdict {
-	readonly action: CommandAction;
-	readonly reasons: readonly RiskReason[];
-	/** Effective command strings after unwrapping dynamic structures. */
-	readonly normalizedCommands: readonly string[];
-	readonly analysis: ShellAnalysis;
-}
-
-const ACTION_RANK: Readonly<Record<CommandAction, number>> = {
-	allow: 0,
-	confirm: 1,
-	escalate: 2,
-	block: 3,
-};
 
 function isWhitespace(ch: string): boolean {
 	return ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f" || ch === "\v";
@@ -710,151 +663,4 @@ export function analyzeShellCommandV2(command: string): ShellAnalysis {
 		wrapperDepth: state.maxDepth,
 		diagnostics: state.diagnostics,
 	};
-}
-
-function bump(current: CommandAction, candidate: CommandAction): CommandAction {
-	return ACTION_RANK[candidate] > ACTION_RANK[current] ? candidate : current;
-}
-
-/**
- * Public: classify a shell command into allow / confirm / block / escalate,
- * composing the existing `classifyShellCommand` verdict with V2 structural
- * detections. The result never lowers the existing risk tier.
- */
-export function classifyCommandRiskV2(command: string): CommandRiskV2Verdict {
-	const analysis = analyzeShellCommandV2(command);
-	const base = classifyShellCommand(command);
-	let action: CommandAction = base.risk === "block" ? "block" : base.risk === "confirm" ? "confirm" : "allow";
-	const reasons: RiskReason[] = [{ code: base.rule, message: base.reason }];
-	const normalizedCommands: string[] = [command];
-	for (const node of analysis.subcommands) normalizedCommands.push(node.inner);
-	for (const node of analysis.subshells) normalizedCommands.push(node.inner);
-	for (const node of analysis.processSubstitutions) normalizedCommands.push(node.inner);
-
-	// Privilege commands escalate (sudo / su / doas / pkexec). Never auto-allowed headlessly.
-	if (base.rule.startsWith("priv.")) {
-		reasons.push({ code: "priv.escalate", message: "Privilege escalation requires explicit human approval." });
-		action = bump(action, "escalate");
-	}
-
-	// Inspect dynamic-structure inner content for hidden destructive commands.
-	for (const node of analysis.subcommands) {
-		const innerVerdict = classifyShellCommand(node.inner);
-		if (innerVerdict.risk === "block") {
-			reasons.push({
-				code: `exec.inner_block:${innerVerdict.rule}`,
-				message: `Command substitution hides a destructive command: ${innerVerdict.reason}`,
-			});
-			action = bump(action, "block");
-		} else if (innerVerdict.risk === "confirm") {
-			reasons.push({
-				code: `exec.inner_confirm:${innerVerdict.rule}`,
-				message: `Command substitution hides a risky command: ${innerVerdict.reason}`,
-			});
-		}
-	}
-	for (const node of analysis.subshells) {
-		const innerVerdict = classifyShellCommand(node.inner);
-		if (innerVerdict.risk === "block") {
-			reasons.push({
-				code: `exec.inner_block:${innerVerdict.rule}`,
-				message: `Subshell hides a destructive command: ${innerVerdict.reason}`,
-			});
-			action = bump(action, "block");
-		} else if (innerVerdict.risk === "confirm") {
-			reasons.push({
-				code: `exec.inner_confirm:${innerVerdict.rule}`,
-				message: `Subshell hides a risky command: ${innerVerdict.reason}`,
-			});
-		}
-	}
-	for (const node of analysis.processSubstitutions) {
-		const innerVerdict = classifyShellCommand(node.inner);
-		if (innerVerdict.risk === "block") {
-			reasons.push({
-				code: `exec.inner_block:${innerVerdict.rule}`,
-				message: `Process substitution hides a destructive command: ${innerVerdict.reason}`,
-			});
-			action = bump(action, "block");
-		}
-	}
-
-	const hasDynamic =
-		analysis.subcommands.length > 0 || analysis.subshells.length > 0 || analysis.processSubstitutions.length > 0;
-
-	// Dynamic plus already-risky base -> escalate (the dynamic part can hide a worse payload).
-	if (hasDynamic && base.risk !== "allow") {
-		reasons.push({
-			code: "exec.dynamic_elevated",
-			message: "Dynamic shell structure combined with a risky base command.",
-		});
-		action = bump(action, "escalate");
-	}
-
-	if (analysis.subcommands.length > 0) {
-		reasons.push({
-			code: "exec.command_substitution",
-			message: "Command substitution $(...) or backticks can execute arbitrary commands.",
-		});
-		action = bump(action, "confirm");
-	}
-	if (analysis.subshells.length > 0) {
-		reasons.push({ code: "exec.subshell", message: "Subshell grouping (...) can execute arbitrary commands." });
-		action = bump(action, "confirm");
-	}
-	if (analysis.processSubstitutions.length > 0) {
-		reasons.push({
-			code: "exec.process_substitution",
-			message: "Process substitution <(...) or >(...) spawns a process.",
-		});
-		action = bump(action, "confirm");
-	}
-
-	for (const dp of analysis.decoderPipelines) {
-		reasons.push({
-			code: "exec.decoder_pipeline",
-			message: `Decoder pipeline (${dp.stages[dp.decoderIndex]} -> ${dp.executor}) can execute a decoded payload.`,
-		});
-		action = bump(action, "confirm");
-	}
-
-	for (const assignment of analysis.assignments) {
-		if (assignment.loaderInjection) {
-			reasons.push({
-				code: "env.loader_injection",
-				message: `Assignment sets loader/runtime injection variable ${assignment.name}.`,
-			});
-			action = bump(action, "confirm");
-		} else if (assignment.sensitiveName) {
-			reasons.push({
-				code: "env.sensitive_assignment",
-				message: `Assignment exposes a sensitive variable ${assignment.name} on the command line.`,
-			});
-			action = bump(action, "confirm");
-		}
-	}
-
-	// Unresolved expansion inside a risky command's argument list (could expand to /, ~, or a sensitive path).
-	for (const seg of analysis.segments) {
-		const exec = seg.tokens[0]?.toLowerCase();
-		if (!exec || !RISKY_EXPANSION_EXEC.has(exec)) continue;
-		const hasExpansion = seg.tokens.slice(1).some((tok) => tok.includes("$"));
-		if (hasExpansion) {
-			reasons.push({
-				code: "exec.dynamic_target",
-				message: `Unresolved expansion in arguments of risky command '${exec}'.`,
-			});
-			action = bump(action, "confirm");
-		}
-	}
-
-	for (const diag of analysis.diagnostics) {
-		if (diag.fatal) {
-			reasons.push({ code: diag.code, message: diag.message });
-			// Parser fatal -> fail-closed to at least confirm (block stays block).
-			action = bump(action, "confirm");
-		}
-	}
-
-	return { action, reasons, normalizedCommands, analysis };
 }

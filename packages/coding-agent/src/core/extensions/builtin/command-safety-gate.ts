@@ -45,9 +45,6 @@ export interface CommandGateOptions {
 	extraDeny?: string[];
 }
 
-/** @deprecated Back-compat alias for {@link CommandGateOptions}. */
-export type UserBashEvaluateOptions = CommandGateOptions;
-
 function formatReason(verdict: CommandVerdict): string {
 	return `[${verdict.rule}] ${verdict.reason}`;
 }
@@ -144,9 +141,6 @@ export async function evaluateCommandGate(
 	}
 	return { deny: true, reason: formatReason(verdict) };
 }
-
-/** @deprecated Back-compat alias; prefer {@link evaluateCommandGate}. */
-export const evaluateUserBash = evaluateCommandGate;
 
 export function isCommandSafetyAssumeYesEnabled(
 	env: NodeJS.ProcessEnv | Readonly<Record<string, string | undefined>> = process.env,

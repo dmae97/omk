@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -728,5 +728,59 @@ describe("acceptance receipt reuse on /goal verify", () => {
 
 		await h.goal(`verify echo x >> ${counter.file} && echo x >> ${counter.file}`);
 		expect(counter.count()).toBe(3);
+	});
+});
+
+describe("/goal verify --lock: tamper guard on locked paths", () => {
+	function repoWithCheck(): string {
+		const cwd = gitRepo();
+		mkdirSync(join(cwd, "test"));
+		writeFileSync(join(cwd, "test", "check.sh"), "grep -q v1 app.txt\n");
+		execFileSync("git", ["add", "."], { cwd, stdio: "ignore" });
+		execFileSync("git", ["commit", "-qm", "check"], { cwd, stdio: "ignore" });
+		return cwd;
+	}
+
+	it("completes when the locked check script is unchanged", async () => {
+		const cwd = repoWithCheck();
+		const h = harness(cwd);
+		await h.goal("Ship the app");
+		await h.goal("verify --lock test/check.sh sh test/check.sh");
+		expect(lastNotice(h)).toContain("acceptance check passed");
+		await h.goal("complete");
+		expect((await store(cwd).current())?.status).toBe("completed");
+	});
+
+	it("refuses a passing check after the locked script was weakened", async () => {
+		const cwd = repoWithCheck();
+		const h = harness(cwd);
+		await h.goal("Ship the app");
+		await h.goal("verify --lock test/check.sh sh test/check.sh");
+		writeFileSync(join(cwd, "test", "check.sh"), "exit 0\n");
+		writeFileSync(join(cwd, "app.txt"), "v2\n");
+
+		await h.goal("verify");
+
+		expect(h.notifications.map((n) => n.message).join("\n")).toContain("locked paths changed: test/check.sh");
+		expect((await store(cwd).current())?.evidence ?? []).toHaveLength(1);
+		await h.goal("complete");
+		expect(lastNotice(h)).toContain("locked paths changed: test/check.sh");
+		expect((await store(cwd).current())?.status).toBe("active");
+	});
+
+	it("--lock-tests locks tracked test files and blocks the settled turn on tampering", async () => {
+		const cwd = repoWithCheck();
+		const h = harness(cwd);
+		await h.goal("Ship the app");
+		writeFileSync(join(cwd, "app.txt"), "v0\n");
+		await h.goal("verify --lock-tests sh test/check.sh");
+		rmSync(join(cwd, "test", "check.sh"));
+		writeFileSync(join(cwd, "test", "check.sh"), "true\n");
+
+		await h.settle();
+
+		const current = await store(cwd).current();
+		expect(current?.status).toBe("blocked");
+		expect(lastNotice(h)).toContain("locked paths changed: test/check.sh");
 	});
 });

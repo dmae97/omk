@@ -169,6 +169,7 @@ export class SessionBashRuntime {
 		resolvedCommand: string;
 		cwd: string;
 		shellPath: string | undefined;
+		readOnly?: boolean;
 		operations: BashOperations;
 		signal: AbortSignal;
 		onChunk: (delta: string) => void;
@@ -194,6 +195,7 @@ export class SessionBashRuntime {
 			workspaceScope: this.workspaceScope(),
 			executor: "bash-tool",
 			signal: request.signal,
+			...(request.readOnly !== undefined ? { readOnly: request.readOnly } : {}),
 			onData: (data) => {
 				const text = sanitizeBinaryOutput(stripAnsi(decoder.decode(data, { stream: true }))).replace(/\r/g, "");
 				if (!text) return;

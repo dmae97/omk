@@ -1,14 +1,22 @@
 import type { Component, TUI } from "omk-tui";
 import type { SettingsManager } from "../../core/settings-manager.ts";
+import { setupChatWheelScroll } from "./components/chat-wheel-scroll.ts";
 import { FilePreviewDrawerComponent } from "./components/file-preview-drawer.ts";
 import { FilesSidebarComponent } from "./components/files-sidebar.ts";
 import {
 	FILES_SIDEBAR_MIN_COLS,
 	FILES_SIDEBAR_MIN_ROWS,
+	type FilesSidebarDisplayState,
 	type FilesSidebarMode,
 	FilesSidebarModel,
+	filesSidebarDisplayState,
 	filesSidebarGutterWidth,
 } from "./components/files-sidebar-model.ts";
+import { enableDefaultProcessMouseMode, setProcessMouseMode } from "./components/files-sidebar-mouse.ts";
+import { attachTuiMouseRouting, setupTuiDragSelection } from "./components/tui-drag-selection.ts";
+import { dispatchFilesCommand, dispatchTodosCommand } from "./todos-visibility.ts";
+
+export { runFilesSlashCommand } from "./todos-visibility.ts";
 
 export interface FilesSidebarSetupOptions {
 	readonly ui: TUI;
@@ -17,34 +25,65 @@ export interface FilesSidebarSetupOptions {
 	readonly getEditor: () => Component;
 	readonly insertTextIntoEditor: (text: string) => void;
 	readonly onStateChange?: () => void;
+	readonly onCopySelection?: (text: string) => void | Promise<void>;
 }
 
 export interface FilesSidebarController {
 	readonly model: FilesSidebarModel;
 	readonly sidebar: FilesSidebarComponent;
 	readonly preview: FilePreviewDrawerComponent;
+	/** What the header should show: the saved mode, or "narrow" when the terminal cannot fit the sidebar. */
+	getDisplayState(): FilesSidebarDisplayState;
 	toggle(): void;
 	focus(): void;
 	setMode(mode: FilesSidebarMode, persist?: boolean): void;
+	setMouseEnabled(enabled: boolean): void;
+	isTodosVisible(): boolean;
+	toggleTodos(): void;
+	setTodosVisible(visible: boolean, persist?: boolean): void;
 	syncRootDir(cwd: string): void;
 	handleCommand(arg: string): string;
+	handleTodosCommand(arg: string): string;
 }
 
 export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSidebarController {
 	const { ui, settingsManager, getCwd, getEditor, insertTextIntoEditor, onStateChange } = options;
 	const initialMode: FilesSidebarMode = settingsManager.getShowFilesSidebar() ? "open" : "hidden";
 	const model = new FilesSidebarModel(getCwd(), initialMode);
+	let todosVisible = settingsManager.getShowTodos();
+	let mouseEnabled = process.stdout.isTTY === true && process.env.OMK_TUI_MOUSE !== "0";
+	const setMouseMode = (enable: boolean): void => {
+		mouseEnabled = enable;
+		setProcessMouseMode(enable);
+	};
+	enableDefaultProcessMouseMode();
+	const syncCwdIfChanged = (): void => {
+		const cwd = getCwd();
+		if (cwd && cwd !== model.getRootDir()) model.setRootDir(cwd);
+	};
 
 	const returnFocusToEditor = (): void => {
 		ui.setFocus(getEditor());
 		ui.requestRender();
 	};
 
-	const sidebarVisible = (width: number, height: number): boolean =>
-		filesSidebarGutterWidth(model.getMode(), model.getWidth(), width, height) > 0;
+	const insertPath = (relPath: string): void => {
+		model.closePreview();
+		insertTextIntoEditor(`${relPath} `);
+		returnFocusToEditor();
+	};
 
-	const gutterWidth = (width: number, height: number): number =>
-		filesSidebarGutterWidth(model.getMode(), model.getWidth(), width, height);
+	const gutterWidth = (width: number, height: number): number => {
+		syncCwdIfChanged();
+		return filesSidebarGutterWidth(model.getMode(), model.getWidth(), width, height);
+	};
+
+	const reservedLeftGutter = (width: number, height: number): number => {
+		const w = gutterWidth(width, height);
+		return w > 0 ? w + 1 : 0;
+	};
+
+	const sidebarVisible = (width: number, height: number): boolean => gutterWidth(width, height) > 0;
 
 	const sidebar = new FilesSidebarComponent(model, {
 		getRows: () => ui.terminal.rows,
@@ -52,16 +91,25 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 			onStateChange?.();
 			ui.requestRender();
 		},
-		onInsertPath: (relPath) => {
-			model.closePreview();
-			insertTextIntoEditor(`${relPath} `);
-			returnFocusToEditor();
-		},
+		onInsertPath: insertPath,
 		onReturnFocus: returnFocusToEditor,
 		onToggleMode: () => controller.toggle(),
 	});
 
 	const preview = new FilePreviewDrawerComponent(model, () => ui.terminal.rows);
+
+	// Mount chat scroll overlay below sidebar/preview in focusOrder so side rails and preview stay on top.
+	const chatWheelScroll = setupChatWheelScroll({
+		ui,
+		getLeftGutter: reservedLeftGutter,
+		getEditor,
+		isSidebarFocused: () => sidebar.focused,
+	});
+	const dragSelection = setupTuiDragSelection({
+		ui,
+		getLeftGutter: reservedLeftGutter,
+		onCopy: options.onCopySelection,
+	});
 
 	ui.showOverlay(sidebar, {
 		anchor: "top-left",
@@ -83,15 +131,31 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 			model.getPreview() !== null && width >= FILES_SIDEBAR_MIN_COLS && height >= FILES_SIDEBAR_MIN_ROWS,
 	});
 
-	ui.setLeftGutter((width, height) => {
-		const w = gutterWidth(width, height);
-		return w > 0 ? w + 1 : 0;
+	ui.setLeftGutter(reservedLeftGutter);
+
+	attachTuiMouseRouting({
+		ui,
+		model,
+		getLeftGutter: reservedLeftGutter,
+		getTreeViewportRows: () => sidebar.getTreeViewportRows(),
+		dragSelection,
+		attachChatWheel: () => chatWheelScroll.attachInputListener(),
+		onToggleFiles: () => controller.toggle(),
+		onToggleTodos: () => controller.toggleTodos(),
+		onFocusSidebar: () => controller.focus(),
+		onReturnFocus: returnFocusToEditor,
+		onInsertPath: insertPath,
+		onRequestRender: () => {
+			onStateChange?.();
+			ui.requestRender();
+		},
 	});
 
 	const controller: FilesSidebarController = {
 		model,
 		sidebar,
 		preview,
+		getDisplayState: () => filesSidebarDisplayState(model.getMode(), ui.terminal.columns, ui.terminal.rows),
 		toggle() {
 			const next = model.toggleMode();
 			settingsManager.setShowFilesSidebar(next !== "hidden");
@@ -103,6 +167,7 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 			ui.requestRender();
 		},
 		focus() {
+			syncCwdIfChanged();
 			if (model.getMode() !== "open") {
 				model.setMode("open");
 				settingsManager.setShowFilesSidebar(true);
@@ -121,37 +186,39 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 			onStateChange?.();
 			ui.requestRender();
 		},
+		setMouseEnabled: (enabled) => setMouseMode(enabled),
+		isTodosVisible: () => todosVisible,
+		toggleTodos() {
+			this.setTodosVisible(!todosVisible, true);
+		},
+		setTodosVisible(visible, persist = true) {
+			todosVisible = visible;
+			if (persist) settingsManager.setShowTodos(visible);
+			onStateChange?.();
+			ui.requestRender();
+		},
 		syncRootDir(cwd) {
 			model.setRootDir(cwd);
 			ui.requestRender();
 		},
 		handleCommand(arg) {
-			const sub = arg.trim().toLowerCase();
-			if (sub === "off" || sub === "hide") {
-				this.setMode("hidden", true);
-				return "Files sidebar hidden (/files on to restore)";
-			}
-			if (sub === "on" || sub === "show" || sub === "open") {
-				this.setMode("open", true);
-				return "Files sidebar open (Alt+E to focus, Ctrl+B/Alt+B to collapse)";
-			}
-			if (sub === "collapse" || sub === "rail") {
-				this.setMode("collapsed", true);
-				return "Files sidebar collapsed to rail";
-			}
-			if (sub === "toggle") {
-				const next = model.toggleMode();
-				settingsManager.setShowFilesSidebar(next !== "hidden");
-				if (next !== "open") {
-					model.closePreview();
-					ui.setFocus(getEditor());
-				}
-				onStateChange?.();
-				ui.requestRender();
-				return `Files sidebar: ${next}`;
-			}
-			this.focus();
-			return "Files sidebar focused (↑↓ nav, Enter preview, @ insert, Esc back)";
+			return dispatchFilesCommand(
+				{
+					getMode: () => model.getMode(),
+					setMode: (m, persist) => this.setMode(m, persist),
+					toggle: () => this.toggle(),
+					focus: () => this.focus(),
+					startSearch: (q) => model.startSearch(q),
+					expandMore: () => model.expandExplorationLimit(),
+					setMouseMode,
+					isMouseEnabled: () => mouseEnabled,
+					getSavedShowFilesSidebar: () => settingsManager.getGlobalSettings().showFilesSidebar,
+				},
+				arg,
+			);
+		},
+		handleTodosCommand(arg) {
+			return dispatchTodosCommand(this, arg);
 		},
 	};
 
@@ -159,7 +226,7 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 }
 
 export interface FilesKeyBinder {
-	onAction(action: "app.files.toggle" | "app.files.focus", handler: () => void): void;
+	onAction(action: "app.files.toggle" | "app.files.focus" | "app.todos.toggle", handler: () => void): void;
 }
 
 export function mountFilesSidebarOnMode(
@@ -169,6 +236,7 @@ export function mountFilesSidebarOnMode(
 	getEditor: () => Component & { getText(): string; setText(text: string): void },
 	keyBinder: FilesKeyBinder,
 	onStateChange: () => void,
+	footer?: { setTodosVisibilityGetter?(fn: () => boolean): void },
 ): FilesSidebarController {
 	const ctrl = setupFilesSidebar({
 		ui,
@@ -181,17 +249,9 @@ export function mountFilesSidebarOnMode(
 		},
 		onStateChange,
 	});
+	footer?.setTodosVisibilityGetter?.(() => ctrl.isTodosVisible());
 	keyBinder.onAction("app.files.toggle", () => ctrl.toggle());
 	keyBinder.onAction("app.files.focus", () => ctrl.focus());
+	keyBinder.onAction("app.todos.toggle", () => ctrl.toggleTodos());
 	return ctrl;
-}
-
-export function runFilesSlashCommand(
-	ctrl: FilesSidebarController | undefined,
-	text: string,
-	clearEditor: () => void,
-	showStatus: (msg: string) => void,
-): void {
-	clearEditor();
-	showStatus(ctrl?.handleCommand(text.slice(6)) ?? "Files sidebar unavailable");
 }

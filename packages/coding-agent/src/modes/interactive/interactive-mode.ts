@@ -205,7 +205,7 @@ import {
 } from "./theme/theme.ts";
 import { checkTmuxKeyboardSetup } from "./tmux-keyboard.ts";
 import type { TmuxStatusRail } from "./tmux-status-rail.ts";
-import { createTuiDiagnostics, createTuiDiagnosticsView, notifyDiagnosticSave } from "./tui-diagnostics.ts";
+import { buildDiagnosticsViewForCommand, createTuiDiagnostics } from "./tui-diagnostics.ts";
 import { captureTuiRuntime, inspectTuiRuntime } from "./tui-runtime-info.ts";
 
 const TUI_RUNTIME = captureTuiRuntime(import.meta.url);
@@ -875,7 +875,8 @@ export class InteractiveMode {
 				() => this.session,
 				this.footerDataProvider,
 				() => this.ui.viewportTop === 0,
-				() => this.filesSidebar?.model.getMode() ?? "hidden",
+				() => this.filesSidebar?.getDisplayState() ?? "hidden",
+				() => this.filesSidebar?.isTodosVisible() ?? true,
 			);
 			this.headerContainer.addChild(this.builtInHeader);
 		}
@@ -918,7 +919,8 @@ export class InteractiveMode {
 			() => this.session.sessionManager.getCwd(),
 			() => this.editor,
 			this.defaultEditor,
-			() => this.builtInHeader?.invalidate(),
+			() => this.renderWidgets(),
+			this.footer,
 		);
 
 		this.ui.setFocus(this.editor);
@@ -2821,7 +2823,7 @@ export class InteractiveMode {
 			// Handle commands
 			if (/^\/open(?: |$)/.test(text))
 				return runOpenPathCommand(text, this.session.sessionManager.getCwd(), this.showWarning.bind(this));
-			if (/^\/files(?: |$)/.test(text))
+			if (/^\/(?:files|todos)(?: |$)/.test(text))
 				return runFilesSlashCommand(
 					this.filesSidebar,
 					text,
@@ -6344,8 +6346,8 @@ export class InteractiveMode {
 			lastResourceReloadAt: this.lastResourceReloadAt,
 		});
 		this.chatContainer.addChild(new Spacer(1));
-		this.chatContainer.addChild(createTuiDiagnosticsView(report, TUI_RUNTIME));
-		if (args === "save") notifyDiagnosticSave(report, this.showStatus.bind(this), this.showError.bind(this));
+		const io = { status: (m: string) => this.showStatus(m), error: (e: string) => this.showError(e) };
+		this.chatContainer.addChild(buildDiagnosticsViewForCommand(report, TUI_RUNTIME, args === "save", io));
 		this.ui.requestRender();
 	}
 

@@ -2,10 +2,10 @@
   "schema": "omk.model-overlay.v1",
   "source": {
     "scripts/fixtures/catalog-recorder.ts": "9f4bdd03305282699b57fefaef9811eea8a7dfdf639d91552dbd54131e74b1ee",
-    "packages/ai/src/models.generated.ts": "f2134e37d29eb6fc3692becb10144f237accff857a14ea0f5becbf7d25e7691d",
-    "packages/ai/src/models.ts": "5ba2350fc544a9b2e281f714d40e2eeaea179ffb0e1e0aaad246cb09cfb2b333",
+    "packages/ai/src/models.generated.ts": "533e74fe70b6322baefc0b06c38010319506c9171818ccfa7fcadacf339a1365",
+    "packages/ai/src/models.ts": "788e34c7cf8b5976fbe46ff5f3f8e8e8b854672214d7ff476e0115d62d52cc7e",
     "packages/ai/src/providers/grok-thinking.ts": "f4bc6166052f27deca753c134074125d36b183af0b66bd8b77fc6990fdd1fca2",
-    "packages/coding-agent/src/core/model-registry.ts": "53fba00330a076d14b020ed242903387e5b16683ab39bb5048dcf7fc8b27b7ff",
+    "packages/coding-agent/src/core/model-registry.ts": "6d415e392e1dd74ef33e681cbfeaa53709852e2b0fb6e9dbb71f97f08aa658e7",
     "packages/coding-agent/src/core/model-registry-schema.ts": "cc63f02dddf2a7835ed0971533e8b60e6a337bb0646cffeda321cd24a199ac4b",
     "packages/coding-agent/src/utils/json.ts": "7ee95ee422abcc3610033e27d1e1da08ebadac0502b6326a1540b64843a084dd"
   },
@@ -15,7 +15,7 @@
       "overlay": "{}",
       "expected": {
         "invalid": true,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -341,6 +341,39 @@
               "output": 20,
               "cacheRead": 0.2,
               "cacheWrite": 5
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
             },
             "contextWindow": 1000000,
             "maxTokens": 128000
@@ -487,6 +520,10 @@
           ],
           [
             "anthropic",
+            "claude-opus-5-6"
+          ],
+          [
+            "anthropic",
             "claude-sonnet-4-5"
           ],
           [
@@ -509,7 +546,7 @@
       "overlay": "{\"providers\":{\"synthetic\":{\"api\":\"anthropic-messages\",\"baseUrl\":\"https://synthetic.invalid/v2/\",\"apiKey\":\"faux-key\",\"models\":[{\"id\":\"one\"},{\"id\":\"two\",\"maxTokens\":42,\"input\":[\"text\",\"image\"]}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2249,
+        "total": 2481,
         "models": [
           {
             "id": "claude-fable-5",
@@ -835,6 +872,39 @@
               "output": 20,
               "cacheRead": 0.2,
               "cacheWrite": 5
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
             },
             "contextWindow": 1000000,
             "maxTokens": 128000
@@ -1020,6 +1090,10 @@
           ],
           [
             "anthropic",
+            "claude-opus-5-6"
+          ],
+          [
+            "anthropic",
             "claude-sonnet-4-5"
           ],
           [
@@ -1050,7 +1124,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"models\":[{\"id\":\"synthetic-new\"}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2248,
+        "total": 2480,
         "models": [
           {
             "id": "claude-fable-5",
@@ -1376,6 +1450,39 @@
               "output": 20,
               "cacheRead": 0.2,
               "cacheWrite": 5
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
             },
             "contextWindow": 1000000,
             "maxTokens": 128000
@@ -1541,6 +1648,10 @@
           ],
           [
             "anthropic",
+            "claude-opus-5-6"
+          ],
+          [
+            "anthropic",
             "claude-sonnet-4-5"
           ],
           [
@@ -1567,7 +1678,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"baseUrl\":\"https://synthetic.invalid/route/V12/\",\"compat\":{\"supportsEagerToolInputStreaming\":false}}}}",
       "expected": {
         "invalid": false,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -1918,6 +2029,40 @@
             "maxTokens": 128000
           },
           {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://synthetic.invalid/route",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false,
+              "supportsEagerToolInputStreaming": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
             "id": "claude-sonnet-4-5",
             "name": "Claude Sonnet 4.5 (latest)",
             "api": "anthropic-messages",
@@ -2067,6 +2212,10 @@
           ],
           [
             "anthropic",
+            "claude-opus-5-6"
+          ],
+          [
+            "anthropic",
             "claude-sonnet-4-5"
           ],
           [
@@ -2089,7 +2238,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"modelOverrides\":{\"claude-fable-5\":{\"name\":\"Synthetic\",\"cost\":{\"output\":7},\"reasoning\":false,\"thinkingLevelMap\":{\"off\":null},\"input\":[\"text\"],\"maxTokens\":32}}}}}",
       "expected": {
         "invalid": false,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -2419,6 +2568,39 @@
             "maxTokens": 128000
           },
           {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
             "id": "claude-sonnet-4-5",
             "name": "Claude Sonnet 4.5 (latest)",
             "api": "anthropic-messages",
@@ -2560,6 +2742,10 @@
           ],
           [
             "anthropic",
+            "claude-opus-5-6"
+          ],
+          [
+            "anthropic",
             "claude-sonnet-4-5"
           ],
           [
@@ -2582,7 +2768,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"models\":[{\"id\":\"claude-fable-5\",\"name\":\"Replacement\"}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -2898,6 +3084,39 @@
             "maxTokens": 128000
           },
           {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
             "id": "claude-sonnet-4-5",
             "name": "Claude Sonnet 4.5 (latest)",
             "api": "anthropic-messages",
@@ -3039,6 +3258,10 @@
           ],
           [
             "anthropic",
+            "claude-opus-5-6"
+          ],
+          [
+            "anthropic",
             "claude-sonnet-4-5"
           ],
           [
@@ -3061,7 +3284,7 @@
       "overlay": "{\"providers\":{\"synthetic\":{\"api\":\"anthropic-messages\",\"baseUrl\":\"https://synthetic.invalid\",\"apiKey\":\"faux-key\",\"models\":[{\"id\":\"one\",\"name\":\"First\"},{\"id\":\"one\",\"name\":\"Last\"}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2248,
+        "total": 2480,
         "models": [
           {
             "id": "claude-fable-5",
@@ -3387,6 +3610,39 @@
               "output": 20,
               "cacheRead": 0.2,
               "cacheWrite": 5
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
             },
             "contextWindow": 1000000,
             "maxTokens": 128000
@@ -3552,6 +3808,10 @@
           ],
           [
             "anthropic",
+            "claude-opus-5-6"
+          ],
+          [
+            "anthropic",
             "claude-sonnet-4-5"
           ],
           [
@@ -3578,7 +3838,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"headers\":{\"x-test\":\"provider\",\"x-extra\":\"literal\"},\"modelOverrides\":{\"claude-fable-5\":{\"headers\":{\"x-test\":\"model\"}}}}}}",
       "expected": {
         "invalid": false,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -3904,6 +4164,39 @@
               "output": 20,
               "cacheRead": 0.2,
               "cacheWrite": 5
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
             },
             "contextWindow": 1000000,
             "maxTokens": 128000
@@ -4050,6 +4343,10 @@
           ],
           [
             "anthropic",
+            "claude-opus-5-6"
+          ],
+          [
+            "anthropic",
             "claude-sonnet-4-5"
           ],
           [
@@ -4072,7 +4369,7 @@
       "overlay": "{\"providers\":{},\"visibility\":{\"providers\":[\"anthropic\"],\"models\":{\"anthropic\":[\"claude-fable-5\"]}}}",
       "expected": {
         "invalid": false,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -4398,6 +4695,39 @@
               "output": 20,
               "cacheRead": 0.2,
               "cacheWrite": 5
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
             },
             "contextWindow": 1000000,
             "maxTokens": 128000
@@ -4506,7 +4836,7 @@
       "overlay": "{// line\n\"providers\":{\"anthropic\":{\"baseUrl\":\"https://synthetic.invalid/v1\",},},}",
       "expected": {
         "invalid": false,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -4832,6 +5162,39 @@
               "output": 20,
               "cacheRead": 0.2,
               "cacheWrite": 5
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://synthetic.invalid",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
             },
             "contextWindow": 1000000,
             "maxTokens": 128000
@@ -4978,6 +5341,10 @@
           ],
           [
             "anthropic",
+            "claude-opus-5-6"
+          ],
+          [
+            "anthropic",
             "claude-sonnet-4-5"
           ],
           [
@@ -5000,7 +5367,7 @@
       "overlay": "{\"providers\":{\"synthetic\":{\"api\":\"openai-completions\",\"baseUrl\":\"https://synthetic.invalid/v1/\",\"apiKey\":\"faux-key\",\"models\":[{\"id\":\"one\"}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2248,
+        "total": 2480,
         "models": [
           {
             "id": "claude-fable-5",
@@ -5326,6 +5693,39 @@
               "output": 20,
               "cacheRead": 0.2,
               "cacheWrite": 5
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
             },
             "contextWindow": 1000000,
             "maxTokens": 128000
@@ -5491,6 +5891,10 @@
           ],
           [
             "anthropic",
+            "claude-opus-5-6"
+          ],
+          [
+            "anthropic",
             "claude-sonnet-4-5"
           ],
           [
@@ -5517,7 +5921,7 @@
       "overlay": "{\"providers\":{\"grok-oauth-proxy\":{\"baseUrl\":\"https://synthetic.invalid\",\"models\":[{\"id\":\"old\"}]}}}",
       "expected": {
         "invalid": false,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -5848,6 +6252,39 @@
             "maxTokens": 128000
           },
           {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
             "id": "claude-sonnet-4-5",
             "name": "Claude Sonnet 4.5 (latest)",
             "api": "anthropic-messages",
@@ -5986,6 +6423,10 @@
           [
             "anthropic",
             "claude-opus-5-5"
+          ],
+          [
+            "anthropic",
+            "claude-opus-5-6"
           ],
           [
             "anthropic",
@@ -6011,7 +6452,7 @@
       "overlay": "{",
       "expected": {
         "invalid": true,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -6342,6 +6783,39 @@
             "maxTokens": 128000
           },
           {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
             "id": "claude-sonnet-4-5",
             "name": "Claude Sonnet 4.5 (latest)",
             "api": "anthropic-messages",
@@ -6480,6 +6954,10 @@
           [
             "anthropic",
             "claude-opus-5-5"
+          ],
+          [
+            "anthropic",
+            "claude-opus-5-6"
           ],
           [
             "anthropic",
@@ -6505,7 +6983,7 @@
       "overlay": "{\"providers\":{\"anthropic\":{\"models\":[{\"id\":\"broken\",\"maxTokens\":0}]}}}",
       "expected": {
         "invalid": true,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -6836,6 +7314,39 @@
             "maxTokens": 128000
           },
           {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
             "id": "claude-sonnet-4-5",
             "name": "Claude Sonnet 4.5 (latest)",
             "api": "anthropic-messages",
@@ -6974,6 +7485,10 @@
           [
             "anthropic",
             "claude-opus-5-5"
+          ],
+          [
+            "anthropic",
+            "claude-opus-5-6"
           ],
           [
             "anthropic",
@@ -6999,7 +7514,7 @@
       "overlay": "{\"providers\":{\"synthetic\":{\"baseUrl\":\"https://synthetic.invalid\",\"apiKey\":\"faux-key\",\"models\":[{\"id\":\"one\"}]}}}",
       "expected": {
         "invalid": true,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -7330,6 +7845,39 @@
             "maxTokens": 128000
           },
           {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
             "id": "claude-sonnet-4-5",
             "name": "Claude Sonnet 4.5 (latest)",
             "api": "anthropic-messages",
@@ -7468,6 +8016,10 @@
           [
             "anthropic",
             "claude-opus-5-5"
+          ],
+          [
+            "anthropic",
+            "claude-opus-5-6"
           ],
           [
             "anthropic",
@@ -7493,7 +8045,7 @@
       "overlay": "{\"providers\":{\"synthetic\":{\"api\":\"anthropic-messages\",\"baseUrl\":\"https://synthetic.invalid\",\"models\":[{\"id\":\"one\"}]}}}",
       "expected": {
         "invalid": true,
-        "total": 2247,
+        "total": 2479,
         "models": [
           {
             "id": "claude-fable-5",
@@ -7824,6 +8376,39 @@
             "maxTokens": 128000
           },
           {
+            "id": "claude-opus-5-6",
+            "name": "Claude Opus 5.6",
+            "api": "anthropic-messages",
+            "provider": "anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "compat": {
+              "forceAdaptiveThinking": true,
+              "supportsDisabledThinking": false
+            },
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "off": null,
+              "minimal": null,
+              "low": "low",
+              "medium": "medium",
+              "high": "high",
+              "xhigh": "xhigh",
+              "max": "max"
+            },
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 1000000,
+            "maxTokens": 128000
+          },
+          {
             "id": "claude-sonnet-4-5",
             "name": "Claude Sonnet 4.5 (latest)",
             "api": "anthropic-messages",
@@ -7962,6 +8547,10 @@
           [
             "anthropic",
             "claude-opus-5-5"
+          ],
+          [
+            "anthropic",
+            "claude-opus-5-6"
           ],
           [
             "anthropic",

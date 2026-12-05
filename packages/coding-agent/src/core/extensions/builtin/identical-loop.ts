@@ -1,3 +1,4 @@
+import type { LoopDetection } from "../../identical-loop.ts";
 import {
 	detectProgressStall,
 	isFileMutatingTool,
@@ -14,6 +15,10 @@ import type { ExtensionAPI } from "../types.ts";
 export interface IdenticalLoopOptions {
 	/** Injected remaining-budget fraction; default reads OMK_TIME_BUDGET_SEC + process start. */
 	readonly remainingBudgetFraction?: RemainingBudgetFraction;
+}
+
+function loopSubject(detection: LoopDetection, singleSuffix: string): string {
+	return detection.cycle ? `${detection.cycle.join(" -> ")} cycle` : `${detection.toolName}${singleSuffix}`;
 }
 
 function errorSummaryFromContent(content: readonly { type: string; text?: string }[]): string | undefined {
@@ -80,13 +85,13 @@ export default function identicalLoop(omk: ExtensionAPI, options: IdenticalLoopO
 		if (detection.kind === "stop") {
 			return {
 				block: true,
-				reason: `identical loop: ${detection.toolName} repeated ${detection.count} times with the same args`,
+				reason: `identical loop: ${loopSubject(detection, "")} repeated ${detection.count} times with the same args`,
 			};
 		}
 		if (detection.kind === "warn") {
 			omk.sendMessage({
 				customType: "identical-loop",
-				content: `Same ${detection.toolName} call repeated ${detection.count} times. Change the args or stop.`,
+				content: `Same ${loopSubject(detection, " call")} repeated ${detection.count} times. Change the args or stop.`,
 				display: true,
 				details: detection,
 			});

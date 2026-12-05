@@ -1,6 +1,87 @@
 # Changelog
 
-## [Unreleased]
+## [3.0.4] - 2026-12-04
+
+### Changed
+
+- `OMK_PROJECT_CONTEXT_BOOTSTRAP` is now off by default. A bare `omk` launch in an otherwise empty Git repository root creates the project context documents only when it is `1`, `true` or `on`; `omk init --project` still sets them up on request.
+- `cross-spawn` moves to 7.1.2 and `glob` to 14.0.6.
+
+### Fixed
+
+- Running `dist/cli.js` directly no longer fails at startup with `Theme not found: dark`. Built-in assets fall back to the package root when the resolved package directory is `dist` and the asset is not under `dist/`.
+
+## [3.0.3] - 2026-12-01
+
+### Changed
+
+- A bare `omk` launch no longer writes pstack agents into `~/.omk/agent/agents/` or pstack skills and agents into the current repository. Set `OMK_AUTO_PSTACK=1` to keep the previous automatic setup, or run `omk init --global` / `omk init --project`.
+
+### Fixed
+
+- An extension `sendUserMessage` call without `deliverAs` that arrives while the previous turn is settling (`agent_settled`) is deferred and runs as a new turn, instead of failing with `Agent is already processing` and being dropped.
+- On Node.js older than 22.19, `omk` prints the required version and exits 1 instead of crashing with `SyntaxError: Invalid flags supplied to RegExp constructor 'v'`.
+
+## [3.0.2] - 2026-11-30
+
+### Added
+
+- `/goal verify --lock <path> <command>` and `--lock-tests` hash the named files (or the workspace's test files and root `package.json`) when the check is approved. A check that exits 0 after a locked file changed is refused with `locked paths changed: ...`, and the goal cannot complete on it. The active goal is re-added after every compaction as a hidden `goal_pin` message.
+- Opt-in `/goal resume` preflight (`OMK_GOAL_RESUME_PREFLIGHT=1`, default off) refuses to resume on workspace drift, missing tools, revoked approvals, stale receipts, unresolved side effects or lingering child processes.
+- The identical-loop guard also counts repeating 2-3 call cycles with the same arguments (for example `read -> bash`): it warns at 3 repeats and blocks at 6.
+- `OMK_CLIPBOARD_OSC52` forces OSC 52 copy. `PI_CLIPBOARD_OSC52` remains a deprecated alias.
+- Measured routing evidence can promote an adaptive routing policy behind the 210/210 gold regression guard with a rollback pointer, and `pruneVerifiedMemoryDirectory` accepts a `maxKeptRecords` budget.
+- A deterministic single-generation RSI cycle and RRSI regularization gates (annealed edit budget, falsified-hypothesis rejection, stall detection, leakage and inert-change screening) for harness evolution.
+
+### Changed
+
+- `--package-manifest-dialect omk+pi` still loads legacy Pi imports but prints a deprecation warning that points to `omk package doctor`.
+
+### Fixed
+
+- Bash results get stable ids with separate memory and persistence state, so a retried flush no longer duplicates results, and storage failures no longer abort prompt settlement or shutdown.
+- Multi-compaction fork rebinding matches the reopen kept-window contract, corrupted session parent cycles are detected before traversal while the JSONL stays intact, turn-metrics rotation failures cannot exceed the 8 MiB cap, and compaction/failover coverage is reported as measured or unknown.
+- The Files explorer shows partial results with `+` and `/files more` past the 300-entry directory and 1500-entry search limits, wheel scrolling no longer drags the selection, 24-row terminals reach the last preview line, and the header chip shows `◧ Files (narrow)` when the sidebar does not fit.
+- Fleet admission is serialized with an `O_EXCL` lock and the CPU slot cap is enforced when the CPU is saturated, so simultaneous sessions cannot exceed `OMK_FLEET_MAX_CPU_SLOTS`.
+
+### Security
+
+- The write and edit tools refuse `.git/config` as well as `.git/hooks/**`, since both make later git commands run code.
+
+## [3.0.1] - 2026-11-28
+
+### Fixed
+
+- Preserved `readOnly` through `verified-bash-adapter` and `SessionBashRuntime.executeVerified` so default persistent `/plan` read-only sessions enforce sandbox write denial.
+- Preserved explicitly requested skills and their transitive dependencies during greedy `skill-search-space` dominance pruning when >12 automatic candidates match.
+- Separated transient disk I/O errors and unverifiable sources from confirmed source-drift / TTL / revocation deletions in `verified-memory-prune.ts` and `VerifiedMemoryStore.retrieve()`.
+- Fixed `allocateDynamicReasoningBudget` level ordering to exhaustively map all `ThinkingLevel` values including `max` and `ultra`.
+- Wired `nowMs` freshness decay through `SessionMemory.enrich()` -> `memoryContextPair()` -> `selectMemoryContext()` on the `v2` memory selection path.
+- Distinguished `"known"`, `"free"`, and `"unknown"` model pricing states in `omk-ai` (`getModelPricingStatus`, `isCostComparableForRouting`, `resolveComparableCostUsd`, `calculateCost`) and `TurnUsageMetric.pricingStatus` so unconfirmed placeholder prices are never treated as free (`$0`).
+- Normalized nested test file paths and Biome formatting in `packages/ai` and `packages/tui`, and isolated Cloudflare env vars in `cloudflare-base-url.test.ts`.
+
+### Added
+
+- Added host-computed policy content hashing, approval/scope/version binding, and deterministic rollback helpers (`reasoning-router-bias-policy.ts`), attributed execution evidence aggregation (`reasoning-router-execution-evidence.ts`), bounded finite bias-snapshot verification (`bias-snapshot-verifier.ts`), and frozen-task promotion gating (`reasoning-router-task-promotion.ts`, `promote-weights.ts --task-evidence`).
+- Hardened `scripts/check-release-surface.mjs` and `scripts/check-private-agent-home.mjs` to scan shipped npm package paths and text content against accidental private-artifact leakage.
+
+## [3.0.0] - 2026-11-27
+
+### Added
+
+- Default-on Paper Academic left repository file explorer (`FilesSidebarComponent`) with recursive search (`/files <query>`), live arrow/Tab filter navigation, one-key `@`/Space path insertion, scrollable line-numbered preview drawer (`FilePreviewDrawerComponent`), and SGR mouse click/wheel support (`Ctrl+B`/`Alt+B`, `Alt+E`, `OMK_FILES_SIDEBAR=0` opt-out, `OMK_TUI_MOUSE=0` or `/files mouse off` to disable mouse).
+- Chat transcript mouse wheel scrolling (`chat-wheel-scroll.ts`, `chat-scroll-model.ts`) with `Shift`/`Ctrl` half-page fast scroll, Paper Academic `HISTORY` hairline, live `[Latest ▾]` return-to-tail button, streaming scroll lock with live `below` counter, and automatic return to tail on `Enter` submit or session switch while keeping left/right gutters and input box pinned.
+- Paper Academic hairline chrome, 4-line `OMK · STATUS` header with sidebar toggle indicator, readable working spinner, `/open` local path opener, and built-in `<builtin:pstack-workflow>` (`/plan` read-only planning, `/branch` worktree management), `<builtin:metacog>`, and `<builtin:herdr-agent-state>` extensions.
+- Self-contained standalone single-file binary bootstrap (`embedded-bundle.ts`) that materializes embedded package metadata and built-in themes into an owner-only (`0700`) cache when launched without adjacent asset files.
+- Goal restart recovery (`goal-restart-recovery.ts`), final request budget enforcement (`final-request-budget.ts`), tool output compaction (`tool-output-compactor.ts`), dynamic reasoning budget (`dynamic-reasoning-budget.ts`), multi-session resource fleet ledger (`omk doctor resources --fleet`), verified memory pruning (`verified-memory-prune.ts`), unified multi-agent dispatch (`unified-multiagent-dispatch.ts`), typed Rust core runtime bridge (`rust-core-runtime-bridge.ts`), and SHA-256 release artifact verification gate (`release-artifact-gate.mjs`).
+
+### Fixed
+
+- Hardened `/plan` read-only command guards to reject `env`/`command` execution wrappers, embedded newlines, background `&`, process substitution (`<(`/ `>(`), `sort -o`/`--output`, and `git --output`/`--ext-diff`/`--textconv`.
+- Hardened sandbox and workspace write boundaries against symlink secret escapes and `.git/hooks` writes, filtered symlinks pointing outside the repository root out of `listRepoDirectory()` results, and expanded secret preview blocking to cover `.npmrc`, `.netrc`, `.pypirc`, `secrets.*`, `id_ecdsa`, `id_dsa`, `*.jks`, and `*.keystore`.
+- Fixed `ModelRegistry.refreshIfChanged()` missing same-size edits made within the same coarse filesystem clock tick.
+- Fixed next-task Tab suggestions dropping fresh suggestions after all todos complete, misclassifying proxy effort variants or zero-price subscription endpoints with `cacheRead > 0`, and falling back cleanly when quota refresh is still pending.
+- Added long-session virtualization and bounded caches, deferred browser imports, and improved WSL path/clipboard image handling.
 
 ## [2.0.4] - 2026-11-23
 

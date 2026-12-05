@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import commandSafetyGate, {
 	evaluateBashToolCall,
 	evaluateCommandGate,
-	evaluateUserBash,
 	isCommandSafetyAssumeYesEnabled,
 	isCommandSafetyDisabled,
 } from "../src/core/extensions/builtin/command-safety-gate.ts";
@@ -79,37 +78,37 @@ describe("evaluateBashToolCall", () => {
 	});
 });
 
-describe("evaluateUserBash", () => {
+describe("evaluateCommandGate", () => {
 	it("denies block-tier commands regardless of UI", async () => {
-		await expect(evaluateUserBash("rm -rf /", { hasUI: true })).resolves.toMatchObject({ deny: true });
+		await expect(evaluateCommandGate("rm -rf /", { hasUI: true })).resolves.toMatchObject({ deny: true });
 	});
 
 	it("denies confirm-tier commands headlessly by default deny policy", async () => {
 		await expect(
-			evaluateUserBash("git clean -fd", { hasUI: false, headlessConfirmPolicy: "deny" }),
+			evaluateCommandGate("git clean -fd", { hasUI: false, headlessConfirmPolicy: "deny" }),
 		).resolves.toMatchObject({ deny: true });
 	});
 
 	it("allows confirm-tier commands when the user approves", async () => {
 		await expect(
-			evaluateUserBash("git clean -fd", { hasUI: true, confirm: async () => true }),
+			evaluateCommandGate("git clean -fd", { hasUI: true, confirm: async () => true }),
 		).resolves.toBeUndefined();
 	});
 
 	it("denies confirm-tier commands when the user rejects", async () => {
 		await expect(
-			evaluateUserBash("git clean -fd", { hasUI: true, confirm: async () => false }),
+			evaluateCommandGate("git clean -fd", { hasUI: true, confirm: async () => false }),
 		).resolves.toMatchObject({ deny: true });
 	});
 
 	it("denies confirm-tier commands when UI is claimed but no confirm fn is provided", async () => {
-		await expect(evaluateUserBash("git clean -fd", { hasUI: true })).resolves.toMatchObject({ deny: true });
+		await expect(evaluateCommandGate("git clean -fd", { hasUI: true })).resolves.toMatchObject({ deny: true });
 	});
 
 	it("auto-allows non-privilege confirm-tier commands with interactive allow policy", async () => {
 		let prompted = false;
 		await expect(
-			evaluateUserBash("git clean -fd", {
+			evaluateCommandGate("git clean -fd", {
 				hasUI: true,
 				interactiveConfirmPolicy: "allow",
 				confirm: async () => {
@@ -123,7 +122,7 @@ describe("evaluateUserBash", () => {
 
 	it("does not auto-allow privilege escalation with interactive allow policy", async () => {
 		await expect(
-			evaluateUserBash("sudo apt update", {
+			evaluateCommandGate("sudo apt update", {
 				hasUI: true,
 				interactiveConfirmPolicy: "allow",
 				confirm: async () => false,
@@ -132,17 +131,17 @@ describe("evaluateUserBash", () => {
 	});
 
 	it("allows benign commands", async () => {
-		await expect(evaluateUserBash("ls", { hasUI: true })).resolves.toBeUndefined();
+		await expect(evaluateCommandGate("ls", { hasUI: true })).resolves.toBeUndefined();
 	});
 
 	it("never headless-allows privilege escalation even with allow policy", async () => {
 		await expect(
-			evaluateUserBash("sudo apt update", { hasUI: false, headlessConfirmPolicy: "allow" }),
+			evaluateCommandGate("sudo apt update", { hasUI: false, headlessConfirmPolicy: "allow" }),
 		).resolves.toMatchObject({ deny: true });
 	});
 
 	it("denies privilege escalation headlessly with default policy", async () => {
-		await expect(evaluateUserBash("sudo apt update", { hasUI: false })).resolves.toMatchObject({ deny: true });
+		await expect(evaluateCommandGate("sudo apt update", { hasUI: false })).resolves.toMatchObject({ deny: true });
 	});
 });
 

@@ -1,6 +1,36 @@
 # Changelog
 
-## [Unreleased]
+## [3.0.4] - 2026-12-04
+
+### Added
+
+- `generate-models.ts` and `generate-image-models.ts` accept `--add-only`: committed catalog entries stay unchanged and only model IDs the catalog does not have yet are appended. Without the flag the generators behave as before.
+- The catalogs gain 244 models from 21 providers and OpenRouter image models (including OpenCode Go `glm-5.4`, `qwen4-max`, `minimax-m4` and `step-5`, and Meta `muse-ember-1.0`). No existing entry was removed or changed; upstream removals and metadata changes are left for a separate per-model review.
+- Amazon Bedrock `moonshotai.kimi-k3.1` is withheld like Kimi K3, because Converse rejects the earlier-turn reasoning that requests replay to non-Claude models.
+
+## [3.0.3] - 2026-12-01
+
+### Changed
+
+- No changes in this package. The version moves to 3.0.3 in lockstep with the other OMK packages.
+
+## [3.0.2] - 2026-11-30
+
+### Changed
+
+- No changes in this package. The version moves to 3.0.2 in lockstep with the other OMK packages.
+
+## [3.0.1] - 2026-11-28
+
+### Changed
+
+- Distinguished `known`, `free`, and `unknown` model pricing states (`ModelPricingStatus`, `getModelPricingStatus`, `isCostComparableForRouting`, `resolveComparableCostUsd`, `UsageCost.pricingStatus`), normalized `cloudflare-base-url.test.ts` path and env isolation.
+
+## [3.0.0] - 2026-11-26
+
+### Fixed
+
+- Defer heavy browser/runtime imports and cap in-memory caches for startup and long-session stability.
 
 ## [2.0.4] - 2026-11-23
 

@@ -1,5 +1,4 @@
 import { rm } from "node:fs/promises";
-import { join } from "node:path";
 import {
 	createDurableGoal,
 	DurableGoalError,
@@ -14,9 +13,10 @@ import { GoalAcceptance, type GoalVerifierFactory } from "../../goal-acceptance.
 import { decideGoalContinuation, goalAutonomyEnabled } from "../../goal-continuation.ts";
 import { deleteGoalRecallFiles, goalOutputRecallEnabled, outputRecallDir } from "../../goal-output-recall.ts";
 import { rewriteRecallLinksInMessages } from "../../goal-output-recall-links.ts";
-import { goalStateDirectory } from "../../goal-verification.ts";
+import { GoalResumePreflightSession } from "../../goal-resume-preflight-session.ts";
 import type { ExtensionAPI } from "../types.ts";
 import { GoalAutonomy } from "./goal-autonomy.ts";
+import { goalPath, registerGoalCompactionPin } from "./goal-compaction-pin.ts";
 import { GoalAcceptanceFlow, type GoalAcceptanceTestHooks } from "./goal-controller-acceptance.ts";
 import { GoalRequiredTools } from "./goal-controller-required-tools.ts";
 import { checkpointPayload, continuationSeam, renderGoal, unavailableWorkspaceCode } from "./goal-controller-text.ts";
@@ -29,18 +29,16 @@ export interface GoalControllerOptions {
 	readonly testHooks?: GoalAcceptanceTestHooks;
 }
 
-function goalPath(cwd: string): string {
-	return join(goalStateDirectory(cwd), "current.json");
-}
-
 export default function goalController(omk: ExtensionAPI, options: GoalControllerOptions = {}): void {
 	const trustedCheckpointDigests = new Set<string>();
 	const acceptance = new GoalAcceptance(options.createVerifier);
+	const resumePreflight = new GoalResumePreflightSession();
 	const flow = new GoalAcceptanceFlow(omk, acceptance, continueGoal, options.testHooks);
 	// Spec 104 (`OMK_REQUIRED_TOOLS` only): publishes the active goal's declared required tools.
 	const requiredTools = new GoalRequiredTools(omk, acceptance);
 	// Spec 119: only with `OMK_GOAL_AUTONOMY=1`; off adds no handler, entry or prompt change (G0).
 	const autonomy = goalAutonomyEnabled() ? new GoalAutonomy(omk, acceptance) : undefined;
+	registerGoalCompactionPin(omk, acceptance);
 
 	if (autonomy !== undefined) {
 		registerGoalCostAccounting(omk, autonomy);
@@ -109,10 +107,7 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 			try {
 				if (text.length === 0) {
 					const current = await store.current();
-					if (!current) {
-						ctx.ui.notify("no durable goal", "info");
-						return;
-					}
+					if (!current) return ctx.ui.notify("no durable goal", "info");
 					const lines = [flow.line(current)];
 					if (acceptance.approvedCommand(current) !== undefined && current.status !== "completed") {
 						const gap = acceptance.acceptanceGap(current, ctx.cwd);
@@ -131,6 +126,7 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 				}
 				if (text === "pause" || text === "resume" || text === "complete" || text === "clear") {
 					if (!existing) throw new DurableGoalError("store-missing", "durable goal does not exist");
+					const preflight = resumePreflight.beforeLifecycle(text, existing, ctx, omk, acceptance, autonomy);
 					const next =
 						text === "complete"
 							? await acceptance.complete(store, existing, ctx.cwd)
@@ -145,7 +141,10 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 						acceptance.forget(existing);
 						deleteGoalRecallFiles(ctx.cwd, existing.ref.id);
 					}
-					ctx.ui.notify(renderGoal(next, flow.line(next)), "info");
+					ctx.ui.notify(
+						preflight ? renderGoal(next, flow.line(next), preflight) : renderGoal(next, flow.line(next)),
+						"info",
+					);
 					return;
 				}
 				const payload = checkpointPayload(text);
@@ -196,8 +195,7 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 				);
 				ctx.ui.notify(renderGoal(created, flow.line(created)), "info");
 			} catch (error) {
-				const message = error instanceof DurableGoalError ? error.message : "goal command failed";
-				ctx.ui.notify(message, "error");
+				ctx.ui.notify(error instanceof DurableGoalError ? error.message : "goal command failed", "error");
 			} finally {
 				if (requiredTools.enabled) requiredTools.sync(await store.current().catch(() => null));
 			}

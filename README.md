@@ -6,8 +6,13 @@
 </p>
 
 <p align="center">
-  An open-source multi-agent coding CLI for your terminal: switch models in one
-  session and finish a goal only when your test passes.
+  An open-source AI coding agent for your terminal: switch models in one
+  session, add subagents when needed, and finish a goal only when your own check passes.
+</p>
+
+<p align="center">
+  <code>curl -fsSL https://github.com/dmae97/omk/releases/latest/download/install.sh | sh</code> then run <code>omk</code> in your repo ·
+  <a href="#60-second-start">60-second start</a>
 </p>
 
 <p align="center">
@@ -24,12 +29,15 @@
 <p align="center">
   <a href="#60-second-start">60-second start</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#omkcontrol">TUI workspace (v3.0.0)</a> ·
   <a href="#what-runs-by-default">Default or opt-in?</a> ·
   <a href="#context-cache-and-memory">Context &amp; memory</a> ·
-  <a href="#evidence-and-limits">Evidence and limits</a><br />
+  <a href="#evidence-and-limits">Evidence and limits</a> ·
+  <a href="#release-status-and-limitations">Release status</a><br />
   <a href="#faq">Choosing OMK</a> ·
   <a href="packages/coding-agent/docs/index.md">Documentation</a> ·
-  <a href="https://discord.gg/zgCX5uRy4">Discord</a>
+  <a href="https://discord.gg/zgCX5uRy4">Discord</a> ·
+  <a href="#sponsor">Sponsor</a>
 </p>
 
 <!-- Community PR authors: non-owner, non-bot accounts with a pull request directly in dmae97/omk.
@@ -51,23 +59,22 @@
     <td align="center"><a href="https://github.com/arrafipd"><img src="https://avatars.githubusercontent.com/u/125668433?v=4" width="68" height="68" alt="@arrafipd" /><br /><sub><strong>arrafipd</strong></sub></a></td>
   </tr>
   <tr>
-    <td align="center"><a href="https://github.com/aryankalantri"><img src="https://avatars.githubusercontent.com/u/184456664?v=4" width="68" height="68" alt="@aryankalantri" /><br /><sub><strong>aryankalantri</strong></sub></a></td>
     <td align="center"><a href="https://github.com/dannyward630"><img src="https://avatars.githubusercontent.com/u/71604164?v=4" width="68" height="68" alt="@dannyward630" /><br /><sub><strong>dannyward630</strong></sub></a></td>
     <td align="center"><a href="https://github.com/HangMine"><img src="https://avatars.githubusercontent.com/u/32837290?v=4" width="68" height="68" alt="@HangMine" /><br /><sub><strong>HangMine</strong></sub></a></td>
     <td align="center"><a href="https://github.com/imsurya26"><img src="https://avatars.githubusercontent.com/u/219236223?v=4" width="68" height="68" alt="@imsurya26" /><br /><sub><strong>imsurya26</strong></sub></a></td>
     <td align="center"><a href="https://github.com/joshuaallgaier2-cmd"><img src="https://avatars.githubusercontent.com/u/285511128?v=4" width="68" height="68" alt="@joshuaallgaier2-cmd" /><br /><sub><strong>joshuaallgaier2-cmd</strong></sub></a></td>
     <td align="center"><a href="https://github.com/laozhej"><img src="https://avatars.githubusercontent.com/u/104217479?v=4" width="68" height="68" alt="@laozhej" /><br /><sub><strong>laozhej</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/lj1166"><img src="https://avatars.githubusercontent.com/u/187236931?v=4" width="68" height="68" alt="@lj1166" /><br /><sub><strong>lj1166</strong></sub></a></td>
   </tr>
   <tr>
-    <td align="center"><a href="https://github.com/lj1166"><img src="https://avatars.githubusercontent.com/u/187236931?v=4" width="68" height="68" alt="@lj1166" /><br /><sub><strong>lj1166</strong></sub></a></td>
     <td align="center"><a href="https://github.com/mikeytenji"><img src="https://avatars.githubusercontent.com/u/316991671?v=4" width="68" height="68" alt="@mikeytenji" /><br /><sub><strong>mikeytenji</strong></sub></a></td>
     <td align="center"><a href="https://github.com/Muhtasim-Munif-Fahim"><img src="https://avatars.githubusercontent.com/u/204097607?v=4" width="68" height="68" alt="@Muhtasim-Munif-Fahim" /><br /><sub><strong>Muhtasim-Munif-Fahim</strong></sub></a></td>
     <td align="center"><a href="https://github.com/nova-loop"><img src="https://avatars.githubusercontent.com/u/332996007?v=4" width="68" height="68" alt="@nova-loop" /><br /><sub><strong>nova-loop</strong></sub></a></td>
     <td align="center"><a href="https://github.com/pemalama12"><img src="https://avatars.githubusercontent.com/u/221099317?v=4" width="68" height="68" alt="@pemalama12" /><br /><sub><strong>pemalama12</strong></sub></a></td>
     <td align="center"><a href="https://github.com/prascli"><img src="https://avatars.githubusercontent.com/u/11029197?v=4" width="68" height="68" alt="@prascli" /><br /><sub><strong>prascli</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/sanketpatel32"><img src="https://avatars.githubusercontent.com/u/77952740?v=4" width="68" height="68" alt="@sanketpatel32" /><br /><sub><strong>sanketpatel32</strong></sub></a></td>
   </tr>
   <tr>
-    <td align="center"><a href="https://github.com/sanketpatel32"><img src="https://avatars.githubusercontent.com/u/77952740?v=4" width="68" height="68" alt="@sanketpatel32" /><br /><sub><strong>sanketpatel32</strong></sub></a></td>
     <td align="center"><a href="https://github.com/Shellghostt"><img src="https://avatars.githubusercontent.com/u/144815351?v=4" width="68" height="68" alt="@Shellghostt" /><br /><sub><strong>Shellghostt</strong></sub></a></td>
     <td align="center"><a href="https://github.com/shishir2305"><img src="https://avatars.githubusercontent.com/u/87112493?v=4" width="68" height="68" alt="@shishir2305" /><br /><sub><strong>shishir2305</strong></sub></a></td>
     <td align="center"><a href="https://github.com/shoaibriazdev"><img src="https://avatars.githubusercontent.com/u/334688131?v=4" width="68" height="68" alt="@shoaibriazdev" /><br /><sub><strong>shoaibriazdev</strong></sub></a></td>
@@ -81,76 +88,46 @@
 </p>
 
 <p align="center">
-  <a href="https://adaptorch.com/?utm_source=github&utm_medium=readme&utm_campaign=omk-community">
-    <img
-      src="readmeasset/adaptorch/omk-adaptorch-banner.svg"
-      alt="OMK writes and runs code. AdaptOrch checks what it wrote. correctness_claim: false — it ran, and this is what happened."
-      width="100%"
-    />
-  </a>
+  <img
+    src="readmeasset/omk-ide-tui.png"
+    alt="OMK v3.0.0 terminal IDE workspace with default-on left Files sidebar, Paper Academic status header, read-only /plan mode, and line-numbered code preview drawer"
+    width="100%"
+  />
+  <br />
+  <sub>Terminal IDE workspace in OMK v3.0.0: default-on repository file explorer, line-numbered preview drawer, mouse wheel transcript scrolling, and read-only <code>/plan</code> mode.</sub>
 </p>
 
-<p align="center">
-  <strong>OMK writes and runs the code. AdaptOrch checks what it wrote.</strong><br />
-  When an agent's “done” is not enough for your review, AdaptOrch keeps a record of what actually ran
-  and what happened, and every report says <code>correctness_claim=false</code>.<br />
-  <sub>A separate, optional product: OMK never calls it by default.
-  <a href="#omk--adaptorch">How it fits</a> |
-  <a href="https://adaptorch.com/?utm_source=github&utm_medium=readme&utm_campaign=omk-community#pricing">Plans</a> |
-  <a href="https://adaptorch.com/claim-boundary?utm_source=github&utm_medium=readme&utm_campaign=omk-community">Claim boundary</a></sub>
-</p>
-
-<h3 align="center">AdaptOrch on arXiv</h3>
-
-<p align="center">
-  <a href="https://arxiv.org/abs/2602.16873"><img alt="arXiv 2602.16873" src="https://img.shields.io/badge/arXiv-2602.16873-b31b1b?style=flat-square" /></a>
-  <a href="https://adaptorch.com/research/?utm_source=github&utm_medium=readme&utm_campaign=omk-community"><img alt="AdaptOrch research summary" src="https://img.shields.io/badge/adaptorch.com-research-111111?style=flat-square" /></a><br />
-  <em>AdaptOrch: Task-Adaptive Multi-Agent Orchestration in the Era of LLM Performance Convergence</em><br />
-  Geunbin Yu, 2026 · cs.MA
-</p>
-
-The paper routes each task to a parallel, sequential, hierarchical or hybrid
-topology from its dependency graph. It reports 12-23% over static
-single-topology baselines with the same underlying models.
-
-| Benchmark (paper Table 2) | Metric | Single best | AdaptOrch | Gain over single best |
-| :--- | :--- | ---: | ---: | ---: |
-| SWE-bench Verified (500) | pass@1 | 42.8 | **52.6** | +22.9% |
-| GPQA Diamond (198) | accuracy | 46.2 | **53.1** | +14.9% |
-| HotpotQA distractor (500) | F1 | 68.3 | **76.4** | +11.9% |
-
-<sub>Paper-reported results, not reproduced by OMK. Per the paper, a single top model with
-self-consistency voting at the same token budget (Self-MoA, matched) recovers 89% of the gain
-over single best. The paper limits its scope to three benchmarks and notes that results depend
-on decomposition quality. OMK does not call AdaptOrch by default.</sub>
-
----
-
-| **CONTROL** | **CHOICE** | **EVIDENCE** |
-| :--- | :--- | :--- |
-| Keep the work in your terminal and repository. | Switch providers and models in one session. | Define a check before a goal can complete. |
-
-OMK is a lightweight, MIT-licensed AI coding agent for your terminal, written in
-TypeScript. Switch models in one session, add subagents when you need them, and
-mark a goal done only when your own check passes. It is a standalone CLI, so it
-can serve as an open-source alternative to a single-provider agent such as
-Claude Code.
-
-> **OMK 2.0 is released; the Rust core is still in progress.** The 2.0.x
-> versions are regular releases on GitHub and npm. The shipped breaking change is
-> native `omk` package loading. The default agent still runs on Node, and complete
-> Pi removal and Rust/platform acceptance remain open.
-> See [why 2.0.0](#why-200-and-what-changed).
+<!-- TODO: terminal demo GIF goes here (install, `omk`, a `/goal verify` run passing).
+     Record a real session; do not use a mock-up. -->
 
 ## 60-second start
 
-You need Node.js 22.19 or newer and a git repository that has a test command.
+You need a git repository that has a test command. The standalone binary needs
+no Node.js (macOS, Linux):
 
 ```bash
-npm install -g open-multi-agent-kit --ignore-scripts
+curl -fsSL https://github.com/dmae97/omk/releases/latest/download/install.sh | sh
+```
+
+The installer checks the download against the release's `SHA256SUMS` and
+installs to `~/.omk/bin`; add that folder to your `PATH` as it tells you. Then
+start in your repository:
+
+```bash
 cd your-project
 omk
 ```
+
+<details>
+<summary>Install with npm instead (Node.js 22.19 or newer)</summary>
+
+```bash
+npm install -g open-multi-agent-kit --ignore-scripts
+```
+
+Or run `npx --ignore-scripts open-multi-agent-kit` without a global install.
+
+</details>
 
 On the first run OMK opens `/login` (subscription, API key, or local model).
 Then, inside OMK, give it a goal and name the check:
@@ -164,15 +141,22 @@ OMK asks you to approve the command, runs it, and runs it again after each
 settled turn. The goal completes only when it exits 0. Swap `npm test` for your
 project's own check.
 
-No global install? Run `npx --ignore-scripts open-multi-agent-kit`. The
-standalone binary and the setup details are in [Quick start](#quick-start).
-
-<!-- TODO: terminal demo GIF goes here (install, `omk`, a `/goal verify` run passing).
-     Record a real session; do not use a mock-up. -->
+`omk doctor` checks the runtime, credentials, model and sandbox if the first run
+fails. Windows builds and setup details are in [Quick start](#quick-start).
 
 If omk helps you, a ⭐ on GitHub helps other people find it.
 
 ## Why OMK
+
+| **CONTROL** | **CHOICE** | **EVIDENCE** |
+| :--- | :--- | :--- |
+| Keep the work in your terminal and repository. | Switch providers and models in one session. | Define a check before a goal can complete. |
+
+OMK is a lightweight, MIT-licensed AI coding agent for your terminal, written in
+TypeScript. Switch models in one session, add subagents when you need them, and
+mark a goal done only when your own check passes. It is a standalone CLI, so it
+can serve as an open-source alternative to a single-provider agent such as
+Claude Code.
 
 An AI saying “done” is not an acceptance check. With `/goal verify`, you choose
 the command that checks your goal. OMK runs it after each settled turn and
@@ -192,45 +176,11 @@ Choose a model, work on your repository, then switch models with `/model` when
 another one suits the next step. The conversation stays in the same session.
 You can also stop and return later with `/resume` or `omk -c`.
 
-OMK is a standalone CLI, not a plugin for Claude Code or OpenCode. It supports
+OMK supports
 [subscription providers, API keys, and local models](packages/coding-agent/docs/providers.md).
 Start with one agent that reads files, edits code, and runs commands. Add
 subagents or explicit verification workflows when you need them; neither is
 required for your first task.
-
-### Why 2.0.0 and what changed
-
-2.0.0 marks the move to OMK-native packages by default, rather than silently
-loading legacy Pi manifests and substituting Pi SDK imports. That breaks some
-existing extension installations, so the owner declared a milestone version.
-It does not mean the Rust rewrite is complete. The 2.0.x versions are regular
-releases on GitHub and npm, but that release status is not Rust-core acceptance
-evidence. The Rust core work below is still open.
-
-| Area | What shipped in the 2.0.0 milestone | What remains |
-| --- | --- | --- |
-| Native packages | The default manifest dialect is `omk`; Pi-only manifests and imports that relied on implicit aliases no longer load by default | Migrate extension manifests and imports, then check them with `omk package doctor <source>`. Native mode is not proof that every Pi dependency is gone |
-| Extension SDK | Session-scoped models and `registerEntryRenderer()` for display-only persisted entries; optional `omk-speak-like-you-eat` companions | Existing extensions still need migration and compatibility checks |
-| Suggestions and skills | Next-task suggestions with Tab insertion (`OMK_NEXT_SUGGESTIONS`, flag, default off); clause-aware automatic skill selection | These do not enable multi-agent execution or verify an answer |
-| Rust core | K0 contract types and generated TypeScript declarations | Provider, loop, tool and extension-host migration, the K5 headless candidate, and packaged-artifact acceptance on Linux, macOS and Windows |
-
-For native extensions, rename the `pi` manifest key to `omk` and replace legacy
-SDK imports with the matching `open-multi-agent-kit`, `omk-ai`, `omk-tui` or
-`omk-agent-core` API. Do not enable `omk+pi` just to hide migration failures.
-The explicit compatibility adapter remains available for installations that
-choose it; it is not the native migration path or the default.
-
-The standalone download bundles the current JavaScript runtime. Needing no
-separate Node installation does not make it a Rust-owned agent core. The
-opt-in Linux Rust sandbox supervisor is also a separate, bounded capability,
-not the full core. The Rust terminal UI and remaining subsystem ownership follow
-the headless candidate in the existing staged plan. Upstream copyright and
-license notices remain required throughout the port.
-
-See the [migration guide](packages/coding-agent/docs/omk-2-migration.md),
-[Rust core plan](packages/coding-agent/docs/omk-2-rust-core.md) and
-[published milestone notes](https://github.com/dmae97/omk/releases/tag/v2.0.0) for the scope and gates.
-This status note was checked on 2026-11-21; it does not retag or republish 2.0.0.
 
 ### At a glance
 
@@ -255,17 +205,7 @@ and extensions depend on your configuration.
 
 ## Quick start
 
-Install from npm (Node.js 22.19 or newer), then start in your repository:
-
-```bash
-npm install -g open-multi-agent-kit --ignore-scripts
-cd your-project
-omk
-```
-
-Or run `npx --ignore-scripts open-multi-agent-kit` without a global install.
-
-Or install the standalone binary, which needs no Node.js (macOS, Linux):
+Install the standalone binary, which needs no Node.js (macOS, Linux):
 
 ```bash
 curl -fsSL https://github.com/dmae97/omk/releases/latest/download/install.sh | sh
@@ -274,6 +214,16 @@ curl -fsSL https://github.com/dmae97/omk/releases/latest/download/install.sh | s
 The script checks the download against the release's `SHA256SUMS` and installs
 to `~/.omk/bin`; add that folder to your `PATH` as it tells you. Windows builds
 are attached to each [release](https://github.com/dmae97/omk/releases/latest).
+
+Or install from npm (Node.js 22.19 or newer), then start in your repository:
+
+```bash
+npm install -g open-multi-agent-kit --ignore-scripts
+cd your-project
+omk
+```
+
+Or run `npx --ignore-scripts open-multi-agent-kit` without a global install.
 
 1. On a first run OMK opens `/login` for you: sign in with a subscription or an
    API key. An existing Claude Code or Codex CLI login can be reused with
@@ -454,17 +404,18 @@ Method, per-difficulty results, audit and reproduction notes:
 
 ## OMK//CONTROL
 
-The terminal UI shows the selected model, tools, and session status. Additional
-signals depend on the integrations you configure.
+OMK 3.0.0 turns the interactive terminal into a multi-pane IDE workspace with Paper Academic hairline framing, a default-on left repository file explorer, mouse wheel transcript scrolling, and built-in planning and worktree commands.
 
-| In the terminal | What it shows |
-| --- | --- |
-| Model | Selected provider and model |
-| Tools | Available tools and their activity |
-| Session | Status and the current conversation |
+| TUI surface (v3.0.0) | What changed | Keys, commands & opt-outs |
+| --- | --- | --- |
+| **Left Files sidebar** | Default-on repository tree (`FilesSidebarComponent`) with recursive search across collapsed folders, live filter selection, and one-key `@path` insertion | `Ctrl+B` / `Alt+B` toggle, `Alt+E` focus, `/files <query>`, `Tab` / `Space` / `@` insert, `OMK_FILES_SIDEBAR=0` opt-out |
+| **Code preview drawer** | Scrollable line-numbered file preview (`FilePreviewDrawerComponent`) with `L`-range header; blocks escaping symlinks and secret files (`.env*`, `.npmrc`, `.netrc`, private keys, keystores) | `Enter` open preview, `↑`/`↓` or wheel scroll, `Enter`/`Space` insert path, `Esc` close |
+| **Chat wheel scrolling** | Scroll up and down through chat history without leaving the TUI; keeps left/right gutters and input box pinned, locks viewport during streaming with a live `below` counter, and shows a Paper Academic `HISTORY` hairline | Mouse wheel scroll, `Shift`/`Ctrl` + wheel half-page scroll, `[Latest ▾]` click or `Enter` submit to jump back to tail, `OMK_TUI_MOUSE=0` or `/files mouse off` to disable SGR mouse |
+| **Paper Academic chrome** | Hairline framing, 4-line `OMK · STATUS` header with `◧ Files ◂/▸` indicator, pinned right `OMK//CONTROL` rail (`Ctrl+Q`), readable working spinner, and `TUI.setLeftGutter()` in `omk-tui` | `Ctrl+O` details/control overlay, `Ctrl+Q` toggle rail, `/open <path>` local opener |
+| **Built-in TUI workflows** | First-class read-only planning with hardened shell guards, git worktree branching, metacognition status, and Herdr state reporting | `/plan`, `/branch`, `/metacog` |
 
 The header reads `omk v<package.version> · OMK//CONTROL`; the installed package
-version is the source of truth.
+version is the source of truth. Additional signals depend on the integrations you configure.
 
 ## Control loop
 
@@ -640,7 +591,7 @@ material that is not published with the repository.
 - [Containerization](packages/coding-agent/docs/containerization.md)
 - [Public skill catalog](SKILLS.md)
 - [Changelog](packages/coding-agent/CHANGELOG.md)
-- [Release notes for v2.0.4](.github/RELEASE_NOTES_v2.0.4.md)
+- [Release notes for v3.0.4](.github/RELEASE_NOTES_v3.0.4.md)
 - Latest public release: [GitHub Releases](https://github.com/dmae97/omk/releases/latest). The source-version notes linked above can describe a candidate until its tag workflow completes.
 
 ## Development
@@ -701,6 +652,52 @@ Not automatically. Subagents require setup, and verification must be part of
 the chosen workflow. Its result covers the declared checks, not all behavior. See
 [what runs by default](#what-runs-by-default) and [evidence and limits](#evidence-and-limits).
 
+## Release status and limitations
+
+> **OMK 3.0.x is the current release; the Rust core is still in progress.**
+> The default agent runs on Node/TypeScript, and native `omk` package loading
+> has been the default since 2.0.0. Complete Pi removal and Rust/platform
+> acceptance, including the K5 headless candidate, remain open. See the
+> [Rust core plan](packages/coding-agent/docs/omk-2-rust-core.md) for the
+> current gates. Scope limits for workflows and benchmarks are in
+> [what runs by default](#what-runs-by-default),
+> [evidence and limits](#evidence-and-limits) and the
+> [verification boundary](#verification-boundary).
+
+### Why 2.0.0 and what changed
+
+2.0.0 marks the move to OMK-native packages by default, rather than silently
+loading legacy Pi manifests and substituting Pi SDK imports. That breaks some
+existing extension installations, so the owner declared a milestone version.
+It does not mean the Rust rewrite is complete. The 2.0.x versions are regular
+releases on GitHub and npm, but that release status is not Rust-core acceptance
+evidence. The Rust core work below is still open.
+
+| Area | What shipped in the 2.0.0 milestone | What remains |
+| --- | --- | --- |
+| Native packages | The default manifest dialect is `omk`; Pi-only manifests and imports that relied on implicit aliases no longer load by default | Migrate extension manifests and imports, then check them with `omk package doctor <source>`. Native mode is not proof that every Pi dependency is gone |
+| Extension SDK | Session-scoped models and `registerEntryRenderer()` for display-only persisted entries; optional `omk-speak-like-you-eat` companions | Existing extensions still need migration and compatibility checks |
+| Suggestions and skills | Next-task suggestions with Tab insertion (`OMK_NEXT_SUGGESTIONS`, flag, default off); clause-aware automatic skill selection | These do not enable multi-agent execution or verify an answer |
+| Rust core | K0 contract types and generated TypeScript declarations | Provider, loop, tool and extension-host migration, the K5 headless candidate, and packaged-artifact acceptance on Linux, macOS and Windows |
+
+For native extensions, rename the `pi` manifest key to `omk` and replace legacy
+SDK imports with the matching `open-multi-agent-kit`, `omk-ai`, `omk-tui` or
+`omk-agent-core` API. Do not enable `omk+pi` just to hide migration failures.
+The explicit compatibility adapter remains available for installations that
+choose it; it is not the native migration path or the default.
+
+The standalone download bundles the current JavaScript runtime. Needing no
+separate Node installation does not make it a Rust-owned agent core. The
+opt-in Linux Rust sandbox supervisor is also a separate, bounded capability,
+not the full core. The Rust terminal UI and remaining subsystem ownership follow
+the headless candidate in the existing staged plan. Upstream copyright and
+license notices remain required throughout the port.
+
+See the [migration guide](packages/coding-agent/docs/omk-2-migration.md),
+[Rust core plan](packages/coding-agent/docs/omk-2-rust-core.md) and
+[published milestone notes](https://github.com/dmae97/omk/releases/tag/v2.0.0) for the scope and gates.
+This status note was checked on 2026-11-21; it does not retag or republish 2.0.0.
+
 ## Recent releases
 
 <details>
@@ -713,55 +710,59 @@ the chosen workflow. Its result covers the declared checks, not all behavior. Se
 
 <!-- releases:start -->
 
-## Release v2.0.4
-
-### Fixed
-
-- Release in-memory evidence deletion holds when a session closes.
-- Report a provider stream that closes without a final result instead of leaving the turn pending.
-- Show a `/login` hint without leaking a failed OAuth refresh's raw error during a turn or compaction.
-- Avoid repeated transcript normalization in session search and redundant status panel serialization while a frame is in flight.
-
-Release notes live in [RELEASE_NOTES_v2.0.4.md](.github/RELEASE_NOTES_v2.0.4.md).
-
-## Release v2.0.3
+## Release v3.0.4
 
 ### Changed
 
-- With `OMK_OPENTUI_STATUS_RAIL` on (the default), the `Ctrl+O` control pane overlay and the built-in footer also render with OpenTUI, each in its own offscreen worker with its own native fallback. `FooterComponent` still decides every footer segment, drop and truncation; extension footers (`setFooter`) stay native. A standalone Bun binary (Bun 1.3.14+) starts the worker from its own executable. See [TUI](packages/coding-agent/docs/tui.md#hybrid-opentui-status-panel).
-- The pinned status rail now shows from 108 columns (previously 120) and 16 rows. The control pane overlay keeps the MD/LG breakpoints.
-- Fresh settings pin the status rail, and `Ctrl+Q` saves the choice, including a hidden rail. `/debug` and `/debug save` report the rail layout, the requested renderer and the last render; an earlier OpenTUI frame does not count as the rail being visible now.
-- Next-task suggestions (`OMK_NEXT_SUGGESTIONS`, flag, default off) return to the v1 form: the model's next request on one line, at most 200 characters, with a 128-token output budget. The host no longer adds context, scope or checklist lines or a local startup/error suggestion; an empty, malformed, timed-out or failed reply shows nothing and is not retried. The next open task of the latest todo snapshot takes precedence over model text, and after a successful workspace check (`npm run check`, `npm test`, ...) the editor stays empty until another edit or failure. Late replies after a turn, session, branch, model or compaction change are discarded. See [environment variables](packages/coding-agent/docs/environment-variables.md).
-- Skill selection treats Markdown headings in a request as explicit sections: a body clause keeps its heading path, so `## React frontend` above `Fix spacing` can match a frontend skill, and at most one skill is granted per section. Automatic loading no longer fills unused slots from an already covered section. With automatic loading on, a sectioned prompt adds a visible `skill-sections` message that lists each section's grants, their actual load status, and why a section stayed uncovered, with a pointer to the matching `!omk` hub. The message is for the operator only and is never sent to the model or into summaries; it lists at most 16 sections with headings cut to 120 characters. The three-skill cap, thresholds, body budget and admission rules are unchanged, and unsectioned prompts behave as before. See [Skills](packages/coding-agent/docs/skills.md).
-
-### Added
-
-- The package manager reapplies the bundled, version-pinned repairs after installing or updating a managed native package: `pi-subagents` 0.78.0 (subagent admission, disposal and checkpoint handling) and `@aeondave/pi-skill-optimizer` 3.1.2 (persistence). Repairs apply only to an explicit native `omk` manifest at that exact version, and unknown versions, changed hunk contexts or unsafe paths fail before any file is written. See [Packages](packages/coding-agent/docs/packages.md#native-package-repairs).
-- `OMK_NEXT_SUGGESTIONS_DIAGNOSTICS` (default off, requires `OMK_NEXT_SUGGESTIONS`) writes a turn-metrics record for every skipped suggestion and adds `quotaReadMs` (quota lookup time). Records hold enums and numbers only and change no request or display behavior.
+- `OMK_PROJECT_CONTEXT_BOOTSTRAP` is now off by default. A bare `omk` launch in an otherwise empty Git repository root creates the project context documents only when it is `1`, `true` or `on`; `omk init --project` still sets them up on request.
+- `cross-spawn` moves to 7.1.2 and `glob` to 14.0.6.
 
 ### Fixed
 
-- Standalone release binaries now ship the locked `@opentui/core` runtime and its native library for their platform, so the status rail renders an OpenTUI frame instead of falling back with `dependency-error`. `scripts/build-binaries.sh` stages it from `package-lock.json` (archives with integrity only; `--skip-deps` stages offline).
-- Selecting a `/name` or `/skill:name` skill in autocomplete with Enter or Tab no longer submits the prompt; the draft stays editable. Ordinary slash commands such as `/help` still run on Enter.
-- An accepted legacy (v2/v3) suggestion prompt that the user extended is matched for skills by the user's words, including text typed after the last line, instead of the host's context and completion wording.
-- The startup warning about a global `tools/` directory now fires only for legacy custom-tool entries (a top-level `.ts`, `.js`, `.mjs` or `.cjs` file, or a directory with an `index.*` file), not for unrelated checkouts or binaries stored there.
-- A main-turn request whose OAuth token the provider rejects (`401 token_expired`, `token_revoked`) now forces one token refresh and retries once, as compaction already did. A failed refresh reports the original error with a `/login <provider>` hint. API keys, non-auth errors, and rejections that arrive after output started are not retried.
-- Verified runs accept a workspace created under umask 002: group write on files (`0664`, `0775`) and directories (`0775`) is dropped before the mode check, so these candidates no longer fail with `mode_unrepresentable` or `file_type`. Modes that Git would widen, such as `0600`, `0640` and `0660`, are still refused.
-- With context budgeting on, a short follow-up with no skill signal of its own ("fix it", "이어서 해줘") now ranks `<relevant_skills>` against the session's last two user prompts as well (weights 0.8 and 0.64), so the list no longer drops the skills the conversation is about. Prompts with their own skill signal rank as before.
+- Running `dist/cli.js` directly no longer fails at startup with `Theme not found: dark`. Built-in assets fall back to the package root when the resolved package directory is `dist` and the asset is not under `dist/`.
 
-Release notes live in [RELEASE_NOTES_v2.0.3.md](.github/RELEASE_NOTES_v2.0.3.md).
+Release notes live in [RELEASE_NOTES_v3.0.4.md](.github/RELEASE_NOTES_v3.0.4.md).
 
-## Release v2.0.2
+## Release v3.0.3
 
-### Added
+### Changed
 
-- `OMK_SUBAGENT_ADAPTORCH` (experimental, default off) lets subagent lane dispatch use the result of an actually executed, authorized `adaptorch_route_topology` MCP call. `shadow` (or `1`) only records proposals; `enforce` can prioritize ready lanes and narrow sequential execution to one lane. A receipt must match the same prompt's task IDs, descriptions and dependencies and still be fresh; missing or incompatible results fall back to the local plan. The consumer adds no service or model calls. See [AdaptOrch subagent routing](packages/coding-agent/docs/adaptorch-subagent-routing.md).
+- A bare `omk` launch no longer writes pstack agents into `~/.omk/agent/agents/` or pstack skills and agents into the current repository. Set `OMK_AUTO_PSTACK=1` to keep the previous automatic setup, or run `omk init --global` / `omk init --project`.
 
 ### Fixed
 
-- The standalone installer reads the downloaded binary's version with `OMK_PACKAGE_DIR` unset, so an `OMK_PACKAGE_DIR` in the environment that points at another installation no longer makes the check read that installation's version.
+- An extension `sendUserMessage` call without `deliverAs` that arrives while the previous turn is settling (`agent_settled`) is deferred and runs as a new turn, instead of failing with `Agent is already processing` and being dropped.
+- On Node.js older than 22.19, `omk` prints the required version and exits 1 instead of crashing with `SyntaxError: Invalid flags supplied to RegExp constructor 'v'`.
 
-Release notes live in [RELEASE_NOTES_v2.0.2.md](.github/RELEASE_NOTES_v2.0.2.md).
+Release notes live in [RELEASE_NOTES_v3.0.3.md](.github/RELEASE_NOTES_v3.0.3.md).
+
+## Release v3.0.2
+
+### Added
+
+- `/goal verify --lock <path> <command>` and `--lock-tests` hash the named files (or the workspace's test files and root `package.json`) when the check is approved. A check that exits 0 after a locked file changed is refused with `locked paths changed: ...`, and the goal cannot complete on it. The active goal is re-added after every compaction as a hidden `goal_pin` message.
+- Opt-in `/goal resume` preflight (`OMK_GOAL_RESUME_PREFLIGHT=1`, default off) refuses to resume on workspace drift, missing tools, revoked approvals, stale receipts, unresolved side effects or lingering child processes.
+- The identical-loop guard also counts repeating 2-3 call cycles with the same arguments (for example `read -> bash`): it warns at 3 repeats and blocks at 6.
+- `OMK_CLIPBOARD_OSC52` forces OSC 52 copy. `PI_CLIPBOARD_OSC52` remains a deprecated alias.
+- Measured routing evidence can promote an adaptive routing policy behind the 210/210 gold regression guard with a rollback pointer, and `pruneVerifiedMemoryDirectory` accepts a `maxKeptRecords` budget.
+- A deterministic single-generation RSI cycle and RRSI regularization gates (annealed edit budget, falsified-hypothesis rejection, stall detection, leakage and inert-change screening) for harness evolution.
+
+### Changed
+
+- `--package-manifest-dialect omk+pi` still loads legacy Pi imports but prints a deprecation warning that points to `omk package doctor`.
+
+### Fixed
+
+- Bash results get stable ids with separate memory and persistence state, so a retried flush no longer duplicates results, and storage failures no longer abort prompt settlement or shutdown.
+- Multi-compaction fork rebinding matches the reopen kept-window contract, corrupted session parent cycles are detected before traversal while the JSONL stays intact, turn-metrics rotation failures cannot exceed the 8 MiB cap, and compaction/failover coverage is reported as measured or unknown.
+- The Files explorer shows partial results with `+` and `/files more` past the 300-entry directory and 1500-entry search limits, wheel scrolling no longer drags the selection, 24-row terminals reach the last preview line, and the header chip shows `◧ Files (narrow)` when the sidebar does not fit.
+- Fleet admission is serialized with an `O_EXCL` lock and the CPU slot cap is enforced when the CPU is saturated, so simultaneous sessions cannot exceed `OMK_FLEET_MAX_CPU_SLOTS`.
+
+### Security
+
+- The write and edit tools refuse `.git/config` as well as `.git/hooks/**`, since both make later git commands run code.
+
+Release notes live in [RELEASE_NOTES_v3.0.2.md](.github/RELEASE_NOTES_v3.0.2.md).
 
 <!-- releases:end -->
 
@@ -775,7 +776,9 @@ report security issues as described in [SECURITY.md](SECURITY.md).
 
 ## Sponsor
 
-[AdaptOrch.com](https://adaptorch.com/) sponsors OMK.
+<a href="https://adaptorch.com/"><img alt="Sponsored by adaptorch.com" src="https://img.shields.io/badge/Sponsor-adaptorch.com-111111?style=flat-square" /></a>
+
+[adaptorch.com](https://adaptorch.com/) sponsors OMK.
 Explore its [plans](https://adaptorch.com/#pricing) to support OMK's sponsor.
 OMK remains [MIT-licensed](LICENSE); an AdaptOrch subscription is not required to use it.
 
@@ -805,6 +808,50 @@ projects stands. Thank you.
 AdaptOrch is a separate, optional product and is not called by default. See
 [OMK + AdaptOrch](packages/coding-agent/docs/omk-adaptorch.md) for the optional integration and
 [TRADEMARKS.md](TRADEMARKS.md) for the name and marks.
+
+<p align="center">
+  <a href="https://adaptorch.com/?utm_source=github&utm_medium=readme&utm_campaign=omk-community">
+    <img
+      src="readmeasset/adaptorch/omk-adaptorch-banner.svg"
+      alt="OMK writes and runs code. AdaptOrch checks what it wrote. correctness_claim: false — it ran, and this is what happened."
+      width="100%"
+    />
+  </a>
+</p>
+
+<p align="center">
+  <strong>OMK writes and runs the code. AdaptOrch checks what it wrote.</strong><br />
+  When an agent's “done” is not enough for your review, AdaptOrch keeps a record of what actually ran
+  and what happened, and every report says <code>correctness_claim=false</code>.<br />
+  <sub>A separate, optional product: OMK never calls it by default.
+  <a href="#omk--adaptorch">How it fits</a> |
+  <a href="https://adaptorch.com/?utm_source=github&utm_medium=readme&utm_campaign=omk-community#pricing">Plans</a> |
+  <a href="https://adaptorch.com/claim-boundary?utm_source=github&utm_medium=readme&utm_campaign=omk-community">Claim boundary</a></sub>
+</p>
+
+<h3 align="center">AdaptOrch on arXiv</h3>
+
+<p align="center">
+  <a href="https://arxiv.org/abs/2602.16873"><img alt="arXiv 2602.16873" src="https://img.shields.io/badge/arXiv-2602.16873-b31b1b?style=flat-square" /></a>
+  <a href="https://adaptorch.com/research/?utm_source=github&utm_medium=readme&utm_campaign=omk-community"><img alt="AdaptOrch research summary" src="https://img.shields.io/badge/adaptorch.com-research-111111?style=flat-square" /></a><br />
+  <em>AdaptOrch: Task-Adaptive Multi-Agent Orchestration in the Era of LLM Performance Convergence</em><br />
+  Geunbin Yu, 2026 · cs.MA
+</p>
+
+The paper routes each task to a parallel, sequential, hierarchical or hybrid
+topology from its dependency graph. It reports 12-23% over static
+single-topology baselines with the same underlying models.
+
+| Benchmark (paper Table 2) | Metric | Single best | AdaptOrch | Gain over single best |
+| :--- | :--- | ---: | ---: | ---: |
+| SWE-bench Verified (500) | pass@1 | 42.8 | **52.6** | +22.9% |
+| GPQA Diamond (198) | accuracy | 46.2 | **53.1** | +14.9% |
+| HotpotQA distractor (500) | F1 | 68.3 | **76.4** | +11.9% |
+
+<sub>Paper-reported results, not reproduced by OMK. Per the paper, a single top model with
+self-consistency voting at the same token budget (Self-MoA, matched) recovers 89% of the gain
+over single best. The paper limits its scope to three benchmarks and notes that results depend
+on decomposition quality. OMK does not call AdaptOrch by default.</sub>
 
 ## License
 

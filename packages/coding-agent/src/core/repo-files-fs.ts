@@ -15,23 +15,24 @@ const DEFAULT_IGNORE_NAMES = new Set([
 ]);
 
 const SECRET_FILE_RE =
-	/^(?:\.env(?:\..+)?|credentials\.json|auth\.json|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|.*\.pem|.*\.key|.*\.p12|.*\.pfx|.*\.kdbx|key4\.db|logins\.json|cookies\.sqlite)$/i;
+	/^(?:\.env(?:\..+)?|\.npmrc|\.netrc|\.pypirc|credentials\.json|auth\.json|secrets\.(?:json|ya?ml|toml)|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|id_ecdsa(?:\.pub)?|id_dsa(?:\.pub)?|.*\.pem|.*\.key|.*\.p12|.*\.pfx|.*\.jks|.*\.keystore|.*\.kdbx|key4\.db|logins\.json|cookies\.sqlite)$/i;
 
-export type RepoFileKind = "dir" | "file";
-
-export interface RepoFileEntry {
-	readonly name: string;
-	readonly path: string;
-	readonly kind: RepoFileKind;
-	readonly size: number;
-}
+import type { RepoFileEntry, RepoFileKind, SearchRepoFilesOptions } from "./repo-files-search.ts";
+export type { RepoFileEntry, RepoFileKind, SearchRepoFilesOptions };
 
 export interface RepoDirectoryListing {
 	readonly rootName: string;
 	readonly path: string;
 	readonly truncated: boolean;
+	readonly totalEntries: number;
 	readonly entries: readonly RepoFileEntry[];
 }
+export {
+	type RepoFileSearchResult,
+	type RepoFileSearchTruncationReason,
+	searchRepoFiles,
+	searchRepoFilesWithMeta,
+} from "./repo-files-search.ts";
 
 export interface RepoFilePreview {
 	readonly path: string;
@@ -47,15 +48,19 @@ export interface ListRepoDirectoryOptions {
 	readonly maxEntries?: number;
 }
 
+export function formatCompactSize(bytes: number): string {
+	if (!Number.isFinite(bytes) || bytes < 0) return "";
+	if (bytes < 1024) return `${bytes}B`;
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)}K`;
+	return `${(bytes / (1024 * 1024)).toFixed(1)}M`;
+}
+
 export function isSecretFileName(name: string): boolean {
 	return SECRET_FILE_RE.test(basename(name));
 }
 
 export function resolveSafeRepoPath(rootDir: string, relPath = ""): string {
-	if (typeof relPath !== "string" || relPath.includes("\0")) {
-		throw new Error("Path outside repository root");
-	}
-	if (isAbsolute(relPath)) {
+	if (typeof relPath !== "string" || relPath.includes("\0") || isAbsolute(relPath)) {
 		throw new Error("Path outside repository root");
 	}
 	const rootReal = realpathSync(resolve(rootDir));
@@ -78,7 +83,7 @@ export function listRepoDirectory(
 	options: ListRepoDirectoryOptions = {},
 ): RepoDirectoryListing {
 	const includeHidden = Boolean(options.includeHidden);
-	const maxEntries = Math.min(500, Math.max(20, Number(options.maxEntries) || 300));
+	const maxEntries = Math.min(2000, Math.max(20, Number(options.maxEntries) || 300));
 	const rootReal = realpathSync(resolve(rootDir));
 	const targetDir = resolveSafeRepoPath(rootReal, relPath);
 	const dirents = readdirSync(targetDir, { withFileTypes: true });
@@ -92,6 +97,10 @@ export function listRepoDirectory(
 		let kind: RepoFileKind = dirent.isDirectory() ? "dir" : "file";
 		let size = 0;
 		try {
+			if (dirent.isSymbolicLink()) {
+				const resolved = realpathSync(full);
+				if (resolved !== rootReal && !resolved.startsWith(`${rootReal}${sep}`)) continue;
+			}
 			const st = statSync(full);
 			kind = st.isDirectory() ? "dir" : "file";
 			size = st.isFile() ? st.size : 0;
@@ -111,6 +120,7 @@ export function listRepoDirectory(
 		rootName: basename(rootReal) || rootReal,
 		path: relative(rootReal, targetDir).split(sep).join("/"),
 		truncated: entries.length > maxEntries,
+		totalEntries: entries.length,
 		entries: entries.slice(0, maxEntries),
 	};
 }
@@ -122,7 +132,7 @@ export function readSafeRepoFile(rootDir: string, relPath: string, maxBytes = 65
 	const st = statSync(targetFile);
 	if (!st.isFile()) throw new Error("Target is not a regular file");
 
-	if (isSecretFileName(targetFile)) {
+	if (isSecretFileName(relPath) || isSecretFileName(targetFile)) {
 		return { path: rel, size: st.size, binary: false, blocked: true, truncated: false, content: "" };
 	}
 

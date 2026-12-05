@@ -6,15 +6,21 @@
  * back from them can approve a command or vouch for a receipt: after a restart
  * the user approves the check again with `/goal verify <command>`.
  */
-import { createHash } from "node:crypto";
 import {
 	computeDurableGoalGeneration,
 	DurableGoalError,
 	type DurableGoalSnapshot,
-	freshDurableGoalEvidence,
 	nextDurableGoalTimestamp,
 } from "./durable-goal.ts";
 import type { DurableGoalStore } from "./durable-goal-store.ts";
+import { checkContractDigest, type LockedPathSnapshot, lockedPathViolation } from "./goal-locks.ts";
+import {
+	computeAcceptanceGap,
+	formatGoalRecoveryFailure,
+	type GoalRestartRecoveryVerdict,
+	hasPersistedVerificationReceipts,
+	preflightGoalAcceptance,
+} from "./goal-restart-recovery.ts";
 import {
 	captureGoalWorkspace,
 	type GoalAcceptanceResult,
@@ -51,10 +57,8 @@ interface CheckContract {
 	readonly requiredTools: readonly string[];
 	/** Whether the latest completed (non-aborted) run of this revision passed. */
 	readonly latestPassed?: boolean;
-}
-
-function contractDigestOf(command: string): string {
-	return createHash("sha256").update(command).digest("hex");
+	/** Files hashed when the user approved the check; a pass after any of them changed is refused. */
+	readonly locked?: LockedPathSnapshot;
 }
 
 export class GoalAcceptance {
@@ -71,18 +75,32 @@ export class GoalAcceptance {
 	}
 
 	/** Approve `command` for `goal`, or withdraw the approval with `undefined`. */
-	approve(goal: DurableGoalSnapshot, command: string | undefined, requiredTools: readonly string[] = []): void {
+	approve(
+		goal: DurableGoalSnapshot,
+		command: string | undefined,
+		requiredTools: readonly string[] = [],
+		locked?: LockedPathSnapshot,
+	): void {
 		const key = goalKeyOf(goal);
 		const previous = this.contracts.get(key);
 		const tools = command === undefined ? [] : [...new Set(requiredTools)].sort();
-		if (previous?.command === command && (previous?.requiredTools ?? []).join("\0") === tools.join("\0")) return;
+		const locks = command === undefined || locked?.size === 0 ? undefined : locked;
+		const digest = command === undefined ? "" : checkContractDigest(command, locks);
+		// The digest covers the command and the lock set; "" == "" is a repeated withdrawal.
+		if (previous?.digest === digest && previous.requiredTools.join("\0") === tools.join("\0")) return;
 		if (previous === undefined && command === undefined) return;
 		this.contracts.set(key, {
 			command,
 			revision: (previous?.revision ?? 0) + 1,
-			digest: command === undefined ? "" : contractDigestOf(command),
+			digest,
 			requiredTools: tools,
+			...(locks !== undefined ? { locked: locks } : {}),
 		});
+	}
+
+	/** The locked-path snapshot of the approved check, if it has one. */
+	lockedPaths(goal: DurableGoalSnapshot): LockedPathSnapshot | undefined {
+		return this.contracts.get(goalKeyOf(goal))?.locked;
 	}
 
 	/** Spec 104: the tools the approved check explicitly declared; nothing is inferred from the command. */
@@ -146,7 +164,10 @@ export class GoalAcceptance {
 		this.running = controller;
 		try {
 			const stop = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
-			const result = await this.verifierFor(cwd, key).run(command, stop, onOutput);
+			const ran = await this.verifierFor(cwd, key).run(command, stop, onOutput);
+			const lockViolation = ran.passed ? lockedPathViolation(cwd, contract.locked) : undefined;
+			const result: GoalAcceptanceResult =
+				lockViolation === undefined ? ran : { ...ran, passed: false, lockViolation };
 			if (result.status !== "aborted" && this.contracts.get(key) === contract) {
 				this.contracts.set(key, { ...contract, latestPassed: result.passed });
 			}
@@ -171,7 +192,7 @@ export class GoalAcceptance {
 				{
 					kind: "attach-evidence",
 					ref: latest.ref,
-					evidence: { id: result.receiptId, digest: result.digest, capturedAt },
+					evidence: { id: result.receiptId, digest: result.digest, capturedAt, verifiedBy: "goal-acceptance" },
 				},
 				nextDurableGoalTimestamp(latest, capturedAt),
 			);
@@ -197,57 +218,67 @@ export class GoalAcceptance {
 	 */
 	acceptanceGap(goal: DurableGoalSnapshot, cwd: string): string | undefined {
 		const key = goalKeyOf(goal);
-		const contract = this.contracts.get(key);
-		if (contract?.command === undefined) return "the approved acceptance check was withdrawn";
-		if (contract.latestPassed === false) return "the latest acceptance check failed";
-		// Receipts of an earlier contract stay attached but no longer vouch for this one.
-		const candidates = freshDurableGoalEvidence(goal)
-			.flatMap((evidence) => {
-				const trusted = this.trusted.get(evidence.id);
-				return trusted?.goalKey === key &&
-					trusted.checkId === key &&
-					trusted.contractRevision === contract.revision &&
-					trusted.contractDigest === contract.digest &&
-					trusted.digest === evidence.digest
-					? [{ evidence, trusted }]
-					: [];
-			})
-			.reverse();
-		if (candidates.length === 0) return "no passing acceptance receipt in this goal generation";
-		const current = captureGoalWorkspace(cwd);
-		if (current.completeness !== "complete") return `workspace scope is incomplete (${current.completeness})`;
+		const lockViolation = lockedPathViolation(cwd, this.contracts.get(key)?.locked);
+		if (lockViolation !== undefined) return lockViolation;
 		const verifier = this.verifierFor(cwd, key);
-		for (const { evidence, trusted } of candidates) {
-			if (
-				trusted.workspace.completeness === "complete" &&
-				trusted.workspace.sha256 === current.sha256 &&
-				verifier.receiptMatches(evidence.id, evidence.digest)
-			) {
-				return undefined;
-			}
-		}
-		if (candidates.some(({ trusted }) => trusted.workspace.completeness !== "complete")) {
-			return "workspace scope is incomplete in the acceptance receipt";
-		}
-		return "the workspace changed after the acceptance check passed";
+		return computeAcceptanceGap({
+			goal,
+			key,
+			contract: this.contracts.get(key),
+			trusted: this.trusted,
+			currentWorkspace: captureGoalWorkspace(cwd),
+			receiptMatches: (id, digest) => verifier.receiptMatches(id, digest),
+		});
 	}
 
 	/** Complete `goal`. With an approved check, only on a matching trusted receipt; otherwise the reducer's rule. */
 	async complete(store: DurableGoalStore, goal: DurableGoalSnapshot, cwd: string): Promise<DurableGoalSnapshot> {
 		const gap = this.capabilityGaps.get(goalKeyOf(goal));
 		if (gap) throw new DurableGoalError("evidence-required", `required tools unavailable: ${gap.missing.join(", ")}`);
-		if (this.gated(goal)) {
+		if (this.gated(goal, cwd)) {
 			const gap = this.acceptanceGap(goal, cwd);
 			if (gap !== undefined) throw new DurableGoalError("evidence-required", `${gap}; run /goal verify`);
 		}
 		return store.transition({ kind: "complete", ref: goal.ref }, nextDurableGoalTimestamp(goal));
 	}
 
-	/** An approved check gates completion, and so does a withdrawn one once a check of the goal has passed. */
-	private gated(goal: DurableGoalSnapshot): boolean {
+	/** Preflight verification completion integrity across restarts, generation edits, and workspace drift. */
+	preflightRestartRecovery(goal: DurableGoalSnapshot, cwd: string): GoalRestartRecoveryVerdict {
+		const key = goalKeyOf(goal);
+		const verifier = this.verifierFor(cwd, key);
+		return preflightGoalAcceptance({
+			goal,
+			key,
+			contract: this.contracts.get(key),
+			trusted: this.trusted,
+			currentWorkspace: captureGoalWorkspace(cwd),
+			receiptMatches: (id, digest) => verifier.receiptMatches(id, digest),
+		});
+	}
+
+	/** Fail-closed restart-safe completion requiring active session approval and matching workspace digest. */
+	async completeVerified(
+		store: DurableGoalStore,
+		goal: DurableGoalSnapshot,
+		cwd: string,
+	): Promise<DurableGoalSnapshot> {
+		const verdict = this.preflightRestartRecovery(goal, cwd);
+		if (verdict.status !== "ready_to_complete") {
+			throw new DurableGoalError("evidence-required", formatGoalRecoveryFailure(verdict));
+		}
+		return this.complete(store, goal, cwd);
+	}
+
+	/** An approved check, prior trusted receipt, persisted receipt, or journal evidence gates completion across restarts. */
+	private gated(goal: DurableGoalSnapshot, cwd: string): boolean {
 		const key = goalKeyOf(goal);
 		const contract = this.contracts.get(key);
-		if (contract === undefined) return false;
+		if (contract === undefined) {
+			return (
+				Boolean(goal.evidence?.some((e) => e.verifiedBy === "goal-acceptance")) ||
+				hasPersistedVerificationReceipts(cwd, key)
+			);
+		}
 		if (contract.command !== undefined) return true;
 		for (const receipt of this.trusted.values()) if (receipt.goalKey === key) return true;
 		return false;

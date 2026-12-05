@@ -63,7 +63,7 @@ describe("spec 066 MCP output cap", () => {
 		expect(Buffer.byteLength(head + tail, "utf-8")).toBeLessThanOrEqual(DEFAULT_MAX_BYTES);
 		expect(full.startsWith(`${head}\n`)).toBe(true);
 		expect(full.endsWith(`\n${tail}`)).toBe(true);
-		expect(tail.endsWith("row 7999 " + "x".repeat(40))).toBe(true);
+		expect(tail.endsWith(`row 7999 ${"x".repeat(40)}`)).toBe(true);
 		expect(marker).toMatch(MARKER);
 		expect(marker).toContain(`of 8000 lines`);
 		const keptLines = head.split("\n").length + tail.split("\n").length;

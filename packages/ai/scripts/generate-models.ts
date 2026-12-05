@@ -966,7 +966,7 @@ async function loadModelsDevData(): Promise<Model<any>[]> {
 					continue;
 				}
 
-				if (/(?:^|\.)moonshotai\.kimi-k3$/.test(id)) {
+				if (/(?:^|\.)moonshotai\.kimi-k3(?:\.\d+)?$/.test(id)) {
 					// AWS's Kimi K3 model card: Converse fails with InternalServerException once reasoning
 					// from earlier turns is included, and convertMessages replays it for non-Claude models.
 					// Admit the model together with a provider fix that drops that replay.
@@ -2040,6 +2040,27 @@ async function generateModels() {
 		});
 	}
 
+	// Add Claude Opus 5.6 (unreleased placeholder; zero cost until Anthropic publishes official pricing).
+	if (!allModels.some(m => m.provider === "anthropic" && m.id === "claude-opus-5-6")) {
+		allModels.push({
+			id: "claude-opus-5-6",
+			name: "Claude Opus 5.6",
+			api: "anthropic-messages",
+			baseUrl: "https://api.anthropic.com",
+			provider: "anthropic",
+			reasoning: true,
+			input: ["text", "image"],
+			cost: {
+				input: 0,
+				output: 0,
+				cacheRead: 0,
+				cacheWrite: 0,
+			},
+			contextWindow: 1000000,
+			maxTokens: 128000,
+		});
+	}
+
 	// Add missing Claude Sonnet 4.6
 	if (!allModels.some(m => m.provider === "anthropic" && m.id === "claude-sonnet-4-6")) {
 		allModels.push({
@@ -2806,7 +2827,11 @@ async function generateModels() {
 		...experientialModels,
 	);
 
-	writeModelCatalog(applyCatalogPins(allModels, MODELS));
+	// --add-only: committed entries go first, so writeModelCatalog's first-wins dedupe keeps them and adds only new IDs.
+	const preserved: Model<Api>[] = process.argv.includes("--add-only")
+		? Object.values(MODELS).flatMap((models) => Object.values(models))
+		: [];
+	writeModelCatalog([...preserved, ...applyCatalogPins(allModels, MODELS)]);
 }
 
 function writeModelCatalog(allModels: Model<Api>[]) {

@@ -147,6 +147,19 @@ function createFakeBunScript(bunBin: string): string {
 }
 
 describe("resolvePackageAssetDir", () => {
+	test("finds assets beside the Node entry point when dist has its own package metadata", () => {
+		const root = mkdtempSync(join(tmpdir(), "omk-assets-"));
+		try {
+			const dist = join(root, "dist");
+			const themeDir = join(dist, "modes", "interactive", "theme");
+			mkdirSync(themeDir, { recursive: true });
+			writeFileSync(join(dist, "package.json"), "{}");
+
+			expect(resolvePackageAssetDir(dist, "theme", ["modes", "interactive", "theme"])).toBe(themeDir);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
 	test("prefers binary asset directories when they exist", () => {
 		const root = mkdtempSync(join(tmpdir(), "omk-assets-"));
 		tempDir = root;
