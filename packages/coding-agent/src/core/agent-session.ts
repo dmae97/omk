@@ -27,7 +27,6 @@ import {
 	getSupportedThinkingLevels,
 	isBuiltinStreamFn,
 	modelsAreEqual,
-	resetApiProviders,
 } from "omk-ai";
 import { APP_NAME, getAgentDir, VERSION } from "../config.ts";
 import type { ReplayLedgerManager } from "../guardrails/evidence-system.ts";
@@ -106,6 +105,7 @@ import { DEFAULT_THINKING_LEVEL } from "./defaults.ts";
 import { devinPlaybookAppendForProvider } from "./devin-harness.ts";
 import { EVIDENCE_RECEIPT_CUSTOM_TYPES, EvidenceSessionShutdown } from "./evidence-lifecycle-session.ts";
 import type { ToolHtmlRenderer } from "./export-html/index.ts";
+import { wrapHerdrBlockedUI } from "./extensions/builtin/herdr-agent-state.ts";
 import {
 	type ContextUsage,
 	type ExtensionCommandContextActions,
@@ -146,7 +146,13 @@ import { normalizeToolNames, toolNameSetsEqual } from "./session-tool-selection.
 import { createSubagentLaneAuthority, type SubagentLaneAuthority } from "./subagent-lane-authority.ts";
 import { SubagentRoutingReceipt } from "./subagent-routing-receipt.ts";
 import { resolveWorkspaceWriteRoots } from "./tools/workspace-write-guard.ts";
-import { type ToolCallMetric, TurnMetricsSink, turnUsageMetricFromUsage } from "./turn-metrics.ts";
+import {
+	recordSessionTurnMetrics,
+	type ToolCallMetric,
+	TurnMetricsSink,
+	TurnReliabilityCollector,
+	turnUsageMetricFromUsage,
+} from "./turn-metrics.ts";
 
 /** Values that disable a session-level feature through its environment variable. */
 const DISABLED_ENV_VALUES = new Set(["0", "false", "off", "disable", "disabled"]);
@@ -682,6 +688,7 @@ export class AgentSession {
 	private _mcpToolNames: Set<string> = new Set();
 	private _turnMetricsSink: TurnMetricsSink | undefined;
 	private _turnMetricsState: TurnMetricsState | undefined;
+	private readonly _turnReliability = new TurnReliabilityCollector();
 	private _cwd: string;
 	private _repositoryRouterLearningPaths: RepositoryRouterLearningPaths | undefined;
 	private _extensionRunnerRef?: { current?: ExtensionRunner };
@@ -757,6 +764,7 @@ export class AgentSession {
 	constructor(config: AgentSessionConfig) {
 		this.agent = config.agent;
 		this._runBudget = new SessionRunBudget(this.agent, {
+			sessionId: () => config.sessionManager.getSessionId(),
 			prefixCauses: new PrefixBoundaryCauseHolder(),
 			assertIdle: () => {
 				this._promptLifecycle.assertIdle();
@@ -1572,33 +1580,23 @@ export class AgentSession {
 		if (!state) return;
 		const sink = this._metricsSink();
 		if (!sink) return;
-		const assistant = message.role === "assistant" ? message : undefined;
-		const usage = assistant?.usage;
-		const selectedModel = this.model ? `${this.model.provider}/${this.model.id}` : null;
-		const runtimeProvenance = buildRuntimeProvenance({
+		recordSessionTurnMetrics({
+			sink,
+			sessionId: this.sessionId,
+			turnIndex: this._turnIndex,
+			provider: this.model?.provider,
+			modelId: this.model?.id,
+			startedAtEpochMs: state.startedAtEpochMs,
+			endedAtEpochMs: Date.now(),
 			requestedModel: state.requestedModel,
-			selectedModel,
-			responseModel: assistant?.responseModel ?? (assistant ? `${assistant.provider}/${assistant.model}` : null),
 			requestedThinking: state.requestedThinking,
 			effectiveThinking: this.thinkingLevel,
-			source: "session",
+			assistant: message.role === "assistant" ? message : undefined,
+			toolCalls: state.toolCalls,
+			reliability: this._turnReliability,
+			buildProvenance: buildRuntimeProvenance,
+			toUsageMetric: turnUsageMetricFromUsage,
 		});
-		try {
-			sink.record({
-				sessionId: this.sessionId,
-				turnIndex: this._turnIndex,
-				provider: this.model?.provider,
-				model: this.model?.id,
-				startedAtEpochMs: state.startedAtEpochMs,
-				endedAtEpochMs: Date.now(),
-				stopReason: assistant?.stopReason,
-				runtimeProvenance,
-				usage: usage ? turnUsageMetricFromUsage(usage) : undefined,
-				toolCalls: state.toolCalls,
-			});
-		} catch {
-			// Never let observability break a turn.
-		}
 	}
 
 	/**
@@ -1710,6 +1708,7 @@ export class AgentSession {
 				this.abortCompaction();
 				this.abortBranchSummary();
 				this.abortBash();
+				this._bashService.flushPendingForShutdown();
 				this.agent.abort();
 			} catch {
 				// Dispose must succeed even if an abort hook throws.
@@ -2140,7 +2139,7 @@ export class AgentSession {
 				this._publishRuntimeFailure(this._runBudget.failure);
 			outcome = promptSettlement.resolvePromptSettlementOutcome(outcome, this._lastTermination?.kind);
 			this._extensionSettlement.finish();
-			this._flushPendingBashMessages();
+			this._bashService.flushPendingForShutdown((err) => this._publishRuntimeFailure(err));
 			this._metaRuntime.observeRunBudget(this._runBudget.snapshot());
 			ownedRun.finish(outcome, (event) => {
 				if (resourceLease !== null) {
@@ -2488,7 +2487,9 @@ export class AgentSession {
 	 */
 	prompt(text: string, options?: PromptOptions): Promise<void> {
 		if (
-			options?.expandPromptTemplates !== false &&
+			// An extension message without streamingBehavior would hit "already processing" inside the settling run.
+			(options?.expandPromptTemplates !== false ||
+				(options?.source === "extension" && options.streamingBehavior === undefined)) &&
 			this._extensionSettlement.defer(() => this.prompt(text, continuationPromptOptions(options)))
 		)
 			return Promise.resolve();
@@ -3749,6 +3750,7 @@ export class AgentSession {
 			};
 			const committed = this._compactionService.commit(begun, compactionResult, fromExtension);
 			committedCompaction = true;
+			this._turnReliability.noteCompaction();
 			this.agent.state.messages = this.sessionManager.buildSessionContext().messages;
 			observeCompaction(this.sessionManager, "manual", fromExtension, pathEntries, preparation, compactionResult);
 
@@ -4138,6 +4140,7 @@ export class AgentSession {
 				details,
 			};
 			const committed = this._compactionService.commit(begun, result, fromExtension);
+			this._turnReliability.noteCompaction();
 			this.agent.state.messages = this.sessionManager.buildSessionContext().messages;
 			observeCompaction(this.sessionManager, reason, fromExtension, pathEntries, preparation, result);
 
@@ -4314,7 +4317,10 @@ export class AgentSession {
 	}
 
 	private _applyExtensionBindings(runner: ExtensionRunner): void {
-		runner.setUIContext(this._extensionUIContext, this._extensionMode);
+		runner.setUIContext(
+			wrapHerdrBlockedUI(this._extensionUIContext, this.resourceLoader.getEventBus?.(), this._extensionMode),
+			this._extensionMode,
+		);
 		runner.bindCommandContext(this._extensionCommandContextActions);
 
 		this._extensionErrorUnsubscriber?.();
@@ -4791,7 +4797,7 @@ export class AgentSession {
 				await emitSessionShutdownEvent(this._extensionRunner, { type: "session_shutdown", reason: "reload" });
 				await this.settingsManager.reload();
 				this._invalidateContextBudgetCache({ type: "settings" });
-				resetApiProviders();
+				this._modelRegistry.releaseOwnedProviders();
 				await this._resourceLoader.reload();
 				this._extensionRunner.invalidate(undefined, this._resourceLoader.getExtensions().runtime);
 				this._buildRuntime({
@@ -4938,6 +4944,7 @@ export class AgentSession {
 
 		// Content/safety stop (Fable/Opus/Sonnet): switch model BEFORE delay so retry is not same-model refusal.
 		const failoverTo = await this._maybeFailoverFromSafetyStop(message);
+		if (failoverTo !== undefined) this._turnReliability.noteFailover();
 		// A denied candidate with nowhere left to go ends the turn; retrying it only repeats the denial.
 		if (candidateDenied && failoverTo === undefined) return false;
 		const switchedVia = failoverTo ? `failover ${failoverTo}` : rotatedTo ? `route ${rotatedTo}` : undefined;
@@ -5036,7 +5043,11 @@ export class AgentSession {
 	 * Record a bash execution result in session history.
 	 * Used by executeBash and by extensions that handle bash execution themselves.
 	 */
-	recordBashResult(command: string, result: BashResult, options?: { excludeFromContext?: boolean }): void {
+	recordBashResult(
+		command: string,
+		result: BashResult,
+		options?: { excludeFromContext?: boolean; recordId?: string },
+	): void {
 		this._bashService.recordBashResult(command, result, options);
 	}
 

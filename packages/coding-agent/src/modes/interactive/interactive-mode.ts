@@ -17,6 +17,7 @@ import { planFirstRun } from "./first-run.ts";
 import { disposeInteractiveNextSuggestions, installInteractiveNextSuggestions } from "./next-suggestion-interactive.ts";
 import { PromptAttachmentDraft } from "./prompt-attachment-draft.ts";
 import { onThemedOutputStale, scheduleInteractiveStartupDeps } from "./startup-deps.ts";
+import { createInteractiveWorkingLoader, createReadableWorkingIndicator } from "./working-spinner.ts";
 
 export { formatResumeCommand } from "./interactive-resume-command.ts";
 
@@ -130,6 +131,7 @@ import { getChangelogPath, getNewEntries, parseChangelog } from "../../utils/cha
 import { copyToClipboard } from "../../utils/clipboard.ts";
 import { parseGitUrl } from "../../utils/git.ts";
 import { openBrowser } from "../../utils/open-browser.ts";
+import { runOpenPathCommand } from "../../utils/open-local-path.ts";
 import { getCwdRelativePath } from "../../utils/paths.ts";
 import { killTrackedDetachedChildren } from "../../utils/shell.ts";
 import { terminalMarkdownLinks } from "../../utils/terminal-links.ts";
@@ -144,7 +146,7 @@ import { ControlPanelComponent, ControlPanelRightPaneComponent } from "./compone
 import { CONTROL_PANEL_SIDEBAR_WIDTH } from "./components/control-panel-layout.ts";
 import { controlPanelStatusReaders } from "./components/control-panel-runtime-status.ts";
 import { CountdownTimer } from "./components/countdown-timer.ts";
-import { CustomEditor } from "./components/custom-editor.ts";
+import { CustomEditor, formatEditorPlanCaption } from "./components/custom-editor.ts";
 import { CustomEntryComponent } from "./components/custom-entry.ts";
 import { CustomMessageComponent } from "./components/custom-message.ts";
 import { DaxnutsComponent } from "./components/daxnuts.ts";
@@ -162,6 +164,7 @@ import { LoginDialogComponent } from "./components/login-dialog.ts";
 import { ModelSelectorComponent } from "./components/model-selector.ts";
 import { OAuthAccountSelectorComponent } from "./components/oauth-account-selector.ts";
 import { type AuthSelectorProvider, OAuthSelectorComponent } from "./components/oauth-selector.ts";
+import { createOmkStatusHeader } from "./components/omk-status-header.ts";
 import { createResourceReloadBox } from "./components/resource-reload-box.ts";
 import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.ts";
 import { SessionFailureComponent } from "./components/session-failure.ts";
@@ -173,16 +176,18 @@ import { ToolExecutionComponent } from "./components/tool-execution.ts";
 import { TreeSelectorComponent } from "./components/tree-selector.ts";
 import { UserMessageComponent } from "./components/user-message.ts";
 import { UserMessageSelectorComponent } from "./components/user-message-selector.ts";
+import { renderWidgetPair } from "./components/widget-container.ts";
+import { type FilesSidebarController, mountFilesSidebarOnMode, runFilesSlashCommand } from "./files-sidebar-setup.ts";
 import { waitForInteractiveInput } from "./interactive-input.ts";
 import { runJevCommand } from "./jev-command.ts";
-import { pinnedRailNotice, railFits, railVisibility } from "./layout-class.ts";
+import { railFits, railVisibility } from "./layout-class.ts";
 import { type FooterPanelModel, type HybridStatusPanel, hybridControlPane, hybridFooter } from "./opentui-surfaces.ts";
 import { formatResourceDescription, getAutocompleteSourceTag } from "./resource-description.ts";
 import { handleRNodeInput } from "./rnode/rnode-command.ts";
 import { RNodeController } from "./rnode/rnode-controller.ts";
 import { createSkillPickerForDraft } from "./skill-picker-draft.ts";
 import { StatusPanelActivity } from "./status-panel-activity.ts";
-import { setupStatusSidebar } from "./status-sidebar-setup.ts";
+import { setupStatusSidebar, toggleStatusSidebarState } from "./status-sidebar-setup.ts";
 import {
 	getAvailableThemes,
 	getAvailableThemesWithPaths,
@@ -200,7 +205,7 @@ import {
 } from "./theme/theme.ts";
 import { checkTmuxKeyboardSetup } from "./tmux-keyboard.ts";
 import type { TmuxStatusRail } from "./tmux-status-rail.ts";
-import { createTuiDiagnostics, createTuiDiagnosticsView, notifyDiagnosticSave } from "./tui-diagnostics.ts";
+import { buildDiagnosticsViewForCommand, createTuiDiagnostics } from "./tui-diagnostics.ts";
 import { captureTuiRuntime, inspectTuiRuntime } from "./tui-runtime-info.ts";
 
 const TUI_RUNTIME = captureTuiRuntime(import.meta.url);
@@ -395,6 +400,7 @@ export class InteractiveMode {
 
 	// Pinned status sidebar (Ctrl+Q): bottom bar data as a fixed right rail
 	private statusSidebar: StatusSidebarComponent | undefined;
+	private filesSidebar: FilesSidebarController | undefined;
 	/** OpenTUI rendering of the pinned rail; undefined when `OMK_OPENTUI_STATUS_RAIL=0`. */
 	private hybridStatusPanel: HybridStatusPanel | undefined;
 	/** OpenTUI renderings of the Ctrl+O control pane and the built-in footer, under the same switch. */
@@ -480,6 +486,8 @@ export class InteractiveMode {
 		this.editorContainer = new Container();
 		this.editorContainer.addChild(this.editor as Component);
 		this.footerDataProvider = new FooterDataProvider(this.sessionManager.getCwd());
+		this.defaultEditor.getPromptLabel = () =>
+			formatEditorPlanCaption(this.footerDataProvider.getExtensionStatuses().get("plan"));
 		this.footer = new FooterComponent(this.session, this.footerDataProvider);
 		this.hybridFooter = hybridFooter(this.footer, this.ui);
 		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
@@ -862,8 +870,14 @@ export class InteractiveMode {
 			this.headerContainer.addChild(this.builtInHeader);
 			this.headerContainer.addChild(new Spacer(1));
 		} else {
-			// Minimal header when silenced
-			this.builtInHeader = new Text("", 0, 0);
+			this.builtInHeader = createOmkStatusHeader(
+				this.version,
+				() => this.session,
+				this.footerDataProvider,
+				() => this.ui.viewportTop === 0,
+				() => this.filesSidebar?.getDisplayState() ?? "hidden",
+				() => this.filesSidebar?.isTodosVisible() ?? true,
+			);
 			this.headerContainer.addChild(this.builtInHeader);
 		}
 
@@ -899,6 +913,15 @@ export class InteractiveMode {
 		this.statusSidebar = status.sidebar;
 		this.hybridStatusPanel = status.statusPanel;
 		this.tmuxStatusRail = status.tmuxRail;
+		this.filesSidebar = mountFilesSidebarOnMode(
+			this.ui,
+			this.settingsManager,
+			() => this.session.sessionManager.getCwd(),
+			() => this.editor,
+			this.defaultEditor,
+			() => this.renderWidgets(),
+			this.footer,
+		);
 
 		this.ui.setFocus(this.editor);
 
@@ -1979,30 +2002,22 @@ export class InteractiveMode {
 	}
 
 	private createWorkingLoader(): Loader {
-		const loader = new Loader(
-			this.ui,
-			(spinner) => theme.fg("accent", spinner),
-			(text) => theme.fg("muted", text),
-			this.getWorkingLoaderMessage(),
-			this.workingIndicatorOptions,
-		);
-		const startedAt = this.workingStartedAt ?? performance.now();
-		loader.setDynamicSuffix(() => {
-			const seconds = Math.max(0, Math.floor((performance.now() - startedAt) / 1000));
-			const parts = [`${seconds}s`, `${keyText("app.interrupt")} interrupt`];
-			if (!this.toolOutputExpanded && this.pendingTools.size > 0) {
-				parts.push(`${keyText("app.tools.expand")} expand tools`);
-			}
-			return theme.fg("dim", ` (${parts.join(" · ")})`);
+		return createInteractiveWorkingLoader({
+			ui: this.ui,
+			theme,
+			message: this.getWorkingLoaderMessage(),
+			indicator: this.workingIndicatorOptions,
+			startedAt: this.workingStartedAt ?? performance.now(),
+			interruptKey: keyText("app.interrupt"),
+			expandKey: keyText("app.tools.expand"),
+			pendingTools: () => this.pendingTools.size,
+			toolOutputExpanded: () => this.toolOutputExpanded,
 		});
-		return loader;
 	}
 
 	private stopWorkingLoader(): void {
-		if (this.loadingAnimation) {
-			this.loadingAnimation.stop();
-			this.loadingAnimation = undefined;
-		}
+		this.loadingAnimation?.stop();
+		this.loadingAnimation = undefined;
 		this.statusContainer.clear();
 	}
 
@@ -2023,7 +2038,7 @@ export class InteractiveMode {
 
 	private setWorkingIndicator(options?: LoaderIndicatorOptions): void {
 		this.workingIndicatorOptions = options;
-		this.loadingAnimation?.setIndicator(options);
+		this.loadingAnimation?.setIndicator(options ?? createReadableWorkingIndicator(theme));
 		this.ui.requestRender();
 	}
 
@@ -2108,7 +2123,11 @@ export class InteractiveMode {
 		}
 		// Clear transient extension overlays without evicting pinned chrome:
 		// a blind ui.hideOverlay() pops the status rail on session resume/new/fork/reload.
-		this.ui.hideOverlaysExcept(this.hybridStatusPanel ?? this.statusSidebar);
+		this.ui.hideOverlaysExcept(
+			this.hybridStatusPanel ?? this.statusSidebar,
+			this.filesSidebar?.sidebar,
+			this.filesSidebar?.preview,
+		);
 		this.clearExtensionTerminalInputListeners();
 		this.setExtensionFooter(undefined);
 		this.setExtensionHeader(undefined);
@@ -2138,38 +2157,7 @@ export class InteractiveMode {
 	 * Render all extension widgets to the widget container.
 	 */
 	private renderWidgets(): void {
-		if (!this.widgetContainerAbove || !this.widgetContainerBelow) return;
-		this.renderWidgetContainer(this.widgetContainerAbove, this.extensionWidgetsAbove, true, true);
-		this.renderWidgetContainer(this.widgetContainerBelow, this.extensionWidgetsBelow, false, false);
-		this.ui.requestRender();
-	}
-
-	private renderWidgetContainer(
-		container: Container,
-		widgets: Map<string, Component & { dispose?(): void }>,
-		spacerWhenEmpty: boolean,
-		leadingSpacer: boolean,
-	): void {
-		container.clear();
-
-		if (widgets.size === 0) {
-			if (spacerWhenEmpty) {
-				container.addChild(new Spacer(1));
-			}
-			return;
-		}
-
-		if (leadingSpacer) {
-			container.addChild(new Spacer(1));
-		}
-		for (const component of widgets.values()) {
-			container.addChild(component);
-		}
-	}
-
-	/** The pinned rail is only shown (and its gutter reserved) when the terminal is large enough. */
-	private isStatusSidebarVisible(termWidth: number, termHeight: number): boolean {
-		return this.statusRailVisibility(termWidth, termHeight) === "visible";
+		renderWidgetPair(this as unknown as Parameters<typeof renderWidgetPair>[0]);
 	}
 
 	private statusRailVisibility(width: number, height: number) {
@@ -2181,23 +2169,19 @@ export class InteractiveMode {
 			height,
 		);
 	}
+	private isStatusSidebarVisible(w: number, h: number): boolean {
+		return this.statusRailVisibility(w, h) === "visible";
+	}
 
-	/**
-	 * Toggle the pinned status sidebar: bottom bar data moves to a fixed right rail.
-	 */
 	private toggleStatusSidebar(): void {
-		this.statusSidebarPinned = !this.statusSidebarPinned;
-		this.settingsManager.setPinStatusSidebar(this.statusSidebarPinned);
-		if (this.statusSidebarPinned && this.customFooter === undefined) this.tmuxStatusRail?.start();
-		else this.tmuxStatusRail?.stop();
-		// The footer slot and the right gutter both key off isStatusSidebarVisible,
-		// so flipping the flag is enough — no child add/remove bookkeeping.
-		// Pinning on a terminal too small for the rail would otherwise change nothing visible.
-		if (this.statusSidebarPinned && !this.tmuxStatusRail?.active) {
-			const notice = pinnedRailNotice(this.ui.terminal.columns, this.ui.terminal.rows);
-			if (notice) this.showStatus(notice);
-		}
-		this.ui.requestRender();
+		this.statusSidebarPinned = toggleStatusSidebarState(
+			this.statusSidebarPinned,
+			this.customFooter !== undefined,
+			this.settingsManager,
+			this.tmuxStatusRail,
+			this.ui,
+			(m) => this.showStatus(m),
+		);
 	}
 
 	/**
@@ -2773,7 +2757,7 @@ export class InteractiveMode {
 			}
 		};
 
-		// File-only bracketed pastes attach images; normal text follows the editor's paste path.
+		// Empty paste frames can represent an image paste; nonempty text still follows the editor's paste path.
 		this.defaultEditor.onPaste = (text) => this.attachmentDraft.paste(text);
 		this.defaultEditor.onPasteImage = () => void this.handleClipboardImagePaste();
 	}
@@ -2815,10 +2799,6 @@ export class InteractiveMode {
 		return Array.isArray(model?.input) ? model.input.includes("image") : true;
 	}
 
-	private async handleAttachCommand(argument: string): Promise<void> {
-		await this.attachmentDraft.command(argument);
-	}
-
 	private parseBangInput(text: string): BangInvocation {
 		return parseBangInvocation(text.trim(), {
 			hasSkill: (name) => this.session.resourceLoader.getSkills().skills.some((skill) => skill.name === name),
@@ -2841,6 +2821,15 @@ export class InteractiveMode {
 			if (!text && !hasAttachments) return;
 
 			// Handle commands
+			if (/^\/open(?: |$)/.test(text))
+				return runOpenPathCommand(text, this.session.sessionManager.getCwd(), this.showWarning.bind(this));
+			if (/^\/(?:files|todos)(?: |$)/.test(text))
+				return runFilesSlashCommand(
+					this.filesSidebar,
+					text,
+					() => this.editor.setText(""),
+					(m) => this.showStatus(m),
+				);
 			if (text === "/skills" || text.startsWith("/skills ")) {
 				this.editor.setText("");
 				this.showSkillPicker(text.slice("/skills".length).trim());
@@ -2848,7 +2837,7 @@ export class InteractiveMode {
 			}
 			if (text === "/attach" || text.startsWith("/attach ")) {
 				this.editor.setText("");
-				await this.handleAttachCommand(text.slice("/attach".length).trim());
+				await this.attachmentDraft.command(text.slice("/attach".length).trim());
 				return;
 			}
 			if (text === "/settings") {
@@ -6357,8 +6346,8 @@ export class InteractiveMode {
 			lastResourceReloadAt: this.lastResourceReloadAt,
 		});
 		this.chatContainer.addChild(new Spacer(1));
-		this.chatContainer.addChild(createTuiDiagnosticsView(report, TUI_RUNTIME));
-		if (args === "save") notifyDiagnosticSave(report, this.showStatus.bind(this), this.showError.bind(this));
+		const io = { status: (m: string) => this.showStatus(m), error: (e: string) => this.showError(e) };
+		this.chatContainer.addChild(buildDiagnosticsViewForCommand(report, TUI_RUNTIME, args === "save", io));
 		this.ui.requestRender();
 	}
 

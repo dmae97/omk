@@ -2,7 +2,7 @@
 /**
  * CLI entry point for the coding agent.
  *
- * Deliberately limited to node built-ins and config.ts so `omk --version` answers without
+ * Deliberately limited to node built-ins, config.ts and node-version.ts so `omk --version` answers without
  * importing the agent runtime (about 1,500 modules). The runtime import below is the single
  * dynamic import at the process boundary, the same pattern bun/cli.ts uses.
  *
@@ -15,7 +15,8 @@
  * Test with: npx tsx src/cli.ts [args...]
  */
 import { homedir } from "node:os";
-import { APP_NAME, getPackageDir, VERSION } from "./config.ts";
+import { APP_NAME, getPackageDir, isBunBinary, VERSION } from "./config.ts";
+import { MIN_NODE, nodeVersionOk } from "./node-version.ts";
 
 process.title = APP_NAME;
 process.env.OMK_CODING_AGENT = "true";
@@ -24,6 +25,12 @@ process.emitWarning = (() => {}) as typeof process.emitWarning;
 const args = process.argv.slice(2);
 if (args.length === 1 && (args[0] === "--version" || args[0] === "-v")) {
 	console.log(VERSION);
+} else if (!isBunBinary && !nodeVersionOk(process.versions.node)) {
+	// The runtime uses RegExp /v and other Node 22 features; fail with a fix instead of a SyntaxError.
+	console.error(
+		`${APP_NAME} requires Node.js ${MIN_NODE.join(".")} or newer (found ${process.versions.node}). Upgrade Node or use the standalone binary: https://github.com/dmae97/omk/releases/latest`,
+	);
+	process.exitCode = 1;
 } else {
 	const [{ installHttpDispatcherFetchHook }, { main }] = await Promise.all([
 		import("./core/http-dispatcher-install.ts"),

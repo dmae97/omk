@@ -19,6 +19,15 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 	{ name: "settings", description: "Open settings menu" },
 	{ name: "skills", description: "Browse skills by name or description and insert into the draft" },
 	{ name: "attach", description: "Attach images: add <paths>, paste, list, remove [n], clear" },
+	{ name: "open", description: "Open a local image or folder with its desktop viewer (Tab completes paths)" },
+	{
+		name: "files",
+		description: "Files sidebar & mouse (on|off|collapse|toggle|mouse on|mouse off|help|<query>)",
+	},
+	{
+		name: "todos",
+		description: "Hide or show TODO checklist (hide|show|toggle; Alt+T or click Todos button)",
+	},
 	{
 		name: "think",
 		description: "Select thinking level (auto routes per task through v4)",

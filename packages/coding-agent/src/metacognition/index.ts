@@ -7,12 +7,14 @@
  * and learned scores never relax a required approval or check.
  */
 
+export * from "./bias-snapshot-verifier.ts";
 export * from "./bridge-result.ts";
 export * from "./calibration.ts";
 export * from "./calibration-selective.ts";
 export * from "./checkpoint.ts";
 export * from "./context7.ts";
 export * from "./decision.ts";
+export * from "./dynamic-reasoning-budget.ts";
 export * from "./evaluation.ts";
 export * from "./knowledge.ts";
 export * from "./knowledge-action.ts";
@@ -25,6 +27,7 @@ export * from "./retrieval.ts";
 export * from "./risk.ts";
 export * from "./route-economics.ts";
 export * from "./runtime-bridge.ts";
+export * from "./score-semantics.ts";
 export * from "./skills.ts";
 export * from "./state.ts";
 export * from "./validation.ts";

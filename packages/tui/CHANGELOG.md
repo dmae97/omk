@@ -1,6 +1,38 @@
 # Changelog
 
-## [Unreleased]
+## [3.0.4] - 2026-12-04
+
+### Changed
+
+- No changes in this package. The version moves to 3.0.4 in lockstep with the other OMK packages.
+
+## [3.0.3] - 2026-12-01
+
+### Changed
+
+- No changes in this package. The version moves to 3.0.3 in lockstep with the other OMK packages.
+
+## [3.0.2] - 2026-11-30
+
+### Changed
+
+- No changes in this package. The version moves to 3.0.2 in lockstep with the other OMK packages.
+
+## [3.0.1] - 2026-11-28
+
+### Changed
+
+- Normalized `autocomplete-path-prefix.test.ts` path and Biome formatting so `node --test test/*.test.ts` discovers and runs it cleanly.
+
+## [3.0.0] - 2026-11-26
+
+### Added
+
+- Support `TUI.setLeftGutter()` persistent left sidebar gutter layout and multi-target `hideOverlaysExcept()`.
+
+### Fixed
+
+- Restore OSC 8 hyperlinks in detached tmux sessions and directory links.
 
 ## [2.0.4] - 2026-11-23
 

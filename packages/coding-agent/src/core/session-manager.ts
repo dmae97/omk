@@ -25,6 +25,9 @@ import {
 	createCustomMessage,
 } from "./messages.ts";
 import { rebindBranchedCompactionEnvelopes, validatePersistedCompactionEnvelopes } from "./session-file-compaction.ts";
+import { SessionTreeIntegrityError, validateSessionParentTree, walkParentBranchSafely } from "./session-tree-guard.ts";
+export { SessionTreeIntegrityError, validateSessionParentTree };
+
 import {
 	quarantineSessionTrailingFragment,
 	type SessionDurableHead,
@@ -338,13 +341,8 @@ export function buildSessionContext(
 		return { messages: [], thinkingLevel: "off", model: null };
 	}
 
-	// Walk from leaf to root, collecting path
-	const path: SessionEntry[] = [];
-	let current: SessionEntry | undefined = leaf;
-	while (current) {
-		path.unshift(current);
-		current = current.parentId ? byId.get(current.parentId) : undefined;
-	}
+	validateSessionParentTree(entries, byId);
+	const path = walkParentBranchSafely(leaf, byId, Math.max(1, entries.length, byId.size));
 
 	// Extract settings and find compaction
 	let thinkingLevel = "off";
@@ -676,6 +674,7 @@ export class SessionManager {
 	private persist: boolean;
 	private flushed: boolean = false;
 	private fileEntries: FileEntry[] = [];
+	private entriesCache: SessionEntry[] | undefined;
 	private byId: Map<string, SessionEntry> = new Map();
 	private labelsById: Map<string, string> = new Map();
 	private labelTimestampsById: Map<string, string> = new Map();
@@ -796,10 +795,7 @@ export class SessionManager {
 			parentSession: options?.parentSession,
 		};
 		this.fileEntries = [header];
-		this.byId.clear();
-		this.labelsById.clear();
-		this.labelTimestampsById.clear();
-		this.leafId = null;
+		this._buildIndex();
 		this.flushed = false;
 		this.acceptedDurableHead = null;
 
@@ -811,6 +807,7 @@ export class SessionManager {
 	}
 
 	private _buildIndex(): void {
+		this.entriesCache = undefined;
 		this.byId.clear();
 		this.labelsById.clear();
 		this.labelTimestampsById.clear();
@@ -934,6 +931,7 @@ export class SessionManager {
 	private _appendEntry(entry: SessionEntry): void {
 		if (!this.persist || !this.sessionFile) {
 			this.fileEntries.push(entry);
+			this.entriesCache?.push(entry);
 			this.byId.set(entry.id, entry);
 			this.leafId = entry.id;
 			return;
@@ -960,6 +958,7 @@ export class SessionManager {
 
 			// Accept memory only after every required persistence step succeeds.
 			this.fileEntries.push(entry);
+			this.entriesCache?.push(entry);
 			this.byId.set(entry.id, entry);
 			this.leafId = entry.id;
 			this.acceptedDurableHead = nextDurableHead;
@@ -1175,14 +1174,9 @@ export class SessionManager {
 	 * Use buildSessionContext() to get the resolved messages for the LLM.
 	 */
 	getBranch(fromId?: string): SessionEntry[] {
-		const path: SessionEntry[] = [];
 		const startId = fromId ?? this.leafId;
-		let current = startId ? this.byId.get(startId) : undefined;
-		while (current) {
-			path.push(current);
-			current = current.parentId ? this.byId.get(current.parentId) : undefined;
-		}
-		return path.reverse();
+		const leaf = startId ? this.byId.get(startId) : undefined;
+		return leaf ? walkParentBranchSafely(leaf, this.byId) : [];
 	}
 
 	/**
@@ -1207,7 +1201,9 @@ export class SessionManager {
 	 * change the leaf pointer. Entries cannot be modified or deleted.
 	 */
 	getEntries(): SessionEntry[] {
-		return this.fileEntries.filter((e): e is SessionEntry => e.type !== "session");
+		if (!this.entriesCache)
+			this.entriesCache = this.fileEntries.filter((e): e is SessionEntry => e.type !== "session");
+		return this.entriesCache.slice();
 	}
 
 	/**
@@ -1247,9 +1243,11 @@ export class SessionManager {
 		// Sort children by timestamp (oldest first, newest at bottom)
 		// Use iterative approach to avoid stack overflow on deep trees
 		const stack: SessionTreeNode[] = [...roots];
+		const visited = new Set<SessionTreeNode>();
 		while (stack.length > 0) {
 			const node = stack.pop();
-			if (!node) continue;
+			if (!node || visited.has(node)) continue;
+			visited.add(node);
 			node.children.sort((a, b) => new Date(a.entry.timestamp).getTime() - new Date(b.entry.timestamp).getTime());
 			stack.push(...node.children);
 		}

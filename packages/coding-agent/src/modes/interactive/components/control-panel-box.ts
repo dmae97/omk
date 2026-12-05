@@ -125,19 +125,11 @@ export function boxBottom(width: number, borderColor: ThemeColor = "border"): st
 	return clipLine(theme.fg(borderColor, `\u2514${"\u2500".repeat(Math.max(0, width - 2))}\u2518`), width);
 }
 
-export function boxBlankLine(width: number): string {
-	return boxTextLine(width, "");
-}
-
 /** Hairline rule inside a framed panel, inset from both frame edges. */
 export function boxRuleLine(width: number, inset = 0): string {
 	const innerWidth = Math.max(0, width - 4);
 	const ruleWidth = Math.max(0, innerWidth - inset * 2);
 	return boxTextLine(width, `${" ".repeat(inset)}${theme.fg("borderMuted", "\u2500".repeat(ruleWidth))}`);
-}
-
-export function boxCenteredLine(width: number, text: string, color?: ThemeColor): string {
-	return boxTextLine(width, centerText(Math.max(0, width - 4), color ? theme.fg(color, text) : text));
 }
 
 export function boxTextLine(width: number, text: string, color?: ThemeColor): string {
@@ -180,16 +172,6 @@ export function padBoxColumn(
 	];
 }
 
-export function centerLine(width: number, text: string, color?: ThemeColor): string {
-	return clipLine(centerText(width, color ? theme.fg(color, text) : text), width);
-}
-
-export function centerText(width: number, text: string): string {
-	const fitted = truncateToWidth(text, width, "");
-	const remaining = Math.max(0, width - visibleWidth(fitted));
-	return `${" ".repeat(Math.floor(remaining / 2))}${fitted}${" ".repeat(Math.ceil(remaining / 2))}`;
-}
-
 /**
  * Captioned plate rule for the single-column layouts: `┌─ LABEL ──┐` opens the frame, `├─ LABEL ──┤`
  * separates sections and `└──────┘` closes it (an empty label draws a plain rule).
@@ -206,14 +188,6 @@ export function divider(
 	const fillWidth = Math.max(0, width - 3 - visibleWidth(caption));
 	return clipLine(
 		`${theme.fg("border", `${left}\u2500`)}${caption ? theme.fg(color, caption) : ""}${theme.fg("border", `${"\u2500".repeat(fillWidth)}${right}`)}`,
-		width,
-	);
-}
-
-export function textLine(width: number, text: string, color?: ThemeColor): string {
-	const body = color ? theme.fg(color, text) : text;
-	return clipLine(
-		`${theme.fg("border", "\u2502 ")}${fitLine(body, Math.max(0, width - 4))}${theme.fg("border", " \u2502")}`,
 		width,
 	);
 }

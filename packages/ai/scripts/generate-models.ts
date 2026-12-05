@@ -129,8 +129,7 @@ const KIMI_CODING_MODELS_DEV_KEYS = ["kimi-code-plan-global", "kimi-code-plan-cn
 // maxTokens for these ids (131072) comes from models.dev `limit.output`; the Kimi For Coding
 // docs do not state an output limit, so the value is unconfirmed upstream (kept per review).
 const KIMI_CODING_ALWAYS_THINKING_IDS = new Set(["k3.1-pro", "k3.1-pro-highspeed"]);
-const KIMI_CODING_ALWAYS_THINKING_COMPAT = { supportsDisabledThinking: false, supportsTemperature: false } as const;
-
+const KIMI_CODING_ALWAYS_THINKING_COMPAT = { forceAdaptiveThinking: true, supportsDisabledThinking: false, supportsTemperature: false } as const;
 const KIMI_CODING_THINKING_LEVEL_MAP = {
 	off: null,
 	minimal: null,
@@ -138,6 +137,7 @@ const KIMI_CODING_THINKING_LEVEL_MAP = {
 	medium: null,
 	high: "high",
 	xhigh: "xhigh",
+	max: "max",
 } as const;
 
 const TOGETHER_BASE_URL = "https://api.together.ai/v1";
@@ -966,7 +966,7 @@ async function loadModelsDevData(): Promise<Model<any>[]> {
 					continue;
 				}
 
-				if (/(?:^|\.)moonshotai\.kimi-k3$/.test(id)) {
+				if (/(?:^|\.)moonshotai\.kimi-k3(?:\.\d+)?$/.test(id)) {
 					// AWS's Kimi K3 model card: Converse fails with InternalServerException once reasoning
 					// from earlier turns is included, and convertMessages replays it for non-Claude models.
 					// Admit the model together with a provider fix that drops that replay.
@@ -2040,6 +2040,27 @@ async function generateModels() {
 		});
 	}
 
+	// Add Claude Opus 5.6 (unreleased placeholder; zero cost until Anthropic publishes official pricing).
+	if (!allModels.some(m => m.provider === "anthropic" && m.id === "claude-opus-5-6")) {
+		allModels.push({
+			id: "claude-opus-5-6",
+			name: "Claude Opus 5.6",
+			api: "anthropic-messages",
+			baseUrl: "https://api.anthropic.com",
+			provider: "anthropic",
+			reasoning: true,
+			input: ["text", "image"],
+			cost: {
+				input: 0,
+				output: 0,
+				cacheRead: 0,
+				cacheWrite: 0,
+			},
+			contextWindow: 1000000,
+			maxTokens: 128000,
+		});
+	}
+
 	// Add missing Claude Sonnet 4.6
 	if (!allModels.some(m => m.provider === "anthropic" && m.id === "claude-sonnet-4-6")) {
 		allModels.push({
@@ -2806,7 +2827,11 @@ async function generateModels() {
 		...experientialModels,
 	);
 
-	writeModelCatalog(applyCatalogPins(allModels, MODELS));
+	// --add-only: committed entries go first, so writeModelCatalog's first-wins dedupe keeps them and adds only new IDs.
+	const preserved: Model<Api>[] = process.argv.includes("--add-only")
+		? Object.values(MODELS).flatMap((models) => Object.values(models))
+		: [];
+	writeModelCatalog([...preserved, ...applyCatalogPins(allModels, MODELS)]);
 }
 
 function writeModelCatalog(allModels: Model<Api>[]) {

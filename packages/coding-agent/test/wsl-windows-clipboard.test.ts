@@ -27,6 +27,16 @@ beforeEach(() => {
 	mocks.spawnSync.mockReturnValue({ status: 1, stdout: Buffer.alloc(0) });
 });
 
+it("reads native Windows clipboard PNG when the optional addon is absent", async () => {
+	mocks.execFile.mockImplementation((_command, _args, _options, callback) =>
+		callback(null, `OMK_CLIPBOARD_PNG:${PNG}`),
+	);
+	const image = await readClipboardImage({ platform: "win32", env: {} });
+	expect(image).toEqual({ bytes: Buffer.from(PNG, "base64"), mimeType: "image/png" });
+	expect(mocks.execFile.mock.calls.map(([command]) => command)).toEqual([
+		"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+	]);
+});
 describe("Windows capture to WSL prompt", () => {
 	it("reads Windows PNG in memory asynchronously before any stale Linux clipboard", async () => {
 		// Given a Windows screenshot, when image paste is requested.
@@ -119,5 +129,19 @@ describe("Windows capture to WSL prompt", () => {
 			callback(Object.assign(new Error("denied"), { code: 1 }), ""),
 		);
 		await expect(readClipboardImage({ platform: "linux", env })).rejects.toThrow(/Windows clipboard/i);
+	});
+
+	it("supports Windows Explorer copied image files via GetFileDropList and PNG clipboard streams", async () => {
+		const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]).toString(
+			"base64",
+		);
+		mocks.execFile.mockImplementation((_command, _args, _options, callback) =>
+			callback(null, `OMK_CLIPBOARD_IMG:${JPEG}`),
+		);
+		const image = await readClipboardImage({ platform: "linux", env });
+		expect(image?.mimeType).toBe("image/jpeg");
+		const script = mocks.execFile.mock.calls[0][1].join(" ");
+		expect(script).toContain("GetData('PNG')");
+		expect(script).toContain("GetFileDropList");
 	});
 });
