@@ -93,7 +93,7 @@ AgentSession's built-in local bash sandbox wraps only built-in local bash child 
 
 A repository's `.omk/` can name code for OMK to load: `packages` and `extensions` in `.omk/settings.json`, files in `.omk/extensions/`, and the `npmCommand`, `shellPath` and `shellCommandPrefix` settings. OMK withholds all of these until you trust the project ([Project trust](packages.md#project-trust)):
 
-- Interactive `omk` asks once per project and stores the answer in `~/.omk/project-trust.json` (owner-only), tied to a hash of the gated settings values, the relative paths of the files under `.omk/extensions/`, and the contents of the `package.json` manifests the extension loader reads there. A changed hash asks again. Editing the contents of an existing extension file does not change the hash.
+- Interactive `omk` asks once per project and stores the answer in `~/.omk/project-trust.json` (owner-only), tied to a hash of the gated settings values, and the relative path and contents of every file under `.omk/extensions/`. A changed hash asks again, including after an edit to an existing extension file. `node_modules` under `.omk/extensions/` is not hashed.
 - `-p`, json, rpc, workers and the package commands never ask. They follow a stored answer, or `OMK_TRUST_PROJECT=1`.
 - `OMK_TRUST_PROJECT=1` is read once when OMK starts, applies only to the directory OMK started in, applies only to non-interactive runs, and is removed from OMK's environment so the `bash` tool and other child processes do not inherit it. A model cannot widen it by running `cd elsewhere && omk -p`. Interactive `omk` ignores it and asks.
 - `OMK_TRUST_PROJECT=0` keeps project code off everywhere and is inherited by child processes.

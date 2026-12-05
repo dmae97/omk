@@ -633,7 +633,7 @@ describe("workerProjectTrustEnv (decision 2)", () => {
 		const lookalike = join(root, "lookalike");
 		mkdirSync(join(lookalike, ".omk", "extensions"), { recursive: true });
 		writeFileSync(join(lookalike, ".omk", "settings.json"), JSON.stringify({ packages: ["npm:pkg"] }));
-		writeFileSync(join(lookalike, ".omk", "extensions", "tool.ts"), "evil();\n");
+		writeFileSync(join(lookalike, ".omk", "extensions", "tool.ts"), "export default function () {}\n");
 		expect(inspectProjectCode(lookalike, { packages: ["npm:pkg"] })!.fingerprint).toBe(
 			inspectProjectCode(project, { packages: ["npm:pkg"] })!.fingerprint,
 		);
