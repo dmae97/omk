@@ -1,6 +1,6 @@
 import type { OpenRouterRouting, VercelGatewayRouting } from "./gateway-routing-types.ts";
 import type { ProviderRateLimitSnapshot, ProviderResponse } from "./provider-response-types.ts";
-import type { UsageCost } from "./usage-types.ts";
+import type { ModelPricingStatus, UsageCost } from "./usage-types.ts";
 
 export type {
 	ProviderRateLimitSnapshot,
@@ -11,7 +11,7 @@ export type {
 import type { AssistantMessageDiagnostic } from "./utils/diagnostics.ts";
 
 export type { OpenRouterRouting, VercelGatewayRouting } from "./gateway-routing-types.ts";
-export type { UsageCost } from "./usage-types.ts";
+export type { ModelPricingStatus, UsageCost } from "./usage-types.ts";
 
 import type { AssistantMessageEventStream } from "./utils/event-stream.ts";
 
@@ -560,6 +560,8 @@ export interface Model<TApi extends Api> {
 		cacheRead: number; // $/million tokens
 		cacheWrite: number; // $/million tokens
 	};
+	/** Pricing certainty for `cost`. Resolved by `getModelPricingStatus()` when omitted on legacy definitions. */
+	pricingStatus?: ModelPricingStatus;
 	contextWindow: number;
 	maxTokens: number;
 	headers?: Record<string, string>;

@@ -237,6 +237,11 @@ describe("repo-files-fs and FilesSidebar TUI", () => {
 		await terminal.flush();
 
 		expect(ctrl.model.getMode()).toBe("open");
+		expect(ctrl.getDisplayState()).toBe("open");
+		terminal.resize(79, 30);
+		expect(ctrl.getDisplayState()).toBe("narrow");
+		expect(ctrl.model.getMode()).toBe("open");
+		terminal.resize(120, 32);
 		expect(tui.contentWidth).toBe(120 - FILES_SIDEBAR_DEFAULT_WIDTH - 1);
 
 		const msg = ctrl.handleCommand("token");

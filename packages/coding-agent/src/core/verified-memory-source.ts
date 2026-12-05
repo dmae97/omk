@@ -122,16 +122,16 @@ export function readMemorySource(root: string, path: string, startLine: number, 
 export function createMemorySourceBatch(
 	root: string,
 ): (path: string, startLine: number, endLine: number) => ReturnType<typeof readMemorySource> {
-	const cache = new Map<string, MemorySourceSnapshot | null>();
+	const cache = new Map<string, MemorySourceSnapshot | { readonly error: unknown }>();
 	return (path, startLine, endLine) => {
 		validateMemoryRange(startLine, endLine);
 		let source = cache.get(path);
-		if (source === null) throw new Error("memory source unavailable in recall");
+		if (source !== undefined && "error" in source) throw source.error;
 		if (source === undefined) {
 			try {
 				source = readMemorySourceSnapshot(root, path);
 			} catch (error) {
-				if (cache.size < 8) cache.set(path, null);
+				if (cache.size < 8) cache.set(path, { error });
 				throw error;
 			}
 			if (cache.size < 8) cache.set(path, source);

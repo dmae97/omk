@@ -163,12 +163,3 @@ export function acquireDurableFileLockSync(
 export function acquireDurableFileMutationLockSync(path: string, options?: DurableFileLockOptions): DurableFileLock {
 	return acquireDurableFileLockSync(path, "mutation", options);
 }
-
-export function withDurableFileMutationLockSync<T>(path: string, fn: () => T): T {
-	const lock = acquireDurableFileMutationLockSync(path);
-	try {
-		return fn();
-	} finally {
-		lock.release();
-	}
-}

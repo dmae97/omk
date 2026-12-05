@@ -1,7 +1,10 @@
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "../config.ts";
 import {
 	computeUnifiedSessionQuota,
+	DEFAULT_SESSION_LEASE_TTL_MS,
+	defaultIsPidAlive,
 	type FleetResourceLimits,
 	MultiSessionResourceLedger,
 	type UnifiedSessionQuotaDecision,
@@ -43,6 +46,51 @@ function sanitizeLeaseSessionId(raw: string): string {
 	return cleaned && cleaned !== "." && cleaned !== ".." ? cleaned : `pid-${process.pid}`;
 }
 
+/** Serialize cross-process admission (snapshot -> quota check -> heartbeat) with an atomic O_EXCL lockfile. */
+function withFleetLock<T>(directory: string, fn: () => T, timeoutMs = 2_000): T {
+	mkdirSync(directory, { recursive: true, mode: 0o700 });
+	const lockPath = join(directory, ".fleet.lock");
+	const deadline = performance.now() + Math.max(50, timeoutMs);
+	const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
+	for (;;) {
+		try {
+			const fd = openSync(lockPath, "wx", 0o600);
+			try {
+				writeFileSync(fd, `${process.pid}\n`, "utf8");
+			} finally {
+				closeSync(fd);
+			}
+			break;
+		} catch (error) {
+			const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+			if (code !== "EEXIST") throw error;
+			try {
+				const st = statSync(lockPath);
+				const rawPid = Number.parseInt(readFileSync(lockPath, "utf8").trim(), 10);
+				const deadOwner = Number.isInteger(rawPid) && rawPid > 0 && !defaultIsPidAlive(rawPid);
+				// wall-clock: cross-process file mtime fallback for stale lockfile recovery.
+				if (deadOwner || Date.now() - st.mtimeMs > DEFAULT_SESSION_LEASE_TTL_MS) {
+					rmSync(lockPath, { force: true });
+					continue;
+				}
+			} catch {
+				continue;
+			}
+			if (performance.now() >= deadline) throw new Error("fleet ledger lock timeout");
+			Atomics.wait(sleepBuf, 0, 0, 5);
+		}
+	}
+	try {
+		return fn();
+	} finally {
+		try {
+			unlinkSync(lockPath);
+		} catch {
+			// Already removed
+		}
+	}
+}
+
 /**
  * Connects a live SessionRunBudget to the file-backed MultiSessionResourceLedger:
  * updates leases on execution/stream completion, enforces fleet limits when configured,
@@ -67,37 +115,44 @@ export class SessionFleetCoordinator {
 		const sessionId = sanitizeLeaseSessionId(rawSessionId);
 		this.activeSessionId = sessionId;
 		const limits = resolveFleetLimitsFromEnv();
-		const nowMs = Date.now();
-		let decision: UnifiedSessionQuotaDecision | undefined;
-		if (limits) {
-			const summary = ledger.snapshot(nowMs);
-			decision = computeUnifiedSessionQuota(summary, limits, {
-				sessionId,
-				requestedCpuSlots: 1,
-				requestedTokens: Math.max(1, requestedTokens),
-			});
-			if (decision.status === "deny_budget") {
-				throw new FleetResourceBudgetError(decision);
+		const runAdmission = (): UnifiedSessionQuotaDecision | undefined => {
+			const nowMs = Date.now();
+			let decision: UnifiedSessionQuotaDecision | undefined;
+			if (limits) {
+				const summary = ledger.snapshot(nowMs);
+				decision = computeUnifiedSessionQuota(summary, limits, {
+					sessionId,
+					requestedCpuSlots: 1,
+					requestedTokens: Math.max(1, requestedTokens),
+				});
+				if (
+					decision.status === "deny_budget" ||
+					(decision.reasons.includes("fleet.cpu.saturated") && decision.allocatedCpuSlots === 0)
+				) {
+					throw new FleetResourceBudgetError(decision);
+				}
 			}
-		}
-		try {
-			ledger.heartbeat({
-				sessionId,
-				pid: process.pid,
-				rssBytes: process.memoryUsage().rss,
-				cpuSlots: decision ? Math.max(1, decision.allocatedCpuSlots) : 1,
-				tokensUsed: this.tokensUsed,
-				...(decision &&
-				Number.isFinite(decision.allocatedTokenCap) &&
-				decision.allocatedTokenCap < Number.MAX_SAFE_INTEGER
-					? { tokenBudgetCap: decision.allocatedTokenCap }
-					: {}),
-				updatedAtMs: nowMs,
-			});
-		} catch {
-			// Fail-open on unwritable lease dir unless explicit fleet limits denied admission above.
-		}
-		return decision;
+			try {
+				ledger.heartbeat({
+					sessionId,
+					pid: process.pid,
+					rssBytes: process.memoryUsage().rss,
+					cpuSlots: decision ? Math.max(1, decision.allocatedCpuSlots) : 1,
+					tokensUsed: this.tokensUsed,
+					...(decision &&
+					Number.isFinite(decision.allocatedTokenCap) &&
+					decision.allocatedTokenCap < Number.MAX_SAFE_INTEGER
+						? { tokenBudgetCap: decision.allocatedTokenCap }
+						: {}),
+					updatedAtMs: nowMs,
+				});
+			} catch {
+				// Fail-open on unwritable lease dir unless explicit fleet limits denied admission above.
+			}
+			return decision;
+		};
+		if (!limits) return runAdmission();
+		return withFleetLock(ledger.directory, runAdmission);
 	}
 
 	recordStreamUsage(rawSessionId: string | undefined, deltaTokens: number): void {

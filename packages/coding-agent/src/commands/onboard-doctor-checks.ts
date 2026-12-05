@@ -18,6 +18,7 @@ import type { CheckNode, CheckResult } from "../core/onboarding/check-dag.ts";
 import { AMBIENT_CREDENTIAL_PROVIDERS } from "../core/provider-default-models.ts";
 import { detectSandboxBackend } from "../core/sandbox/backend.ts";
 import { resolveBashSandboxMode } from "../core/sandbox/default-policy.ts";
+import { MIN_NODE, nodeVersionOk } from "../node-version.ts";
 import { getToolPath } from "../utils/tools-manager.ts";
 import { findCustomProviders } from "./onboard-doctor-custom.ts";
 import { diagnoseDefaultModel } from "./onboard-doctor-settings.ts";
@@ -30,8 +31,6 @@ export interface DoctorContext {
 	/** Filled by the credentials check for the default-model check. */
 	auth?: AuthStorage;
 }
-
-const MIN_NODE = [22, 19, 0] as const;
 
 function readJsonObject(path: string): Record<string, unknown> | undefined {
 	if (!existsSync(path)) return undefined;
@@ -46,14 +45,6 @@ function readJsonObject(path: string): Record<string, unknown> | undefined {
 	return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
 		? (parsed as Record<string, unknown>)
 		: undefined;
-}
-
-function nodeVersionOk(version: string): boolean {
-	const parts = version.split(".").map((part) => Number.parseInt(part, 10));
-	for (let index = 0; index < MIN_NODE.length; index++) {
-		if ((parts[index] ?? 0) !== MIN_NODE[index]) return (parts[index] ?? 0) > MIN_NODE[index];
-	}
-	return true;
 }
 
 const runtimeCheck: CheckNode<DoctorContext> = {

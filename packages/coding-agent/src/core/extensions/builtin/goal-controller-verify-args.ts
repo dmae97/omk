@@ -1,21 +1,52 @@
-import type { DurableGoalSnapshot } from "../../durable-goal.ts";
+import { DurableGoalError, type DurableGoalSnapshot } from "../../durable-goal.ts";
 import type { GoalAcceptance } from "../../goal-acceptance.ts";
+import { type LockedPathSnapshot, snapshotLockedPaths } from "../../goal-locks.ts";
 import { parseRequiredToolsDeclaration, type RequiredToolsDeclaration } from "./goal-controller-required-tools.ts";
+import { displayError } from "./goal-controller-text.ts";
 
 export interface VerifyCommandArgs extends RequiredToolsDeclaration {
 	readonly force: boolean;
 	readonly reuse: boolean;
+	/** `--lock <path>` flags before the command; their files must not change before the check passes. */
+	readonly locks: readonly string[];
+	/** `--lock-tests`: lock the workspace's test files and root package.json. */
+	readonly lockTests: boolean;
 }
+
+const LEADING_LOCK_FLAG = /^(?:--lock-tests|--lock\s+(\S+))(?:\s+|$)/;
 
 /** Split `/goal verify` flags off the acceptance command text. Unknown text stays the command. */
 export function parseVerifyCommandText(text: string): VerifyCommandArgs {
 	const raw = text.slice("verify".length).trim();
 	const force = /(^|\s)--(?:force|rerun)(?=\s|$)/.test(raw);
 	const reuse = /(^|\s)--reuse(?=\s|$)/.test(raw);
-	const { command, tools } = parseRequiredToolsDeclaration(
-		raw.replace(/(^|\s)--(?:force|rerun|reuse)(?=\s|$)/g, " ").trim(),
-	);
-	return { command, tools, force, reuse };
+	// Lock flags are read only before the command, so a command's own `--lock` argument stays intact.
+	let rest = raw.replace(/(^|\s)--(?:force|rerun|reuse)(?=\s|$)/g, " ").trim();
+	const locks: string[] = [];
+	let lockTests = false;
+	for (let match = LEADING_LOCK_FLAG.exec(rest); match !== null; match = LEADING_LOCK_FLAG.exec(rest)) {
+		if (match[1] === undefined) lockTests = true;
+		else locks.push(match[1]);
+		rest = rest.slice(match[0].length);
+	}
+	const { command, tools } = parseRequiredToolsDeclaration(rest.trim());
+	if ((lockTests || locks.length > 0) && command.length === 0) {
+		throw new DurableGoalError("invalid-input", "--lock and --lock-tests need the acceptance command");
+	}
+	return { command, tools, force, reuse, locks, lockTests };
+}
+
+/** Hash the files the lock flags name, or `undefined` without lock flags. */
+export function lockSnapshotFor(args: VerifyCommandArgs, cwd: string): LockedPathSnapshot | undefined {
+	if (!args.lockTests && args.locks.length === 0) return undefined;
+	let locked: LockedPathSnapshot;
+	try {
+		locked = snapshotLockedPaths(cwd, args.locks, args.lockTests);
+	} catch (error) {
+		throw new DurableGoalError("invalid-input", `could not lock paths: ${displayError(error)}`);
+	}
+	if (locked.size === 0) throw new DurableGoalError("invalid-input", "--lock matched no files");
+	return locked;
 }
 
 /** Opt-in reuse: skip only when the passing receipt in this generation matches the workspace. */

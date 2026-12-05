@@ -262,4 +262,68 @@ describe("P1-4: compareSameModelHarnesses", () => {
 			/independent grader/i,
 		);
 	});
+
+	it("preserves unknown pricing as null, rejects mismatched attempt counts, and computes paired exact McNemar p-value", () => {
+		const validGrader = { graderId: "tb-4.0-independent", independent: true };
+		// Unknown costUsd: null must stay null (never coerced to 0)
+		const unknownCostReport = compareSameModelHarnesses({
+			baselineHarness: "claude-code",
+			grader: validGrader,
+			runs: [
+				{
+					harness: "claude-code",
+					harnessVersion: "2.1.0",
+					provenance: baseProvenance,
+					trials: [
+						{ taskId: "t1", attempt: 1, passed: false, tokens: 1000, wallTimeMs: 100, costUsd: null },
+						{ taskId: "t2", attempt: 1, passed: true, tokens: 1000, wallTimeMs: 100, costUsd: null },
+					],
+				},
+				{
+					harness: "omk",
+					harnessVersion: "3.0.1",
+					provenance: baseProvenance,
+					trials: [
+						{ taskId: "t1", attempt: 1, passed: true, tokens: 800, wallTimeMs: 90, costUsd: null },
+						{ taskId: "t2", attempt: 1, passed: true, tokens: 800, wallTimeMs: 90, costUsd: null },
+					],
+				},
+			],
+		});
+		assert.equal(unknownCostReport.harnesses.omk.totalCostUsd, null);
+		assert.equal(unknownCostReport.harnesses.omk.costPerSolvedTaskUsd, null);
+		assert.equal(unknownCostReport.deltas.omk.deltaCostPerSolvedPct, null);
+		assert.deepEqual(unknownCostReport.deltas.omk.pairedPassAt1, {
+			candidateOnly: 1,
+			baselineOnly: 0,
+			exactMcNemarPValue: 1,
+		});
+
+		// Unequal attempt counts across harnesses MUST fail closed
+		assert.throws(
+			() =>
+				compareSameModelHarnesses({
+					baselineHarness: "claude-code",
+					grader: validGrader,
+					runs: [
+						{
+							harness: "claude-code",
+							harnessVersion: "2.1.0",
+							provenance: baseProvenance,
+							trials: [
+								{ taskId: "t1", attempt: 1, passed: false, tokens: 1000, wallTimeMs: 100, costUsd: 0.01 },
+								{ taskId: "t1", attempt: 2, passed: true, tokens: 1000, wallTimeMs: 100, costUsd: 0.01 },
+							],
+						},
+						{
+							harness: "omk",
+							harnessVersion: "3.0.1",
+							provenance: baseProvenance,
+							trials: [{ taskId: "t1", attempt: 1, passed: true, tokens: 1000, wallTimeMs: 100, costUsd: 0.01 }],
+						},
+					],
+				}),
+			/attempt count mismatch/i,
+		);
+	});
 });

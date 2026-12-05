@@ -61,17 +61,6 @@ export interface HardPromptInputLimit {
 	readonly maxInputTokens: number;
 }
 
-export interface ContextInputModelAdmissionInput extends ContextInputEstimateInput {
-	readonly contextWindow: number;
-	readonly configuredMaxPromptTokens: number;
-	readonly modelMaxTokens?: number;
-}
-
-export interface ContextInputModelAdmissionResult {
-	readonly estimate: ContextInputTokenEstimate;
-	readonly limit: HardPromptInputLimit;
-}
-
 export function parsePositiveIntegerEnv(name: string): number | undefined {
 	const raw = process.env[name];
 	if (raw === undefined || raw.trim() === "") return undefined;
@@ -239,17 +228,6 @@ export function assertContextInputWithinCapacity(
 	if (estimate.totalTokens > input.maxInputTokens)
 		throw new PromptInputCapacityError(estimate.totalTokens, input.maxInputTokens);
 	return estimate;
-}
-
-export function assertContextInputWithinModelWindow(
-	input: ContextInputModelAdmissionInput,
-): ContextInputModelAdmissionResult {
-	const limit = computeHardPromptInputLimit({
-		contextWindow: input.contextWindow,
-		configuredMaxPromptTokens: input.configuredMaxPromptTokens,
-		modelMaxTokens: input.modelMaxTokens,
-	});
-	return { limit, estimate: assertContextInputWithinCapacity({ ...input, maxInputTokens: limit.maxInputTokens }) };
 }
 
 function countText(counter: TokenCounterAdapter, input: string, modelId: string): number {

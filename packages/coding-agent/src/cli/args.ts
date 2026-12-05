@@ -138,6 +138,13 @@ export function parseArgs(args: string[]): Args {
 				});
 			} else {
 				result.packageManifestDialect = value;
+				if (value === "omk+pi") {
+					result.diagnostics.push({
+						type: "warning",
+						message:
+							'--package-manifest-dialect "omk+pi" is deprecated and will be removed in a future major release. Migrate legacy Pi imports to omk packages; diagnose with: omk package doctor <source> --package-manifest-dialect omk',
+					});
+				}
 			}
 			seenPackageManifestDialect = true;
 		} else if (arg === "--api-key" && i + 1 < args.length) {

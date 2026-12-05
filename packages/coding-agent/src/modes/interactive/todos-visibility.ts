@@ -1,5 +1,5 @@
 import { Text, visibleWidth } from "omk-tui";
-import type { FilesSidebarMode } from "./components/files-sidebar-model.ts";
+import type { FilesSidebarDisplayState, FilesSidebarMode } from "./components/files-sidebar-model.ts";
 import { theme } from "./theme/theme.ts";
 
 const TODO_WIDGET_KEY_RE = /^(?:omk-todo|pi-todos?|todos?)$|(?:^|[-_:])todos?(?:$|[-_:])/i;
@@ -20,6 +20,18 @@ export function createTodosHiddenBanner(): Text {
 
 export type HeaderChipHit = "files" | "todos";
 
+const FILES_CHIP_LABEL: Record<FilesSidebarDisplayState, string | undefined> = {
+	open: "◧ Files ◂",
+	collapsed: "◧ Files ▸",
+	narrow: "◧ Files (narrow)",
+	hidden: undefined,
+};
+
+/** Header chip text shared by the renderer and the click hit-test so their widths cannot drift. */
+export function filesHeaderChipLabel(state: FilesSidebarDisplayState | undefined): string | undefined {
+	return state ? FILES_CHIP_LABEL[state] : undefined;
+}
+
 /**
  * Hit-test the clickable chips on row 1 of `OMK · STATUS`:
  * `┌─ [◧ Files ◂  ][☑ Todos ▾  ]◉ OMK · STATUS ...`
@@ -28,14 +40,14 @@ export type HeaderChipHit = "files" | "todos";
 export function hitTestOmkHeaderChips(
 	col: number,
 	leftGutter: number,
-	filesSidebarMode?: FilesSidebarMode,
+	filesSidebarState?: FilesSidebarDisplayState,
 ): HeaderChipHit | undefined {
 	// Prefix inside header row 1: "┌─ " (3 columns)
 	const startCol = leftGutter + 1 + visibleWidth("┌─ ");
 	let cursor = startCol;
 
-	if (filesSidebarMode === "open" || filesSidebarMode === "collapsed") {
-		const filesLabel = filesSidebarMode === "open" ? "◧ Files ◂" : "◧ Files ▸";
+	const filesLabel = filesHeaderChipLabel(filesSidebarState);
+	if (filesLabel) {
 		const filesWidth = visibleWidth(filesLabel);
 		if (col >= cursor && col < cursor + filesWidth) return "files";
 		cursor += filesWidth + 2; // "  " spacer after files chip
@@ -71,6 +83,7 @@ export interface FilesCommandTarget {
 	toggle(): void;
 	focus(): void;
 	startSearch(query: string): void;
+	expandMore?: () => boolean;
 	setMouseMode(enable: boolean): void;
 	isMouseEnabled(): boolean;
 	getSavedShowFilesSidebar(): boolean | undefined;
@@ -105,6 +118,13 @@ export function dispatchFilesCommand(target: FilesCommandTarget, arg: string): s
 	}
 	if (sub === "help" || sub === "status" || sub === "?") {
 		return formatFilesAndMouseHelp(target.getMode(), target.isMouseEnabled(), target.getSavedShowFilesSidebar());
+	}
+	if (sub === "more" || sub === "expand") {
+		const expanded = target.expandMore?.() ?? false;
+		target.focus();
+		return expanded
+			? "Expanded file explorer limit (press + or run /files more again for deeper scan)"
+			: "File explorer already at maximum scan limit (narrow query or open a subfolder)";
 	}
 	if (raw) {
 		target.startSearch(raw);
@@ -146,7 +166,7 @@ export function handleOmkHeaderMouseClick(
 	leftGutter: number,
 	contentWidth: number,
 	termHeight: number,
-	filesSidebarMode: FilesSidebarMode,
+	filesSidebarMode: FilesSidebarDisplayState,
 	onToggleFiles: () => void,
 	onToggleTodos: () => void,
 ): boolean {

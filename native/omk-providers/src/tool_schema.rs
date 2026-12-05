@@ -120,6 +120,93 @@ fn write(
     Ok(())
 }
 
+/// Object members in source order, so JSON.parse insertion order can be reproduced.
+struct Members<'a>(Vec<(String, &'a RawValue)>);
+impl<'de: 'a, 'a> serde::Deserialize<'de> for Members<'a> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visit<'a>(std::marker::PhantomData<&'a ()>);
+        impl<'de: 'a, 'a> serde::de::Visitor<'de> for Visit<'a> {
+            type Value = Members<'a>;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a JSON object")
+            }
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                mut map: M,
+            ) -> Result<Members<'a>, M::Error> {
+                let mut members = Vec::new();
+                while let Some(entry) = map.next_entry::<String, &'a RawValue>()? {
+                    members.push(entry);
+                }
+                Ok(Members(members))
+            }
+        }
+        deserializer.deserialize_map(Visit(std::marker::PhantomData))
+    }
+}
+
+/// JSON.stringify(JSON.parse(raw)): array-index keys ascending, then first-insertion order with the
+/// last duplicate's value, ECMAScript numbers and string escapes.
+pub(crate) fn js_reparse(raw: &RawValue) -> Result<String, String> {
+    fn go(raw: &RawValue, out: &mut String) -> Result<(), String> {
+        let text = raw.get().trim();
+        let json = |e: serde_json::Error| e.to_string();
+        match text.as_bytes().first() {
+            Some(b'{') => {
+                let Members(pairs) = serde_json::from_str(text).map_err(json)?;
+                let mut slots: Vec<(String, &RawValue)> = Vec::with_capacity(pairs.len());
+                let mut index = std::collections::HashMap::new();
+                for (key, value) in pairs {
+                    match index.get(&key) {
+                        Some(&at) => slots[at] = (key, value),
+                        None => {
+                            index.insert(key.clone(), slots.len());
+                            slots.push((key, value));
+                        }
+                    }
+                }
+                slots.sort_by(|a, b| match (array_index(&a.0), array_index(&b.0)) {
+                    (Some(x), Some(y)) => x.cmp(&y),
+                    (Some(_), None) => Ordering::Less,
+                    (None, Some(_)) => Ordering::Greater,
+                    (None, None) => Ordering::Equal,
+                });
+                out.push('{');
+                for (at, (key, value)) in slots.into_iter().enumerate() {
+                    if at > 0 {
+                        out.push(',');
+                    }
+                    out.push_str(&serde_json::to_string(&key).map_err(json)?);
+                    out.push(':');
+                    go(value, out)?;
+                }
+                out.push('}');
+            }
+            Some(b'[') => {
+                let items: Vec<&RawValue> = serde_json::from_str(text).map_err(json)?;
+                out.push('[');
+                for (at, item) in items.into_iter().enumerate() {
+                    if at > 0 {
+                        out.push(',');
+                    }
+                    go(item, out)?;
+                }
+                out.push(']');
+            }
+            Some(b'"') => {
+                let value: String = serde_json::from_str(text).map_err(json)?;
+                out.push_str(&serde_json::to_string(&value).map_err(json)?);
+            }
+            Some(b't' | b'f' | b'n') => out.push_str(text),
+            _ => out.push_str(&js_number(text)?),
+        }
+        Ok(())
+    }
+    let mut out = String::new();
+    go(raw, &mut out)?;
+    Ok(out)
+}
+
 /// ECMAScript Number::toString(10) after JSON.parse, from Rust's shortest round-trip digits.
 pub(crate) fn js_number(text: &str) -> Result<String, String> {
     let value: f64 = text
@@ -155,4 +242,28 @@ pub(crate) fn js_number(text: &str) -> Result<String, String> {
     } else {
         body
     })
+}
+
+#[cfg(test)]
+mod reparse_tests {
+    use super::js_reparse;
+    use serde_json::value::RawValue;
+
+    /// Expected strings come from Node: JSON.stringify(JSON.parse(input)).
+    #[test]
+    fn matches_json_parse_then_stringify() {
+        for (input, expected) in [
+            (
+                r#"{"b":1,"a":2,"b":3,"10":0,"2":1,"02":5}"#,
+                r#"{"2":1,"10":0,"b":3,"a":2,"02":5}"#,
+            ),
+            (
+                r#"{"n":1.50,"e":1e21,"s":1E-7,"z":-0,"u":"\u00fc\u2028/","x":[ {"y":null} ]}"#,
+                "{\"n\":1.5,\"e\":1e+21,\"s\":1e-7,\"z\":0,\"u\":\"\u{fc}\u{2028}/\",\"x\":[{\"y\":null}]}",
+            ),
+        ] {
+            let raw = RawValue::from_string(input.to_owned()).unwrap();
+            assert_eq!(js_reparse(&raw).unwrap(), expected, "{input}");
+        }
+    }
 }

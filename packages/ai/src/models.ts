@@ -1,20 +1,57 @@
 import { MODELS } from "./models.generated.ts";
 import { supportsAdaptiveThinking } from "./providers/bedrock-thinking.ts";
 import { applyGrokThinking } from "./providers/grok-thinking.ts";
-import type { Api, KnownProvider, Model, ModelThinkingLevel, Usage } from "./types.ts";
+import type { Api, KnownProvider, Model, ModelPricingStatus, ModelThinkingLevel, Usage, UsageCost } from "./types.ts";
 
 const modelRegistry: Map<string, Map<string, Model<Api>>> = new Map();
+
+function isConfirmedFreeModel<TApi extends Api>(model: Model<TApi>): boolean {
+	const id = model.id.toLowerCase();
+	if (id.endsWith(":free") || id.endsWith("-free")) return true;
+	return false;
+}
+
+/**
+ * Classify a model's catalog pricing certainty without treating unconfirmed zero-cost
+ * placeholders (such as unreleased models or subscription-only routes) as free ($0).
+ */
+export function getModelPricingStatus<TApi extends Api>(model: Model<TApi>): ModelPricingStatus {
+	if (model.pricingStatus === "known" || model.pricingStatus === "free" || model.pricingStatus === "unknown") {
+		return model.pricingStatus;
+	}
+	const { input, output, cacheRead, cacheWrite } = model.cost;
+	if (input > 0 || output > 0 || cacheRead > 0 || cacheWrite > 0) return "known";
+	if (isConfirmedFreeModel(model)) return "free";
+	return "unknown";
+}
+
+/**
+ * Whether this model has confirmed pricing (`"known"` or `"free"`) suitable for
+ * cost-based routing or benchmark cost comparisons.
+ */
+export function isCostComparableForRouting<TApi extends Api>(model: Model<TApi>): boolean {
+	return getModelPricingStatus(model) !== "unknown";
+}
+
+/**
+ * Return comparable USD cost for routing/evaluation, or `undefined` when pricing is `"unknown"`.
+ * Unknown-priced usage must never compare as cheaper than confirmed paid models.
+ */
+export function resolveComparableCostUsd(cost: UsageCost): number | undefined {
+	if (cost.pricingStatus === "unknown") return undefined;
+	return cost.total;
+}
 
 // Initialize registry from MODELS on module load
 for (const [provider, models] of Object.entries(MODELS)) {
 	const providerModels = new Map<string, Model<Api>>();
 	for (const [id, model] of Object.entries(models)) {
 		const generated = model as Model<Api>;
-		const registered =
+		const withWindow =
 			provider !== "opencode-go" && generated.id.toLowerCase().includes("gpt-5.6")
 				? { ...generated, contextWindow: 1_000_000 }
 				: generated;
-		providerModels.set(id, provider === "xai" ? applyGrokThinking(registered) : registered);
+		providerModels.set(id, provider === "xai" ? applyGrokThinking(withWindow) : withWindow);
 	}
 	modelRegistry.set(provider, providerModels);
 }
@@ -44,6 +81,16 @@ export function getModels<TProvider extends KnownProvider>(
 }
 
 export function calculateCost<TApi extends Api>(model: Model<TApi>, usage: Usage): Usage["cost"] {
+	const pricingStatus = getModelPricingStatus(model);
+	usage.cost.pricingStatus = pricingStatus;
+	if (pricingStatus === "unknown" || pricingStatus === "free") {
+		usage.cost.input = 0;
+		usage.cost.output = 0;
+		usage.cost.cacheRead = 0;
+		usage.cost.cacheWrite = 0;
+		usage.cost.total = 0;
+		return usage.cost;
+	}
 	// Anthropic charges 2x base input for 1h cache writes.
 	const longWrite = usage.cacheWrite1h ?? 0;
 	const shortWrite = usage.cacheWrite - longWrite;
