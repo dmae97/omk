@@ -22,6 +22,16 @@ describe("tool-pair-repair non-mutating contract", () => {
 		expect(contextHandlerMutatesMessages(handlers[0])).toBe(false);
 	});
 
+	it("does not use an earlier result to keep an unanswered call with a reused ID", () => {
+		const call = { role: "assistant", content: [{ type: "toolCall", id: "t1" }] };
+		const result = { role: "toolResult", toolCallId: "t1" };
+		const text = { type: "text", text: "still here" };
+		const later = { role: "assistant", content: [text, ...call.content] };
+		expect(applyToolPairRepair([result, call])).toEqual([]);
+		expect(applyToolPairRepair([call, result, later])).toEqual([call, result, { ...later, content: [text] }]);
+		expect(applyToolPairRepair([call, result, later, result])).toEqual([call, result, later, result]);
+	});
+
 	it("never mutates its input, including repair cases", () => {
 		const cases = [
 			[
