@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeToolNames, toolNameSetsEqual } from "../src/core/session-tool-selection";
+import { normalizeToolNames, toolNameSetsEqual } from "../src/core/session-tool-selection.ts";
 
 describe("normalizeToolNames", () => {
 	it("sorts names in code-unit order", () => {
