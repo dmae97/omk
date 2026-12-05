@@ -1,7 +1,8 @@
 /**
  * Project code fingerprint (spec 053 R5). What a project would load if trusted: the gated
- * `.omk/settings.json` values and the path and SHA-256 of every file under `.omk/extensions/`,
- * so editing an existing extension file (a `git pull`, a branch switch) asks again.
+ * `.omk/settings.json` values, the file list under `.omk/extensions/`, and the contents of the
+ * `package.json` manifests the extension loader reads there (`.omk/extensions/package.json`
+ * and `<entry>/package.json`), since a manifest can point the loader at any path.
  *
  * The walk follows symlinked directories like the loader does (with an ancestor check against
  * cycles) and is bounded: past MAX_EXTENSION_ENTRIES files it stops and marks the surface
@@ -45,18 +46,18 @@ function hashFile(file: string): string {
 
 interface ExtensionWalk {
 	entries: string[];
-	/** Relative path to the SHA-256 of the file's contents (symlinks resolved, as the loader reads them). */
-	contents: Record<string, string>;
+	manifests: Record<string, string>;
 	overCap: boolean;
 }
 
 /** Relative file paths under `.omk/extensions/` (recursive, `/`-separated, sorted), without node_modules or dot entries. */
 function walkExtensions(projectKey: string): ExtensionWalk {
 	const root = path.join(projectKey, CONFIG_DIR_NAME, "extensions");
-	const result: ExtensionWalk = { entries: [], contents: {}, overCap: false };
+	const result: ExtensionWalk = { entries: [], manifests: {}, overCap: false };
 	if (!existsSync(root)) return result;
+	const manifestPaths: string[] = [];
 	const ancestors = new Set<string>();
-	const walk = (dir: string, prefix: string): void => {
+	const walk = (dir: string, prefix: string, depth: number): void => {
 		const real = canonicalDir(dir);
 		if (ancestors.has(real)) return; // symlink cycle
 		let children: Dirent[];
@@ -83,7 +84,7 @@ function walkExtensions(projectKey: string): ExtensionWalk {
 				}
 			}
 			if (isDir) {
-				walk(full, relative);
+				walk(full, relative, depth + 1);
 				continue;
 			}
 			if (!isFile) continue;
@@ -92,14 +93,15 @@ function walkExtensions(projectKey: string): ExtensionWalk {
 				break;
 			}
 			result.entries.push(relative);
+			// The loader reads `.omk/extensions/package.json` and `.omk/extensions/<dir>/package.json`.
+			if (child.name === "package.json" && depth <= 1) manifestPaths.push(relative);
 		}
 		ancestors.delete(real);
 	};
-	walk(root, "");
+	walk(root, "", 0);
 	result.entries.sort();
-	if (result.overCap) return result;
-	for (const relative of result.entries) {
-		result.contents[relative] = hashFile(path.join(root, ...relative.split("/")));
+	for (const relative of manifestPaths.sort()) {
+		result.manifests[relative] = hashFile(path.join(root, ...relative.split("/")));
 	}
 	return result;
 }
@@ -115,7 +117,8 @@ export function inspectProjectCode(cwd: string, projectSettings: Settings): Proj
 	if (settingsKeys.length === 0 && walk.entries.length === 0) return undefined;
 	const material = JSON.stringify({
 		settings: Object.fromEntries(settingsKeys.map((key) => [key, projectSettings[key]])),
-		extensions: walk.contents,
+		extensions: walk.entries,
+		manifests: walk.manifests,
 	});
 	const fingerprint = createHash("sha256").update(material).digest("hex");
 	return { projectKey, settingsKeys, extensionEntries: walk.entries, fingerprint, overCap: walk.overCap };
