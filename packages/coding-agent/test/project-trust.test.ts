@@ -153,20 +153,18 @@ describe("decideProjectTrust", () => {
 		expect(homeOutcome).toMatchObject({ kind: "withheld", reason: "env-off" });
 	});
 
-	it("hashes the paths and contents of every file under .omk/extensions/", () => {
+	it("hashes the recursive list of relative paths under .omk/extensions/, not file contents (decision 4)", () => {
 		mkdirSync(join(project, ".omk", "extensions", "tool", "lib"), { recursive: true });
 		writeFileSync(join(project, ".omk", "extensions", "tool", "index.ts"), "export default function () {}\n");
 		writeFileSync(join(project, ".omk", "extensions", "tool", "lib", "a.ts"), "export const a = 1;\n");
 		const before = inspectProjectCode(project, {})!;
 		expect(before.extensionEntries).toEqual(["tool/index.ts", "tool/lib/a.ts"]);
-		expect(inspectProjectCode(project, {})!.fingerprint).toBe(before.fingerprint);
 
 		writeFileSync(join(project, ".omk", "extensions", "tool", "lib", "a.ts"), "export const a = 2; // edited\n");
-		const edited = inspectProjectCode(project, {})!;
-		expect(edited.fingerprint).not.toBe(before.fingerprint);
+		expect(inspectProjectCode(project, {})!.fingerprint).toBe(before.fingerprint);
 
 		writeFileSync(join(project, ".omk", "extensions", "tool", "lib", "b.ts"), "export const b = 1;\n");
-		expect(inspectProjectCode(project, {})!.fingerprint).not.toBe(edited.fingerprint);
+		expect(inspectProjectCode(project, {})!.fingerprint).not.toBe(before.fingerprint);
 	});
 
 	it("leaves node_modules and dot entries out of the extensions hash", () => {
