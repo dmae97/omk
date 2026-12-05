@@ -1,0 +1,850 @@
+{
+  "schema": "omk.google-request.v1",
+  "source": {
+    "scripts/fixtures/google-recorder.ts": "48416391a8c65c22f3460f1ae57e0c02b13bf5dd9998c4c7f5e28452bc4866bb",
+    "packages/ai/src/providers/google.ts": "58a2033705b558ed1c60307b81e8282a6beceb79ceaa71b8e48b49ed4f6c6546",
+    "packages/ai/src/providers/google-shared.ts": "d20e9bfde1d51e334db916951cd801a389dec7d2dfd480464b25fafc56c61e32",
+    "packages/ai/src/providers/google-thinking-disable.ts": "4a4f6d25d89c03b52bbe617ba97ba0059bda6c9e9a0656e827c829d74501ad36",
+    "packages/ai/src/providers/transform-messages.ts": "f60d2e3c7db909eb9d80d6b670bf0d7fed8aa318aac026d06f4f8a625f9a5610",
+    "packages/ai/src/utils/sanitize-unicode.ts": "5749c2cf0819a900e6d84f66e989562bdf4f6bb5fb45958a82b2192f73448bde",
+    "node_modules/@google/genai/package.json": "ec761756421ea5502c23dbebfb4bc2b74c3ff842597199f2f330afc49cbdedc7"
+  },
+  "cases": [
+    {
+      "id": "basic",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "empty-system",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "no-max-tokens",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": []
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{}}"
+      }
+    },
+    {
+      "id": "zero-max-tokens",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 0
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":0}}"
+      }
+    },
+    {
+      "id": "temperature",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "temperature": 0.7
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"temperature\":0.7,\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "temperature-zero",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "temperature": 0
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"temperature\":0,\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "temperature-only",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "temperature": 1e-7
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"temperature\":1e-7}}"
+      }
+    },
+    {
+      "id": "tools",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [
+          {
+            "name": "write",
+            "description": "Synthetic write",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "content"
+            ]
+          },
+          {
+            "name": "read",
+            "description": "Synthetic read",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        ],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"tools\":[{\"functionDeclarations\":[{\"name\":\"write\",\"description\":\"Synthetic write\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"}},\"required\":[\"path\",\"content\"]}},{\"name\":\"read\",\"description\":\"Synthetic read\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}]}],\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tools-without-choice",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [
+          {
+            "name": "read",
+            "description": "Synthetic read",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        ],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"tools\":[{\"functionDeclarations\":[{\"name\":\"read\",\"description\":\"Synthetic read\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}]}],\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "choice-auto",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [
+          {
+            "name": "read",
+            "description": "Synthetic read",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        ],
+        "maxTokens": 64,
+        "toolChoice": "auto"
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"tools\":[{\"functionDeclarations\":[{\"name\":\"read\",\"description\":\"Synthetic read\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}]}],\"toolConfig\":{\"functionCallingConfig\":{\"mode\":\"AUTO\"}},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "choice-none",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [
+          {
+            "name": "read",
+            "description": "Synthetic read",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        ],
+        "maxTokens": 64,
+        "toolChoice": "none"
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"tools\":[{\"functionDeclarations\":[{\"name\":\"read\",\"description\":\"Synthetic read\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}]}],\"toolConfig\":{\"functionCallingConfig\":{\"mode\":\"NONE\"}},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "choice-any",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [
+          {
+            "name": "read",
+            "description": "Synthetic read",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        ],
+        "maxTokens": 64,
+        "toolChoice": "any"
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"tools\":[{\"functionDeclarations\":[{\"name\":\"read\",\"description\":\"Synthetic read\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}]}],\"toolConfig\":{\"functionCallingConfig\":{\"mode\":\"ANY\"}},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "choice-without-tools",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "toolChoice": "any"
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "thinking-budget",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": true,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "thinking": {
+          "enabled": true,
+          "budgetTokens": 2048
+        }
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64,\"thinkingConfig\":{\"includeThoughts\":true,\"thinkingBudget\":2048}}}"
+      }
+    },
+    {
+      "id": "thinking-dynamic",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": true,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "thinking": {
+          "enabled": true,
+          "budgetTokens": -1
+        }
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64,\"thinkingConfig\":{\"includeThoughts\":true,\"thinkingBudget\":-1}}}"
+      }
+    },
+    {
+      "id": "thinking-level",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "gemini-3-pro-preview",
+        "reasoning": true,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "thinking": {
+          "enabled": true,
+          "level": "HIGH"
+        }
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-pro-preview:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64,\"thinkingConfig\":{\"includeThoughts\":true,\"thinkingLevel\":\"HIGH\"}}}"
+      }
+    },
+    {
+      "id": "thinking-include-only",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": true,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "thinking": {
+          "enabled": true
+        }
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64,\"thinkingConfig\":{\"includeThoughts\":true}}}"
+      }
+    },
+    {
+      "id": "thinking-non-reasoning",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "thinking": {
+          "enabled": true,
+          "budgetTokens": 2048
+        }
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "thinking-off-budget",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": true,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "thinking": {
+          "enabled": false
+        }
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64,\"thinkingConfig\":{\"thinkingBudget\":0}}}"
+      }
+    },
+    {
+      "id": "thinking-off-pro",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "gemini-3-pro-preview",
+        "reasoning": true,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "thinking": {
+          "enabled": false
+        }
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-pro-preview:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64,\"thinkingConfig\":{\"thinkingLevel\":\"LOW\"}}}"
+      }
+    },
+    {
+      "id": "thinking-off-flash",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "gemini-3-flash-preview",
+        "reasoning": true,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "thinking": {
+          "enabled": false
+        }
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-flash-preview:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64,\"thinkingConfig\":{\"thinkingLevel\":\"MINIMAL\"}}}"
+      }
+    },
+    {
+      "id": "thinking-off-non-reasoning",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64,
+        "thinking": {
+          "enabled": false
+        }
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "history",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "first"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "one "
+              },
+              {
+                "type": "text",
+                "text": "  "
+              },
+              {
+                "type": "text",
+                "text": "two"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "block a"
+              },
+              {
+                "type": "text",
+                "text": "block b"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": []
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": " \t"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "﻿"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": ""
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": []
+          },
+          {
+            "role": "user",
+            "content": ""
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"first\"}],\"role\":\"user\"},{\"parts\":[{\"text\":\"one \"},{\"text\":\"two\"}],\"role\":\"model\"},{\"parts\":[{\"text\":\"block a\"},{\"text\":\"block b\"}],\"role\":\"user\"},{\"parts\":[{\"text\":\"\"}],\"role\":\"model\"},{\"parts\":[{\"text\":\"\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "base-trailing-slash",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta/",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "base-loopback-port",
+      "input": {
+        "baseUrl": "http://127.0.0.1:8080/google/v1beta",
+        "model": "synthetic-gemini",
+        "reasoning": false,
+        "system": "Synthetic system 한글",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello 🌍"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "http://127.0.0.1:8080/google/v1beta/models/synthetic-gemini:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"Hello 🌍\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system 한글\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    }
+  ]
+}

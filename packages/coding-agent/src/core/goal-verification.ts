@@ -80,6 +80,8 @@ export interface GoalAcceptanceResult {
 	readonly tests?: TestCounts;
 	/** Head/tail window for the spec 094 diagnostic; present only with OMK_GOAL_DIAGNOSTICS on. */
 	readonly diagnosticOutput?: DiagnosticOutput;
+	/** Set when the command passed but a path locked at approval changed; the result is then not passed. */
+	readonly lockViolation?: string;
 }
 
 export interface GoalVerifierOptions {

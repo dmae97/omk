@@ -1,7 +1,7 @@
 import type { TUI } from "omk-tui";
 import { copyToClipboard } from "../../../utils/clipboard.ts";
 import { handleOmkHeaderMouseClick } from "../todos-visibility.ts";
-import type { FilesSidebarModel } from "./files-sidebar-model.ts";
+import { type FilesSidebarModel, filesSidebarDisplayState } from "./files-sidebar-model.ts";
 import {
 	handleFilesSidebarMouse,
 	isSgrLeftDrag,
@@ -192,7 +192,7 @@ export function attachTuiMouseRouting(options: TuiMouseWiringOptions): void {
 				getLeftGutter(ui.terminal.columns, ui.terminal.rows),
 				ui.contentWidth,
 				ui.terminal.rows,
-				model.getMode(),
+				filesSidebarDisplayState(model.getMode(), ui.terminal.columns, ui.terminal.rows),
 				options.onToggleFiles,
 				options.onToggleTodos,
 			);

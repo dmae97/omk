@@ -27,6 +27,9 @@ function initialize(args = ["init", "--global"]) {
 	return runInitCli(args, { agentDir, templatesDir, writeLine: (line) => lines.push(line) });
 }
 
+const AUTO_PSTACK = { OMK_AUTO_PSTACK: "1" };
+const BOOTSTRAP = { OMK_PROJECT_CONTEXT_BOOTSTRAP: "1" };
+
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "omk-context-init-"));
 	agentDir = join(root, "agent");
@@ -36,8 +39,34 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("user context initialization", () => {
+	it("creates no files in an empty Git repository unless OMK_PROJECT_CONTEXT_BOOTSTRAP=1", () => {
+		const workspace = join(root, "empty-default");
+		mkdirSync(workspace);
+		expect(spawnSync("git", ["init", "--quiet", workspace]).status).toBe(0);
+		expect(runInitCli([], { cwd: workspace, agentDir, env: {}, writeLine: (line) => lines.push(line) })).toEqual({
+			handled: false,
+			exitCode: 0,
+		});
+		expect(readdirSync(workspace)).toEqual([".git"]);
+		expect(lines).toEqual([]);
+	});
+
+	it("installs nothing on a bare launch unless OMK_AUTO_PSTACK=1", () => {
+		const workspace = join(root, "plain-user-repo");
+		mkdirSync(workspace);
+		expect(spawnSync("git", ["init", "--quiet", workspace]).status).toBe(0);
+		writeFileSync(join(workspace, "README.md"), "Existing project\n");
+		expect(runInitCli([], { cwd: workspace, agentDir, env: {}, writeLine: (line) => lines.push(line) })).toEqual({
+			handled: false,
+			exitCode: 0,
+		});
+		expect(readdirSync(workspace).sort()).toEqual([".git", "README.md"]);
+		expect(existsSync(join(agentDir, "agents"))).toBe(false);
+		expect(lines).toEqual([]);
+	});
+
 	it("installs missing global agents on a bare launch and preserves edits", () => {
-		const options = { cwd: root, agentDir, env: {}, writeLine: (line: string) => lines.push(line) };
+		const options = { cwd: root, agentDir, env: AUTO_PSTACK, writeLine: (line: string) => lines.push(line) };
 		expect(runInitCli([], options)).toEqual({ handled: false, exitCode: 0 });
 		const agent = join(agentDir, "agents", "pstack-poteto-agent.md");
 		expect(readFileSync(agent, "utf8")).toContain("pstack-poteto-agent");
@@ -49,7 +78,7 @@ describe("user context initialization", () => {
 	it("continues launch and warns when the global agents directory is unsafe", () => {
 		mkdirSync(agentDir);
 		writeFileSync(join(agentDir, "agents"), "keep");
-		const outcome = runInitCli([], { cwd: root, agentDir, env: {}, writeLine: (line) => lines.push(line) });
+		const outcome = runInitCli([], { cwd: root, agentDir, env: AUTO_PSTACK, writeLine: (line) => lines.push(line) });
 		expect(outcome).toEqual({ handled: false, exitCode: 0 });
 		expect(readFileSync(join(agentDir, "agents"), "utf8")).toBe("keep");
 		expect(lines.join("\n")).toContain("pstack");
@@ -260,7 +289,7 @@ describe("user context initialization", () => {
 			cwd: workspace,
 			agentDir,
 			templatesDir: projectTemplates,
-			env: {},
+			env: BOOTSTRAP,
 			writeLine: (line) => lines.push(line),
 		});
 		expect(outcome).toEqual({ ran: true, exitCode: 0 });
@@ -340,7 +369,7 @@ describe("user context initialization", () => {
 			cwd: workspace,
 			agentDir,
 			templatesDir: projectTemplates,
-			env: {},
+			env: BOOTSTRAP,
 			writeLine: (line: string) => lines.push(line),
 		};
 		expect(runInitCli([], options)).toEqual({ handled: false, exitCode: 0 });
@@ -353,7 +382,12 @@ describe("user context initialization", () => {
 		mkdirSync(workspace);
 		expect(spawnSync("git", ["init", "--quiet", workspace]).status).toBe(0);
 		writeFileSync(join(workspace, "README.md"), "Existing project\n");
-		const result = runInitCli([], { cwd: workspace, agentDir, env: {}, writeLine: (line) => lines.push(line) });
+		const result = runInitCli([], {
+			cwd: workspace,
+			agentDir,
+			env: AUTO_PSTACK,
+			writeLine: (line) => lines.push(line),
+		});
 		expect(result).toEqual({ handled: false, exitCode: 0 });
 		expect(existsSync(join(workspace, ".omk", "skills", "pstack", "poteto-mode", "SKILL.md"))).toBe(true);
 		expect(existsSync(join(workspace, "AGENTS.md"))).toBe(false);
@@ -363,7 +397,7 @@ describe("user context initialization", () => {
 		const workspace = join(root, "quiet-existing-project");
 		mkdirSync(workspace);
 		writeFileSync(join(workspace, "package.json"), "{}\n");
-		const options = { cwd: workspace, agentDir, env: {}, writeLine: (line: string) => lines.push(line) };
+		const options = { cwd: workspace, agentDir, env: AUTO_PSTACK, writeLine: (line: string) => lines.push(line) };
 		runInitCli([], options);
 		lines.length = 0;
 		expect(runInitCli([], options)).toEqual({ handled: false, exitCode: 0 });
@@ -377,7 +411,7 @@ describe("user context initialization", () => {
 		const workspace = join(root, "manifest-project");
 		mkdirSync(workspace);
 		writeFileSync(join(workspace, "package.json"), "{}\n");
-		runInitCli([], { cwd: workspace, agentDir, env: {}, writeLine: (line) => lines.push(line) });
+		runInitCli([], { cwd: workspace, agentDir, env: AUTO_PSTACK, writeLine: (line) => lines.push(line) });
 		expect(existsSync(join(workspace, ".omk", "skills", "pstack", "poteto-mode", "SKILL.md"))).toBe(true);
 		expect(existsSync(join(workspace, "AGENTS.md"))).toBe(false);
 	});
@@ -390,7 +424,7 @@ describe("user context initialization", () => {
 			cwd: workspace,
 			agentDir,
 			templatesDir: join(root, "missing-templates"),
-			env: {},
+			env: BOOTSTRAP,
 			writeLine: (line) => lines.push(line),
 		});
 		expect(result).toEqual({ handled: true, exitCode: 1 });
@@ -407,7 +441,7 @@ describe("user context initialization", () => {
 			cwd: workspace,
 			agentDir,
 			templatesDir: projectTemplates,
-			env: { OMK_BARE_INTERACTIVE: "1" },
+			env: { ...BOOTSTRAP, OMK_BARE_INTERACTIVE: "1" },
 			writeLine: (line) => lines.push(line),
 		});
 		expect(outcome).toEqual({ ran: true, exitCode: 0 });

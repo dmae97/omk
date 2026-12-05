@@ -50,5 +50,6 @@ export function receiptLabel(result: GoalAcceptanceResult): string {
 export function failureText(result: GoalAcceptanceResult): string {
 	if (result.status === "failed") return `failed with exit code ${result.exitCode}`;
 	if (result.status === "timeout") return `timed out after ${GOAL_ACCEPTANCE_TIMEOUT_MS / 1000} s`;
+	if (result.lockViolation !== undefined) return `passed but ${result.lockViolation}`;
 	return `passed but its receipt failed the evidence gate: ${result.gateReason}`;
 }

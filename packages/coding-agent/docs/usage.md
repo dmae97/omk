@@ -149,7 +149,7 @@ changes/unavailability, forced masking, narrow-terminal wrapping and theme chang
 
 ### Durable Goals
 
-Use `/goal <objective>` to create or update the durable goal for the current working directory; `/goal` without arguments shows its status. `/goal verify <command>` approves an acceptance check: it runs after each settled turn, and the goal completes only when the check passes on the current workspace. `/goal verify` with no command re-runs the approved check. Passing `--reuse` skips that run when the passing receipt in the current goal generation still matches the workspace; `--force` forces a fresh run even then. Reuse is opt-in because an acceptance result can depend on more than file contents. See [Run Protocol](run-protocol.md#durable-goal-lifecycle) for the authoritative persistence, round-limit, continuation, acceptance, and SDK lifecycle rules.
+Use `/goal <objective>` to create or update the durable goal for the current working directory; `/goal` without arguments shows its status. `/goal verify <command>` approves an acceptance check: it runs after each settled turn, and the goal completes only when the check passes on the current workspace. `/goal verify` with no command re-runs the approved check. Passing `--reuse` skips that run when the passing receipt in the current goal generation still matches the workspace; `--force` forces a fresh run even then. Reuse is opt-in because an acceptance result can depend on more than file contents. Put `--lock <path>` (repeatable) or `--lock-tests` before the command to hash files when you approve the check: a pass after any locked file changed is refused, so weakening a test cannot satisfy the goal. `--lock-tests` covers tracked and unignored files matching `test/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`, `test_*.py`, `*_test.go`, plus the root `package.json`. See [Run Protocol](run-protocol.md#durable-goal-lifecycle) for the authoritative persistence, round-limit, continuation, acceptance, and SDK lifecycle rules.
 
 ## Built-in Harness Safeguards
 
@@ -157,7 +157,7 @@ Use `/goal <objective>` to create or update the durable goal for the current wor
 
 | Safeguard | Behavior | Opt out |
 | --- | --- | --- |
-| Identical-loop guard | Warns from the third consecutive identical tool call and blocks the sixth | `OMK_IDENTICAL_LOOP=0` |
+| Identical-loop guard | Warns from the third consecutive identical tool call, or the third repeat of a two- or three-call cycle with the same args, and blocks the sixth | `OMK_IDENTICAL_LOOP=0` |
 | Tool-pair repair | Removes unmatched tool-use and tool-result blocks from outbound context | `OMK_TOOL_PAIR_REPAIR=0` |
 | Model prompt presets | Adds model-specific execution guidance for GPT-6 Astra and supported Claude, Kimi, GLM, and Grok models | `OMK_PROMPT_PRESET=0` |
 | DeepSeek engine | Adds DeepSeek-only guidance and prunes oversized successful tool results in outbound context at 80% context pressure; original history stays intact | `OMK_DEEPSEEK_HARNESS=0` |
@@ -314,7 +314,7 @@ OMK loads `AGENTS.md` or `CLAUDE.md` at startup from:
 - parent directories, walking up from the current working directory
 - the current directory
 
-During the same project-directory walk, it loads `PRD.md`, `ARCHITECTURE.md`, `DESIGN.md`, `RULES.md`, `TASKS.md`, and `PROGRESS.md` once each. Use `omk init --project` to create missing project documents without overwriting existing files. A bare `omk` launch also creates them in an otherwise empty Git repository root; `OMK_PROJECT_CONTEXT_BOOTSTRAP=0` disables that bootstrap. See [User context setup](context-files.md) for the exact scope and preservation rules.
+During the same project-directory walk, it loads `PRD.md`, `ARCHITECTURE.md`, `DESIGN.md`, `RULES.md`, `TASKS.md`, and `PROGRESS.md` once each. Use `omk init --project` to create missing project documents without overwriting existing files. With `OMK_PROJECT_CONTEXT_BOOTSTRAP=1`, a bare `omk` launch also creates them in an otherwise empty Git repository root; it is off by default. See [User context setup](context-files.md) for the exact scope and preservation rules.
 
 Use context files for project conventions, commands, safety rules, and preferences. Disable all context document loading with `--no-context-files` or `-nc`.
 

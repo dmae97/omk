@@ -112,8 +112,10 @@ export class SessionMemory {
 				0,
 				Math.min(2048, limit.maxInputTokens - before.totalTokens - (mode === "legacy" ? 512 : 0)),
 			);
+			// wall-clock: freshness decay compares persisted createdAt/expiresAt absolute timestamps
 			const projection = memoryContextPair(records, budgetTokens, options.queryContext ?? "", counter, model.id, {
 				mode,
+				nowMs: Date.now(),
 				fits: (candidate) =>
 					estimateContextInputTokens({ ...input, messages: [...messages, ...candidate] }).totalTokens <=
 					limit.maxInputTokens,

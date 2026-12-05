@@ -875,7 +875,7 @@ export class InteractiveMode {
 				() => this.session,
 				this.footerDataProvider,
 				() => this.ui.viewportTop === 0,
-				() => this.filesSidebar?.model.getMode() ?? "hidden",
+				() => this.filesSidebar?.getDisplayState() ?? "hidden",
 				() => this.filesSidebar?.isTodosVisible() ?? true,
 			);
 			this.headerContainer.addChild(this.builtInHeader);

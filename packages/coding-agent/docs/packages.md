@@ -123,7 +123,9 @@ omk package doctor --package-manifest-dialect=omk+pi ./local-package
 
 Both space and equals forms accept only `omk` and `omk+pi`. Empty, missing,
 invalid or repeated selections fail before extensions are evaluated or doctor
-preparation starts. This is not an environment flag or persisted setting, and
+preparation starts. The CLI prints a deprecation warning when it receives
+`omk+pi`. The dialect still loads legacy Pi imports, but a future major release
+removes it, so migrate those imports to `omk` packages. This is not an environment flag or persisted setting, and
 it grants no project trust or command authority.
 
 `DefaultPackageManager` and `DefaultResourceLoader` constructor options accept

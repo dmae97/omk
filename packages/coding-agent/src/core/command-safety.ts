@@ -723,15 +723,3 @@ function classifyShellCommandInternal(command: string, depth: number): CommandVe
 export function classifyShellCommand(command: string): CommandVerdict {
 	return classifyShellCommandInternal(command, 0);
 }
-
-export function isDestructiveFilesystem(command: string): boolean {
-	return classifyDestructiveFilesystemCommand(command) !== null;
-}
-
-export function isProtectedGitOperation(command: string): boolean {
-	return classifyProtectedGitCommand(command) !== null;
-}
-
-export function isPrivilegeEscalation(command: string): boolean {
-	return classifyPrivilegeCommand(command) !== null;
-}

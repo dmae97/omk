@@ -7,14 +7,7 @@
  * widen lane authority.
  */
 
-import type {
-	CapabilityGate,
-	CommandMode,
-	LoadoutAuthority,
-	LoadoutCommands,
-	LoadoutRole,
-	ResourceKind,
-} from "./loadouts.ts";
+import type { CapabilityGate, CommandMode, LoadoutAuthority, LoadoutCommands } from "./loadouts.ts";
 
 export type CapabilityGateNameKind = "tool" | "skill" | "mcp" | "hook";
 
@@ -40,7 +33,6 @@ export interface McpDowngradeResult {
 }
 
 export const SECURITY_HOOK_NAMES = ["pre-shell-guard", "protect-secrets", "stop-verify"] as const;
-export const SECURITY_HOOKS: ReadonlySet<string> = new Set(SECURITY_HOOK_NAMES);
 
 export const WRITE_TOOL_NAMES = ["edit", "write"] as const;
 export const WRITE_TOOLS: ReadonlySet<string> = new Set(WRITE_TOOL_NAMES);
@@ -64,14 +56,6 @@ export const COMMAND_MODE_RANK: Readonly<Record<CommandMode, number>> = {
 	"tests-only": 2,
 	"scoped-shell": 3,
 };
-
-const WRITING_ROLES: ReadonlySet<LoadoutRole> = new Set([
-	"coder",
-	"tester",
-	"security",
-	"synthesizer",
-	"package-maintainer",
-]);
 
 const READ_ONLY_SAFE_SKILLS: ReadonlySet<string> = new Set([
 	"analyze",
@@ -112,8 +96,6 @@ const WRITE_LIKE_SKILL_FRAGMENTS = [
 	"write-",
 ] as const;
 
-export const WRITE_SKILLS: ReadonlySet<string> = new Set(WRITE_LIKE_SKILL_FRAGMENTS);
-
 export function authorityRank(authority: LoadoutAuthority): number {
 	return AUTHORITY_RANK[authority];
 }
@@ -130,10 +112,6 @@ export function minAuthority(...authorities: readonly (LoadoutAuthority | undefi
 
 export function isReadOnlyAuthority(authority: LoadoutAuthority): boolean {
 	return authority === "advisory" || authority === "read-only" || authority === "review-only";
-}
-
-export function isWritingRole(role: LoadoutRole): boolean {
-	return WRITING_ROLES.has(role);
 }
 
 export function stripWriteToolsForAuthority(names: readonly string[], authority: LoadoutAuthority): StripNamesResult {
@@ -170,14 +148,6 @@ export function stripWriteSkillsForAuthority(names: readonly string[], authority
 	return { names: uniqueSorted(kept), stripped };
 }
 
-export function stripWriteToolsForReadOnlyAuthority(names: readonly string[]): readonly string[] {
-	return stripWriteToolsForAuthority(names, "read-only").names;
-}
-
-export function stripWriteSkillsForReadOnlyRole(names: readonly string[]): readonly string[] {
-	return stripWriteSkillsForAuthority(names, "read-only").names;
-}
-
 export function downgradeMcpForAuthority(names: readonly string[], authority: LoadoutAuthority): McpDowngradeResult {
 	if (!isReadOnlyAuthority(authority)) return { names: uniqueSorted(names), downgraded: [] };
 	const downgraded: McpDowngradeTrace[] = [];
@@ -188,10 +158,6 @@ export function downgradeMcpForAuthority(names: readonly string[], authority: Lo
 		return replacement;
 	});
 	return { names: uniqueSorted(mapped), downgraded: uniqueMcpDowngrades(downgraded) };
-}
-
-export function downgradeMcpForReadOnlyRole(names: readonly string[]): readonly string[] {
-	return downgradeMcpForAuthority(names, "read-only").names;
 }
 
 export function forceSecurityHooks(
@@ -243,13 +209,6 @@ export function unionCapabilityGateNames(
 	...gates: readonly (CapabilityGate | undefined)[]
 ): string[] {
 	return uniqueSorted(gates.flatMap((gate) => capabilityGateNames(gate, group)));
-}
-
-export function namesToCapabilityGate(
-	kind: Exclude<ResourceKind, "extension" | "prompt" | "theme" | "tool">,
-	names: readonly string[],
-): CapabilityGate {
-	return { allow: [{ kind, names: uniqueSorted(names) }] };
 }
 
 export function uniqueSorted(values: readonly string[]): string[] {

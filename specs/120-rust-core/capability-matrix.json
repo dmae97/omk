@@ -605,6 +605,12 @@
 			"safety": false
 		},
 		{
+			"file": "goal-compaction-pin.ts",
+			"feature": "builtin.goal-controller",
+			"disposition": "refused",
+			"safety": false
+		},
+		{
 			"file": "goal-controller-acceptance.ts",
 			"feature": "builtin.goal-controller",
 			"disposition": "refused",

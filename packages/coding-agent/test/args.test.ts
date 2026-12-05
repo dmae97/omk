@@ -288,10 +288,25 @@ describe("parseArgs", () => {
 	});
 
 	describe("--extension flag", () => {
-		test.each(["omk", "omk+pi"])("parses the explicit %s package manifest dialect", (dialect) => {
-			for (const flags of [["--package-manifest-dialect", dialect], [`--package-manifest-dialect=${dialect}`]]) {
-				expect(parseArgs(flags)).toMatchObject({ packageManifestDialect: dialect, diagnostics: [] });
+		test("parses the explicit omk package manifest dialect", () => {
+			for (const flags of [["--package-manifest-dialect", "omk"], ["--package-manifest-dialect=omk"]]) {
+				expect(parseArgs(flags)).toMatchObject({ packageManifestDialect: "omk", diagnostics: [] });
 				expect(parseArgs(flags).unknownFlags.size).toBe(0);
+			}
+		});
+
+		test("parses the omk+pi dialect with a deprecation warning", () => {
+			for (const flags of [["--package-manifest-dialect", "omk+pi"], ["--package-manifest-dialect=omk+pi"]]) {
+				const result = parseArgs(flags);
+				expect(result.packageManifestDialect).toBe("omk+pi");
+				expect(result.unknownFlags.size).toBe(0);
+				expect(result.diagnostics).toEqual([
+					{
+						type: "warning",
+						message:
+							'--package-manifest-dialect "omk+pi" is deprecated and will be removed in a future major release. Migrate legacy Pi imports to omk packages; diagnose with: omk package doctor <source> --package-manifest-dialect omk',
+					},
+				]);
 			}
 		});
 

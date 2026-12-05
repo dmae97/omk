@@ -99,4 +99,26 @@ describe("Pi agent_settled final boundary compatibility", () => {
 		await vi.waitFor(() => expect(commands).toBe(1));
 		expect(harness.getPendingResponseCount()).toBe(0);
 	});
+
+	it("runs a plain extension message from settlement as a new turn after the old run scope closes", async () => {
+		const errors: string[] = [];
+		let sent = false;
+		const harness = await createHarness({
+			extensionFactories: [
+				(omk) => {
+					omk.on("agent_settled", () => {
+						if (sent) return;
+						sent = true;
+						omk.sendUserMessage("settled nudge");
+					});
+				},
+			],
+		});
+		harnesses.push(harness);
+		harness.session.extensionRunner?.onError((error) => errors.push(error.error));
+		harness.setResponses([fauxAssistantMessage("first"), fauxAssistantMessage("second")]);
+		await harness.session.prompt("fixture");
+		await vi.waitFor(() => expect(harness.getPendingResponseCount()).toBe(0));
+		expect(errors).toEqual([]);
+	});
 });

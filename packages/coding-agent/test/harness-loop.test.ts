@@ -26,6 +26,36 @@ describe("identical loop detector", () => {
 			detectIdenticalLoop([...records, { toolName: "read", args: { path: "a" } }], { warnAfter: 2 }),
 		).toBeUndefined();
 	});
+
+	it("warns then hard-stops a repeating multi-call cycle with the same args", () => {
+		const read = { toolName: "read", args: { path: "a.ts" } };
+		const test = { toolName: "bash", args: { command: "npm test" } };
+		const cycle = (times: number) => Array.from({ length: times }, () => [read, test]).flat();
+		expect(detectIdenticalLoop(cycle(2))).toBeUndefined();
+		expect(detectIdenticalLoop(cycle(3))).toEqual({
+			kind: "warn",
+			toolName: "bash",
+			count: 3,
+			period: 2,
+			cycle: ["read", "bash"],
+		});
+		expect(detectIdenticalLoop(cycle(6))).toMatchObject({ kind: "stop", count: 6, period: 2 });
+		expect(detectIdenticalLoop([...cycle(5), read])).toMatchObject({ kind: "warn", count: 5, period: 2 });
+		const three = { toolName: "grep", args: { pattern: "x" } };
+		expect(detectIdenticalLoop(Array.from({ length: 6 }, () => [read, test, three]).flat())).toMatchObject({
+			kind: "stop",
+			period: 3,
+			cycle: ["read", "bash", "grep"],
+		});
+	});
+
+	it("does not treat a cycle whose args change as a loop", () => {
+		const records = Array.from({ length: 8 }, (_, index) => [
+			{ toolName: "edit", args: { path: "a.ts", oldText: `v${index}` } },
+			{ toolName: "bash", args: { command: "npm test" } },
+		]).flat();
+		expect(detectIdenticalLoop(records)).toBeUndefined();
+	});
 });
 
 describe("tool-pair repair", () => {

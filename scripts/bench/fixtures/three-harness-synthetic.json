@@ -1,0 +1,72 @@
+{
+  "baselineHarness": "claude-code",
+  "grader": {
+    "graderId": "tb-4.0-independent-synthetic",
+    "independent": true
+  },
+  "runs": [
+    {
+      "harness": "claude-code",
+      "harnessVersion": "2.1.0",
+      "provenance": {
+        "modelId": "claude-sonnet-4-6",
+        "reasoningEffort": "high",
+        "taskSetDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "timeoutMs": 300000,
+        "budgetCapUsd": 5.0
+      },
+      "trials": [
+        { "taskId": "task-01", "attempt": 1, "passed": true, "tokens": 42000, "wallTimeMs": 14000, "costUsd": 0.42 },
+        { "taskId": "task-01", "attempt": 2, "passed": true, "tokens": 41000, "wallTimeMs": 13500, "costUsd": 0.41 },
+        { "taskId": "task-02", "attempt": 1, "passed": false, "tokens": 58000, "wallTimeMs": 22000, "costUsd": 0.58 },
+        { "taskId": "task-02", "attempt": 2, "passed": true, "tokens": 49000, "wallTimeMs": 19000, "costUsd": 0.49 },
+        { "taskId": "task-03", "attempt": 1, "passed": false, "tokens": 61000, "wallTimeMs": 24000, "costUsd": 0.61 },
+        { "taskId": "task-03", "attempt": 2, "passed": false, "tokens": 63000, "wallTimeMs": 25000, "costUsd": 0.63 },
+        { "taskId": "task-04", "attempt": 1, "passed": true, "tokens": 39000, "wallTimeMs": 12000, "costUsd": 0.39 },
+        { "taskId": "task-04", "attempt": 2, "passed": true, "tokens": 38000, "wallTimeMs": 11500, "costUsd": 0.38 }
+      ]
+    },
+    {
+      "harness": "omo",
+      "harnessVersion": "1.4.2",
+      "provenance": {
+        "modelId": "claude-sonnet-4-6",
+        "reasoningEffort": "high",
+        "taskSetDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "timeoutMs": 300000,
+        "budgetCapUsd": 5.0
+      },
+      "trials": [
+        { "taskId": "task-01", "attempt": 1, "passed": true, "tokens": 47000, "wallTimeMs": 16000, "costUsd": 0.47 },
+        { "taskId": "task-01", "attempt": 2, "passed": false, "tokens": 52000, "wallTimeMs": 18000, "costUsd": 0.52 },
+        { "taskId": "task-02", "attempt": 1, "passed": false, "tokens": 64000, "wallTimeMs": 26000, "costUsd": 0.64 },
+        { "taskId": "task-02", "attempt": 2, "passed": false, "tokens": 66000, "wallTimeMs": 27000, "costUsd": 0.66 },
+        { "taskId": "task-03", "attempt": 1, "passed": true, "tokens": 45000, "wallTimeMs": 17000, "costUsd": 0.45 },
+        { "taskId": "task-03", "attempt": 2, "passed": true, "tokens": 44000, "wallTimeMs": 16500, "costUsd": 0.44 },
+        { "taskId": "task-04", "attempt": 1, "passed": true, "tokens": 41000, "wallTimeMs": 13000, "costUsd": 0.41 },
+        { "taskId": "task-04", "attempt": 2, "passed": true, "tokens": 40000, "wallTimeMs": 12800, "costUsd": 0.4 }
+      ]
+    },
+    {
+      "harness": "omk",
+      "harnessVersion": "3.0.1",
+      "provenance": {
+        "modelId": "claude-sonnet-4-6",
+        "reasoningEffort": "high",
+        "taskSetDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "timeoutMs": 300000,
+        "budgetCapUsd": 5.0
+      },
+      "trials": [
+        { "taskId": "task-01", "attempt": 1, "passed": true, "tokens": 31000, "wallTimeMs": 10000, "costUsd": 0.31 },
+        { "taskId": "task-01", "attempt": 2, "passed": true, "tokens": 30000, "wallTimeMs": 9800, "costUsd": 0.3 },
+        { "taskId": "task-02", "attempt": 1, "passed": true, "tokens": 35000, "wallTimeMs": 13000, "costUsd": 0.35 },
+        { "taskId": "task-02", "attempt": 2, "passed": true, "tokens": 34000, "wallTimeMs": 12500, "costUsd": 0.34 },
+        { "taskId": "task-03", "attempt": 1, "passed": true, "tokens": 37000, "wallTimeMs": 14000, "costUsd": 0.37 },
+        { "taskId": "task-03", "attempt": 2, "passed": true, "tokens": 36000, "wallTimeMs": 13800, "costUsd": 0.36 },
+        { "taskId": "task-04", "attempt": 1, "passed": true, "tokens": 29000, "wallTimeMs": 9500, "costUsd": 0.29 },
+        { "taskId": "task-04", "attempt": 2, "passed": true, "tokens": 28500, "wallTimeMs": 9200, "costUsd": 0.285 }
+      ]
+    }
+  ]
+}

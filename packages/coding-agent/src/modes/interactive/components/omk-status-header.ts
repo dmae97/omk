@@ -11,6 +11,8 @@ import {
 	type UiAuthorityState,
 } from "../control-plane-view-model.ts";
 import { theme } from "../theme/theme.ts";
+import { filesHeaderChipLabel } from "../todos-visibility.ts";
+import type { FilesSidebarDisplayState } from "./files-sidebar-tree.ts";
 import { formatCwdForFooter, formatTokens } from "./footer.ts";
 
 export interface OmkStatusHeaderSnapshot {
@@ -29,7 +31,7 @@ export interface OmkStatusHeaderSnapshot {
 	readonly mcpReady: number;
 	readonly mcpTotal: number;
 	readonly herdrActive: boolean;
-	readonly filesSidebarMode?: "open" | "collapsed" | "hidden";
+	readonly filesSidebarMode?: FilesSidebarDisplayState;
 	readonly todosVisible?: boolean;
 }
 
@@ -94,12 +96,10 @@ export function renderOmkStatusHeader(snapshot: OmkStatusHeaderSnapshot, width: 
 	const git = snapshot.gitBranch ? s(snapshot.gitBranch) : undefined;
 	const cwd = s(snapshot.cwdLabel || "~");
 
-	const filesChip =
-		snapshot.filesSidebarMode === "open"
-			? `${theme.fg("muted", "◧ Files ◂")}  `
-			: snapshot.filesSidebarMode === "collapsed"
-				? `${theme.fg("dim", "◧ Files ▸")}  `
-				: "";
+	const filesState = snapshot.filesSidebarMode;
+	const filesLabel = filesHeaderChipLabel(filesState);
+	const filesColor = filesState === "open" ? "muted" : filesState === "narrow" ? "warning" : "dim";
+	const filesChip = filesLabel ? `${theme.fg(filesColor, filesLabel)}  ` : "";
 	const todosChip =
 		snapshot.todosVisible === false ? `${theme.fg("dim", "☐ Todos ▸")}  ` : `${theme.fg("muted", "☑ Todos ▾")}  `;
 	const title = `${filesChip}${todosChip}${theme.fg("accent", "◉")} ${theme.bold(theme.fg("text", "OMK · STATUS"))}`;
@@ -188,7 +188,7 @@ export function createOmkStatusHeader(
 	getSession: () => AgentSession,
 	footerData: ReadonlyFooterDataProvider,
 	isInViewport: () => boolean,
-	getFilesSidebarMode?: () => "open" | "collapsed" | "hidden",
+	getFilesSidebarMode?: () => FilesSidebarDisplayState,
 	getTodosVisible?: () => boolean,
 ): OmkStatusHeaderComponent {
 	return new OmkStatusHeaderComponent(() => {

@@ -29,11 +29,21 @@ export interface DynamicReasoningBudgetAllocation {
 	readonly reasons: readonly DynamicReasoningReason[];
 }
 
-const CANONICAL_ORDER: readonly ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh"];
+const CANONICAL_RANK: Record<ThinkingLevel, number> = {
+	off: 0,
+	minimal: 1,
+	low: 2,
+	medium: 3,
+	high: 4,
+	xhigh: 5,
+	max: 6,
+	ultra: 7,
+};
 
 function canonicalIndex(level: ThinkingLevel): number {
-	const idx = CANONICAL_ORDER.indexOf(level);
-	return idx >= 0 ? idx : 0;
+	const rank = CANONICAL_RANK[level];
+	ensure(rank !== undefined, `unknown thinking level: ${String(level)}`);
+	return rank;
 }
 
 /**
