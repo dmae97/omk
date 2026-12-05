@@ -13,7 +13,7 @@ import type { DagSchedulePlan, ResolvedClaimEntry } from "../src/tool-dag-schedu
 function buildPlan(): DagSchedulePlan {
 	return {
 		levels: [[0], [1, 2]],
-		planKey: "plan-key-0127",
+		planKey: "plan-a",
 		entries: [
 			{
 				sourceIndex: 0,
