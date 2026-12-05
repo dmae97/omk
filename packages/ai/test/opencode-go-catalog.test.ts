@@ -5,7 +5,9 @@ import { getModels, getSupportedThinkingLevels } from "../src/models.ts";
 // space-bunny remains an explicitly preserved compatibility ID outside the live list.
 // omen-alpha is listed upstream but has no published tool/limit metadata.
 // gemini-4-argon replaced gemini-4-argon-contributor; longcat-2.5-preview-free left the live list.
+// The 2026-12-04 add-only refresh added eight live IDs; delisted IDs stay until a separate removal review.
 const IDS = [
+	"beam-contributor",
 	"beam-free",
 	"claude-haiku-5-5",
 	"deepseek-v4-pro",
@@ -14,26 +16,33 @@ const IDS = [
 	"glm-5.2",
 	"glm-5.3",
 	"glm-5.3-flash",
+	"glm-5.4",
 	"gpt-5.6-luna",
 	"gpt-6-luna",
 	"grok-4.7",
 	"hy3",
+	"hy4",
+	"hy4-flash",
 	"hy4-preview",
 	"iceman-contributor-free",
 	"kimi-k2.7-code",
 	"kimi-k3",
 	"kimi-k3.1-pro",
 	"longcat-2.0",
+	"longcat-2.5",
 	"mimo-v2.6-flash",
 	"mimo-v2.6-pro",
 	"minimax-m3",
 	"minimax-m3.1-flash",
+	"minimax-m4",
 	"muse-spark-1.2-contributor",
 	"muse-spark-1.3-contributor",
 	"qwen3.7-plus",
 	"qwen3.8-flash",
 	"qwen3.8-max",
+	"qwen4-max",
 	"space-bunny",
+	"step-5",
 	"step-5-preview",
 ].sort();
 

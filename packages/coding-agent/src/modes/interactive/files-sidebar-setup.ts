@@ -6,8 +6,10 @@ import { FilesSidebarComponent } from "./components/files-sidebar.ts";
 import {
 	FILES_SIDEBAR_MIN_COLS,
 	FILES_SIDEBAR_MIN_ROWS,
+	type FilesSidebarDisplayState,
 	type FilesSidebarMode,
 	FilesSidebarModel,
+	filesSidebarDisplayState,
 	filesSidebarGutterWidth,
 } from "./components/files-sidebar-model.ts";
 import { enableDefaultProcessMouseMode, setProcessMouseMode } from "./components/files-sidebar-mouse.ts";
@@ -30,6 +32,8 @@ export interface FilesSidebarController {
 	readonly model: FilesSidebarModel;
 	readonly sidebar: FilesSidebarComponent;
 	readonly preview: FilePreviewDrawerComponent;
+	/** What the header should show: the saved mode, or "narrow" when the terminal cannot fit the sidebar. */
+	getDisplayState(): FilesSidebarDisplayState;
 	toggle(): void;
 	focus(): void;
 	setMode(mode: FilesSidebarMode, persist?: boolean): void;
@@ -151,6 +155,7 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 		model,
 		sidebar,
 		preview,
+		getDisplayState: () => filesSidebarDisplayState(model.getMode(), ui.terminal.columns, ui.terminal.rows),
 		toggle() {
 			const next = model.toggleMode();
 			settingsManager.setShowFilesSidebar(next !== "hidden");
@@ -204,6 +209,7 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 					toggle: () => this.toggle(),
 					focus: () => this.focus(),
 					startSearch: (q) => model.startSearch(q),
+					expandMore: () => model.expandExplorationLimit(),
 					setMouseMode,
 					isMouseEnabled: () => mouseEnabled,
 					getSavedShowFilesSidebar: () => settingsManager.getGlobalSettings().showFilesSidebar,

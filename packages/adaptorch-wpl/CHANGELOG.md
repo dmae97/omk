@@ -1,5 +1,29 @@
 # Changelog
 
+## [3.0.4] - 2026-12-04
+
+### Changed
+
+- No changes in this package. The version moves to 3.0.4 in lockstep with the other OMK packages.
+
+## [3.0.3] - 2026-12-01
+
+### Changed
+
+- No changes in this package. The version moves to 3.0.3 in lockstep with the other OMK packages.
+
+## [3.0.2] - 2026-11-30
+
+### Removed
+
+- Removed the unused internal `retryNotBefore` helper. It was never exported from the package entry point.
+
+## [3.0.1] - 2026-11-28
+
+### Changed
+
+- Lockstep release with OMK 3.0.1.
+
 ## [3.0.0] - 2026-11-26
 
 - Version alignment only.

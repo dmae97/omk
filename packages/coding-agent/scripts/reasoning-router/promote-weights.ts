@@ -30,6 +30,12 @@ import {
 	type RouterPromotionEvidence,
 } from "../../src/core/reasoning-router-promotion.ts";
 import {
+	DEFAULT_ROUTER_TASK_PROMOTION_POLICY,
+	evaluateRouterTaskPromotion,
+	type GoldRegressionSummary,
+	type RouterTaskPromotionEvidence,
+} from "../../src/core/reasoning-router-task-promotion.ts";
+import {
 	DEFAULT_REPLAY_MIN,
 	type RouterReplayRow,
 	type RouterReplayStability,
@@ -131,6 +137,18 @@ function readCandidateOverrides(weightsPath: string): Partial<RouterWeightsV4> |
 	}
 	return parsed;
 }
+export function buildGoldRegressionSummary(stability: RouterReplayStability): GoldRegressionSummary {
+	const heldIn = stability.stable.filter((row) => !row.holdout);
+	const holdoutRows = stability.stable.filter((row) => row.holdout);
+	return {
+		heldInBaselineCorrect: heldIn.filter((row) => row.baselineCorrect).length,
+		heldInCandidateCorrect: heldIn.filter((row) => row.candidateCorrect).length,
+		heldInTotal: heldIn.length,
+		holdoutBaselineCorrect: holdoutRows.filter((row) => row.baselineCorrect).length,
+		holdoutCandidateCorrect: holdoutRows.filter((row) => row.candidateCorrect).length,
+		holdoutTotal: holdoutRows.length,
+	};
+}
 
 function readNumberFlag(argv: readonly string[], flag: string, fallback: number): number {
 	const index = argv.indexOf(flag);
@@ -139,19 +157,72 @@ function readNumberFlag(argv: readonly string[], flag: string, fallback: number)
 	return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function readStringFlag(argv: readonly string[], flag: string): string | undefined {
+	const index = argv.indexOf(flag);
+	if (index < 0) return undefined;
+	return argv[index + 1];
+}
+
+function findPositionalJson(argv: readonly string[]): string | undefined {
+	const valueFlags = new Set(["--golden-changes", "--task-evidence"]);
+	for (let i = 0; i < argv.length; i += 1) {
+		const arg = argv[i];
+		if (valueFlags.has(arg)) {
+			i += 1;
+			continue;
+		}
+		if (!arg.startsWith("--") && arg.endsWith(".json")) return arg;
+	}
+	return undefined;
+}
+
 function main(argv: readonly string[]): number {
-	const weightsPath = argv.find((arg) => !arg.startsWith("--") && arg.endsWith(".json"));
+	const weightsPath = findPositionalJson(argv);
 	if (!weightsPath) {
-		console.error("usage: promote-weights.ts <candidate-weights.json> [--approved] [--golden-changes N]");
+		console.error(
+			"usage: promote-weights.ts <candidate-weights.json> [--approved] [--golden-changes N] [--task-evidence <path.json>]",
+		);
 		return 2;
 	}
 
 	const overrides = readCandidateOverrides(weightsPath);
 	if (!overrides) return 2;
 	const candidate: RouterWeightsV4 = { ...DEFAULT_WEIGHTS_V4, ...overrides };
-	const evidence = buildEvidence(summarizeReplayStability(replayGoldSet(candidate)), {
+	const stability = summarizeReplayStability(replayGoldSet(candidate));
+	const humanApproved = argv.includes("--approved");
+
+	const taskEvidencePath = readStringFlag(argv, "--task-evidence");
+	if (taskEvidencePath) {
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(readFileSync(taskEvidencePath, "utf-8"));
+		} catch (error) {
+			console.error(`cannot read task evidence at ${taskEvidencePath}: ${(error as Error).message}`);
+			return 2;
+		}
+		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+			console.error(`task evidence at ${taskEvidencePath} must be a JSON object`);
+			return 2;
+		}
+		const payload = parsed as Partial<RouterTaskPromotionEvidence>;
+		const taskEvidence: RouterTaskPromotionEvidence = {
+			baselineKind: payload.baselineKind === "frozen_reference" ? "frozen_reference" : "ad_hoc",
+			goldRegression: buildGoldRegressionSummary(stability),
+			frozenTasks: payload.frozenTasks as RouterTaskPromotionEvidence["frozenTasks"],
+			policyContentHash: typeof payload.policyContentHash === "string" ? payload.policyContentHash : null,
+			verificationDigest: typeof payload.verificationDigest === "string" ? payload.verificationDigest : null,
+			humanApproved,
+		};
+		const verdict = evaluateRouterTaskPromotion(taskEvidence, DEFAULT_ROUTER_TASK_PROMOTION_POLICY);
+		console.log(
+			JSON.stringify({ candidate: weightsPath, mode: "frozen-tasks", evidence: taskEvidence, verdict }, null, 1),
+		);
+		return verdict.promote ? 0 : 1;
+	}
+
+	const evidence = buildEvidence(stability, {
 		goldenChanges: readNumberFlag(argv, "--golden-changes", 0),
-		humanApproved: argv.includes("--approved"),
+		humanApproved,
 	});
 	const verdict = evaluateRouterPromotion(evidence, DEFAULT_ROUTER_PROMOTION_POLICY);
 

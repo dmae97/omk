@@ -18,7 +18,11 @@ import {
 import { join } from "node:path";
 import { fsyncDirectorySync } from "./durable-file-directory.ts";
 import { acquireDurableFileMutationLockSync } from "./durable-file-identity.ts";
-import { type MemoryPruneResult, pruneVerifiedMemoryDirectory } from "./verified-memory-prune.ts";
+import {
+	isTransientMemoryIoError,
+	type MemoryPruneResult,
+	pruneVerifiedMemoryDirectory,
+} from "./verified-memory-prune.ts";
 import {
 	type MemoryAdmission,
 	parseMemoryRecord,
@@ -179,7 +183,7 @@ export class VerifiedMemoryStore {
 
 	prune(nowMs = Date.now()): MemoryPruneResult {
 		const directory = this.directory(false);
-		if (!directory) return { removedExpired: 0, removedRevoked: 0, removedStale: 0, kept: 0 };
+		if (!directory) return { removedExpired: 0, removedRevoked: 0, removedStale: 0, preservedUnverified: 0, kept: 0 };
 		const lock = acquireDurableFileMutationLockSync(join(directory, "store"));
 		try {
 			return this.pruneDirectory(directory, nowMs);
@@ -215,7 +219,17 @@ export class VerifiedMemoryStore {
 		const readSource = createMemorySourceBatch(this.workspace.root);
 		let omitted = 0;
 		for (const filename of this.records(directory)) {
-			const record = parseMemoryRecord(readPrivateRecord(join(directory, filename)));
+			let rawRecord: unknown;
+			try {
+				rawRecord = readPrivateRecord(join(directory, filename));
+			} catch (error) {
+				if (isTransientMemoryIoError(error)) {
+					omitted++;
+					continue;
+				}
+				throw error;
+			}
+			const record = parseMemoryRecord(rawRecord);
 			if (record.id !== filename.slice(0, -5) || record.workspaceId !== this.workspace.id)
 				throw new Error("memory scope mismatch");
 			// wall-clock: createdAt and expiresAt are persisted absolute times

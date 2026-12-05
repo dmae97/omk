@@ -6,7 +6,6 @@
  * back from them can approve a command or vouch for a receipt: after a restart
  * the user approves the check again with `/goal verify <command>`.
  */
-import { createHash } from "node:crypto";
 import {
 	computeDurableGoalGeneration,
 	DurableGoalError,
@@ -14,6 +13,7 @@ import {
 	nextDurableGoalTimestamp,
 } from "./durable-goal.ts";
 import type { DurableGoalStore } from "./durable-goal-store.ts";
+import { checkContractDigest, type LockedPathSnapshot, lockedPathViolation } from "./goal-locks.ts";
 import {
 	computeAcceptanceGap,
 	formatGoalRecoveryFailure,
@@ -57,10 +57,8 @@ interface CheckContract {
 	readonly requiredTools: readonly string[];
 	/** Whether the latest completed (non-aborted) run of this revision passed. */
 	readonly latestPassed?: boolean;
-}
-
-function contractDigestOf(command: string): string {
-	return createHash("sha256").update(command).digest("hex");
+	/** Files hashed when the user approved the check; a pass after any of them changed is refused. */
+	readonly locked?: LockedPathSnapshot;
 }
 
 export class GoalAcceptance {
@@ -77,18 +75,32 @@ export class GoalAcceptance {
 	}
 
 	/** Approve `command` for `goal`, or withdraw the approval with `undefined`. */
-	approve(goal: DurableGoalSnapshot, command: string | undefined, requiredTools: readonly string[] = []): void {
+	approve(
+		goal: DurableGoalSnapshot,
+		command: string | undefined,
+		requiredTools: readonly string[] = [],
+		locked?: LockedPathSnapshot,
+	): void {
 		const key = goalKeyOf(goal);
 		const previous = this.contracts.get(key);
 		const tools = command === undefined ? [] : [...new Set(requiredTools)].sort();
-		if (previous?.command === command && (previous?.requiredTools ?? []).join("\0") === tools.join("\0")) return;
+		const locks = command === undefined || locked?.size === 0 ? undefined : locked;
+		const digest = command === undefined ? "" : checkContractDigest(command, locks);
+		// The digest covers the command and the lock set; "" == "" is a repeated withdrawal.
+		if (previous?.digest === digest && previous.requiredTools.join("\0") === tools.join("\0")) return;
 		if (previous === undefined && command === undefined) return;
 		this.contracts.set(key, {
 			command,
 			revision: (previous?.revision ?? 0) + 1,
-			digest: command === undefined ? "" : contractDigestOf(command),
+			digest,
 			requiredTools: tools,
+			...(locks !== undefined ? { locked: locks } : {}),
 		});
+	}
+
+	/** The locked-path snapshot of the approved check, if it has one. */
+	lockedPaths(goal: DurableGoalSnapshot): LockedPathSnapshot | undefined {
+		return this.contracts.get(goalKeyOf(goal))?.locked;
 	}
 
 	/** Spec 104: the tools the approved check explicitly declared; nothing is inferred from the command. */
@@ -152,7 +164,10 @@ export class GoalAcceptance {
 		this.running = controller;
 		try {
 			const stop = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
-			const result = await this.verifierFor(cwd, key).run(command, stop, onOutput);
+			const ran = await this.verifierFor(cwd, key).run(command, stop, onOutput);
+			const lockViolation = ran.passed ? lockedPathViolation(cwd, contract.locked) : undefined;
+			const result: GoalAcceptanceResult =
+				lockViolation === undefined ? ran : { ...ran, passed: false, lockViolation };
 			if (result.status !== "aborted" && this.contracts.get(key) === contract) {
 				this.contracts.set(key, { ...contract, latestPassed: result.passed });
 			}
@@ -203,6 +218,8 @@ export class GoalAcceptance {
 	 */
 	acceptanceGap(goal: DurableGoalSnapshot, cwd: string): string | undefined {
 		const key = goalKeyOf(goal);
+		const lockViolation = lockedPathViolation(cwd, this.contracts.get(key)?.locked);
+		if (lockViolation !== undefined) return lockViolation;
 		const verifier = this.verifierFor(cwd, key);
 		return computeAcceptanceGap({
 			goal,

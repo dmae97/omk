@@ -59,6 +59,7 @@ describe("bare omk launch", () => {
 				USERPROFILE: root,
 				OMK_CODING_AGENT_DIR: agentDir,
 				OMK_PACKAGE_DIR: packageDir,
+				OMK_AUTO_PSTACK: "1",
 				OMK_OFFLINE: "1",
 				OMK_SKIP_VERSION_CHECK: "1",
 				TSX_TSCONFIG_PATH: sourceConfig,

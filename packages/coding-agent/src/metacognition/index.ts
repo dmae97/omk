@@ -7,6 +7,7 @@
  * and learned scores never relax a required approval or check.
  */
 
+export * from "./bias-snapshot-verifier.ts";
 export * from "./bridge-result.ts";
 export * from "./calibration.ts";
 export * from "./calibration-selective.ts";

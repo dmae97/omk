@@ -66,6 +66,10 @@ describe("P0-2: permission and sandbox execution boundary hardening", () => {
 		const viaLink = guard(join(hookAlias, "pre-push"));
 		expect(viaLink.allowed).toBe(false);
 
+		// .git/config can run code through core.fsmonitor, core.hooksPath or core.sshCommand.
+		expect(guard(join(root, ".git", "config")).allowed).toBe(false);
+		expect(guard(join(root, "notes", ".git-config-copy")).allowed).toBe(true);
+
 		// Normal workspace writes remain allowed.
 		expect(guard(join(root, "normal.ts")).allowed).toBe(true);
 	});

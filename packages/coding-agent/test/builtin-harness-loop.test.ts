@@ -160,6 +160,26 @@ describe("identical-loop built-in factory", () => {
 		expect(harness.fire("tool_call", call)).toEqual([undefined]);
 	});
 
+	it("names the cycle when an alternating read/bash loop is blocked", () => {
+		const harness = createFactoryHarness();
+		identicalLoop(harness.omk);
+		const read = { type: "tool_call", toolCallId: "r", toolName: "read", input: { path: "a.ts" } };
+		const test = { type: "tool_call", toolCallId: "t", toolName: "bash", input: { command: "npm test" } };
+		let last: unknown;
+		for (let index = 0; index < 6; index += 1) {
+			harness.fire("tool_call", read);
+			last = harness.fire("tool_call", test)[0];
+		}
+		expect(last).toEqual({
+			block: true,
+			reason: "identical loop: read -> bash cycle repeated 6 times with the same args",
+		});
+		expect(harness.messages.at(0)).toMatchObject({
+			customType: "identical-loop",
+			content: "Same read -> bash cycle repeated 3 times. Change the args or stop.",
+		});
+	});
+
 	it("steers on near-duplicate bash without progress and respects the finish-check gate", () => {
 		setProgressStallSteerSuppressed(false);
 		const harness = createFactoryHarness();
