@@ -12,6 +12,11 @@ export const PROGRESS_STALL_LOW_BUDGET_FRACTION = 0.2;
 const FILE_MUTATING_TOOLS: ReadonlySet<string> = new Set(["edit", "write"]);
 const BASH_LIKE_TOOLS: ReadonlySet<string> = new Set(["bash", "shell"]);
 const TOKEN_RE = /[A-Za-z_]{2,}|\d+/g;
+const ISO_TIMESTAMP_RE = /\b\d{4}-\d{2}-\d{2}[t ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:z|[+-]\d{2}:?\d{2})?/g;
+const TMP_PATH_RE = /\/tmp\/[^\s:'"(),;[\]{}]+/g;
+const HEX_ADDR_RE = /\b0x[0-9a-f]+\b/g;
+const LINE_COL_RE = /:\d+(?::\d+)?/g;
+const STANDALONE_NUM_RE = /\b\d+\b/g;
 
 export interface StallRecord extends LoopRecord {
 	/** Set after a successful edit/write tool_result. */
@@ -98,20 +103,39 @@ function stableJson(value: unknown): string {
 	return `{${entries.map(([key, nested]) => `${JSON.stringify(key)}:${stableJson(nested)}`).join(",")}}`;
 }
 
-/** Prior `noProgressAfter` calls before `latestIndex` show no successful edit/write. */
+/** Normalize volatile error details (timestamps, hex, /tmp paths, line:col, numbers) for recurrence checks. */
+export function normalizeErrorSummary(text: string): string {
+	return text
+		.toLowerCase()
+		.replace(ISO_TIMESTAMP_RE, "<ts>")
+		.replace(TMP_PATH_RE, "/tmp")
+		.replace(HEX_ADDR_RE, "0x")
+		.replace(LINE_COL_RE, ":n")
+		.replace(STANDALONE_NUM_RE, "n")
+		.replace(/\s+/g, " ")
+		.trim()
+		.slice(0, 200);
+}
+
+/** Prior `noProgressAfter` calls before `latestIndex` show no successful edit/write or repeat one error 3+ times. */
 function hasNoProgress(records: readonly StallRecord[], latestIndex: number, noProgressAfter: number): boolean {
 	if (latestIndex < noProgressAfter) return false;
 	const start = latestIndex - noProgressAfter;
 	let fileMutations = 0;
-	const errorSummaries: string[] = [];
+	const errorCounts = new Map<string, number>();
 	for (let index = start; index < latestIndex; index += 1) {
 		const record = records[index];
 		if (!record) continue;
 		if (record.fileMutated) fileMutations += 1;
-		if (record.errorSummary) errorSummaries.push(record.errorSummary);
+		if (record.errorSummary) {
+			const normalized = normalizeErrorSummary(record.errorSummary);
+			if (normalized) errorCounts.set(normalized, (errorCounts.get(normalized) ?? 0) + 1);
+		}
 	}
 	if (fileMutations === 0) return true;
-	if (errorSummaries.length >= 3 && new Set(errorSummaries).size === 1) return true;
+	for (const count of errorCounts.values()) {
+		if (count >= 3) return true;
+	}
 	return false;
 }
 

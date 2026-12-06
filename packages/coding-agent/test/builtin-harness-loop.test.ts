@@ -301,6 +301,58 @@ describe("identical-loop built-in factory", () => {
 		run("g", 40);
 		expect(stalls().length).toBeGreaterThan(0);
 	});
+
+	it("steers when normalized bash errors recur 3+ times alongside edits and an unrelated error", () => {
+		setProgressStallSteerSuppressed(false);
+		const harness = createFactoryHarness();
+		identicalLoop(harness.omk, { remainingBudgetFraction: () => 0.5 });
+
+		const emitEdit = (id: string) => {
+			const call = { type: "tool_call", toolCallId: id, toolName: "edit", input: { path: `${id}.ts` } };
+			harness.fire("tool_call", call);
+			harness.fire("tool_result", {
+				type: "tool_result",
+				toolCallId: id,
+				toolName: "edit",
+				input: call.input,
+				content: [{ type: "text", text: "ok" }],
+				isError: false,
+				details: undefined,
+			});
+		};
+		const emitBash = (id: string, index: number, errorText?: string) => {
+			const call = {
+				type: "tool_call",
+				toolCallId: id,
+				toolName: "bash",
+				input: { command: `python3 -c "import re, json; print(${index}); json.load(open('/app/re.json'))"` },
+			};
+			harness.fire("tool_call", call);
+			harness.fire("tool_result", {
+				type: "tool_result",
+				toolCallId: id,
+				toolName: "bash",
+				input: call.input,
+				content: [{ type: "text", text: errorText ?? "ok" }],
+				isError: Boolean(errorText),
+				details: undefined,
+			});
+		};
+
+		emitEdit("e-1");
+		emitBash("b-0", 0, "Unrelated transient network hiccup 503");
+		emitEdit("e-2");
+		emitBash("b-1", 1, "[2026-12-06T21:00:01.100Z] AssertionError at /tmp/run-1/test.py:10:2 (0x1a2b)");
+		emitEdit("e-3");
+		emitBash("b-2", 2, "[2026-12-06T21:00:05.250Z] AssertionError at /tmp/run-2/test.py:44:9 (0x3c4d)");
+		emitEdit("e-4");
+		emitBash("b-3", 3, "[2026-12-06T21:00:09.900Z] AssertionError at /tmp/run-3/test.py:77:1 (0x5e6f)");
+		for (let i = 4; i <= 8; i += 1) emitBash(`b-${i}`, i);
+
+		expect(
+			harness.messages.some((message) => (message as { customType?: string }).customType === "progress-stall"),
+		).toBe(true);
+	});
 });
 
 describe("prompt-preset built-in factory", () => {

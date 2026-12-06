@@ -1,4 +1,6 @@
 // allow: SIZE_OK - legacy safety rules table; this change only preserves existing typed behavior.
+import { classifyShellExfilOrPipe } from "./command-safety-exfil.ts";
+
 export type CommandRisk = "block" | "confirm" | "allow";
 
 export interface CommandVerdict {
@@ -12,11 +14,7 @@ interface CommandPrefixResult {
 	privilege: string | undefined;
 }
 
-const RISK_RANK: Readonly<Record<CommandRisk, number>> = {
-	allow: 0,
-	confirm: 1,
-	block: 2,
-};
+const RISK_RANK: Readonly<Record<CommandRisk, number>> = { allow: 0, confirm: 1, block: 2 };
 
 const PRIVILEGE_COMMANDS = new Set(["sudo", "su", "doas", "pkexec"]);
 const SUDO_OPTIONS_WITH_VALUE = new Set([
@@ -711,6 +709,8 @@ function classifySingleCommand(command: string, depth: number): CommandVerdict {
 }
 
 function classifyShellCommandInternal(command: string, depth: number): CommandVerdict {
+	const exfil = classifyShellExfilOrPipe(command, extractCommandSubstitutions(command));
+	if (exfil) return exfil;
 	let selected = classifySingleCommand(command, depth);
 	for (const segment of splitShellCommands(command)) {
 		const candidate = classifySingleCommand(segment, depth);

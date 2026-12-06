@@ -1,4 +1,4 @@
-export const PROMPT_PRESET_IDS = ["kimi", "kimi-k3", "glm", "grok", "claude", "gpt-6-astra"] as const;
+export const PROMPT_PRESET_IDS = ["kimi", "kimi-k3", "glm", "grok", "claude", "gemini", "gpt-6-astra"] as const;
 
 export type PromptPresetId = (typeof PROMPT_PRESET_IDS)[number];
 
@@ -57,6 +57,15 @@ const PRESETS: Record<PromptPresetId, PromptPreset> = {
 			"Use tools for repository facts; base conclusions on observed files and command output.",
 		],
 	},
+	gemini: {
+		id: "gemini",
+		guidelines: [
+			"Batch independent read-only inspections in parallel instead of issuing sequential single-file calls.",
+			"Inspect existing files and uncommitted changes before editing, and preserve unrelated modifications.",
+			"Make the smallest complete change that addresses the root cause, avoiding speculative abstractions.",
+			"Verify code and CLI changes against real commands or outputs before reporting completion.",
+		],
+	},
 };
 
 const MATCHERS: ReadonlyArray<{ readonly id: PromptPresetId; readonly pattern: RegExp }> = [
@@ -65,6 +74,7 @@ const MATCHERS: ReadonlyArray<{ readonly id: PromptPresetId; readonly pattern: R
 	{ id: "glm", pattern: /glm|zai|zhipu/i },
 	{ id: "grok", pattern: /grok|xai/i },
 	{ id: "claude", pattern: /(^|[/_.:-])(claude|anthropic)([/_.:-]|$)/i },
+	{ id: "gemini", pattern: /(^|[/_.:-])gemini([/_.:-]|$)/i },
 ];
 
 export function resolvePromptPreset(modelId: string | undefined): PromptPreset | undefined {
