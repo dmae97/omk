@@ -144,7 +144,14 @@ describe("prompt presets", () => {
 		const claudePreset = resolvePromptPreset("claude-sonnet-4-5");
 		expect(claudePreset?.id).toBe("claude");
 		expect(claudePreset?.guidelines.join(" ")).not.toMatch(/refusal|bypass|safety|harmful|malware/i);
-		expect(resolvePromptPreset("unrelated-model")).toBeUndefined();
+		for (const modelId of ["gemini-2.5-pro", "google/gemini-3-pro", "antigravity/gemini-4-neon"]) {
+			const preset = resolvePromptPreset(modelId);
+			expect(preset?.id, modelId).toBe("gemini");
+			expect(preset?.guidelines.length, modelId).toBeGreaterThanOrEqual(3);
+		}
+		for (const modelId of ["mygemini-1", "geminid-pro", "unrelated-model"]) {
+			expect(resolvePromptPreset(modelId), modelId).toBeUndefined();
+		}
 	});
 });
 

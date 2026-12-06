@@ -2,6 +2,7 @@ import type { LoopDetection } from "../../identical-loop.ts";
 import {
 	detectProgressStall,
 	isFileMutatingTool,
+	normalizeErrorSummary,
 	PROGRESS_STALL_LOW_BUDGET_FRACTION,
 	PROGRESS_STALL_STEER_EVERY,
 	PROGRESS_STALL_WINDOW,
@@ -28,7 +29,7 @@ function errorSummaryFromContent(content: readonly { type: string; text?: string
 		.join("\n")
 		.trim();
 	if (!text) return undefined;
-	return text.slice(0, 200);
+	return normalizeErrorSummary(text) || undefined;
 }
 
 export default function identicalLoop(omk: ExtensionAPI, options: IdenticalLoopOptions = {}): void {

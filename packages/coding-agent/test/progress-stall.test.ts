@@ -3,6 +3,7 @@ import {
 	detectProgressStall,
 	nearDuplicateSignature,
 	normalizeBashCommand,
+	normalizeErrorSummary,
 	PROGRESS_STALL_WINDOW,
 	type StallRecord,
 	signatureSimilarity,
@@ -33,6 +34,18 @@ describe("progress-stall normalizer", () => {
 			bash(`python3 << 'PY'\nimport json, re\npairs=json.load(open("/app/re.json"))\nfen = "b-other"\nPY`),
 		);
 		expect(signatureSimilarity(a, b)).toBeGreaterThanOrEqual(0.65);
+	});
+
+	it("normalizes volatile error tokens idempotently and bounds length", () => {
+		const a = normalizeErrorSummary(
+			"[2026-12-06T21:38:59.123Z] TypeError at /tmp/run-11/app.ts:42:10 (ptr 0x7fff12ab, exit 1)",
+		);
+		const b = normalizeErrorSummary(
+			"[2026-12-07 04:05:06+09:00]  typeerror  at  /tmp/run-99/other.ts:88:3 (ptr 0xDEADBEEF, exit 2)",
+		);
+		expect(a).toBe(b);
+		expect(normalizeErrorSummary(a)).toBe(a);
+		expect(normalizeErrorSummary("x".repeat(300))).toHaveLength(200);
 	});
 });
 
@@ -74,6 +87,64 @@ describe("detectProgressStall", () => {
 				records.push(bash(`python3 -c "print(${index})"`));
 			}
 		}
+		expect(
+			detectProgressStall(records, {
+				windowSize: 32,
+				similarityThreshold: 0.65,
+				similarNeed: 6,
+				noProgressAfter: 12,
+			}),
+		).toBeUndefined();
+	});
+
+	it("steers when a normalized error recurs 3+ times despite file mutations and an unrelated error", () => {
+		const records: StallRecord[] = [
+			{ toolName: "edit", args: { path: "a.ts" }, fileMutated: true },
+			bash('python3 -c "import re, json; run(1)"', { errorSummary: "Warning: transient timeout 100ms" }),
+			{ toolName: "edit", args: { path: "a.ts" }, fileMutated: true },
+			bash('python3 -c "import re, json; run(2)"', {
+				errorSummary: "[2026-12-06T10:00:01Z] Fail at /tmp/a-1/x.py:12:4 addr 0x10ab code 1",
+			}),
+			{ toolName: "edit", args: { path: "a.ts" }, fileMutated: true },
+			bash('python3 -c "import re, json; run(3)"', {
+				errorSummary: "[2026-12-06T10:00:09Z] Fail at /tmp/b-2/y.py:99:8 addr 0x20cd code 2",
+			}),
+			{ toolName: "edit", args: { path: "a.ts" }, fileMutated: true },
+			bash('python3 -c "import re, json; run(4)"', {
+				errorSummary: "[2026-12-06T10:00:17Z] Fail at /tmp/c-3/z.py:5:1 addr 0x30ef code 3",
+			}),
+			bash('python3 -c "import re, json; run(5)"'),
+			bash('python3 -c "import re, json; run(6)"'),
+			bash('python3 -c "import re, json; run(7)"'),
+			bash('python3 -c "import re, json; run(8)"'),
+			bash('python3 -c "import re, json; run(9)"'),
+		];
+		expect(
+			detectProgressStall(records, {
+				windowSize: 32,
+				similarityThreshold: 0.65,
+				similarNeed: 6,
+				noProgressAfter: 12,
+			})?.kind,
+		).toBe("steer");
+	});
+
+	it("does not steer with file mutations when errors are distinct or repeat fewer than 3 times", () => {
+		const records: StallRecord[] = [
+			{ toolName: "edit", args: { path: "a.ts" }, fileMutated: true },
+			bash('python3 -c "import re, json; run(1)"', { errorSummary: "Error alpha at /tmp/a/x.py:1" }),
+			bash('python3 -c "import re, json; run(2)"', { errorSummary: "Error alpha at /tmp/b/y.py:2" }),
+			bash('python3 -c "import re, json; run(3)"', { errorSummary: "Error beta at /tmp/c/z.py:3" }),
+			bash('python3 -c "import re, json; run(4)"', { errorSummary: "Error gamma at /tmp/d/w.py:4" }),
+			bash('python3 -c "import re, json; run(5)"'),
+			bash('python3 -c "import re, json; run(6)"'),
+			bash('python3 -c "import re, json; run(7)"'),
+			bash('python3 -c "import re, json; run(8)"'),
+			bash('python3 -c "import re, json; run(9)"'),
+			bash('python3 -c "import re, json; run(10)"'),
+			bash('python3 -c "import re, json; run(11)"'),
+			bash('python3 -c "import re, json; run(12)"'),
+		];
 		expect(
 			detectProgressStall(records, {
 				windowSize: 32,
