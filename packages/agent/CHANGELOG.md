@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.5] - 2026-12-07
+
+### Added
+
+- Unit tests for `copyDagSchedulePlan` and `copyDagClaimEntries` (`test/tool-dag-plan-copy.test.ts`). The version moves to 3.0.5 in lockstep with the other OMK packages.
+
 ## [3.0.4] - 2026-12-04
 
 ### Changed
