@@ -6,8 +6,10 @@
 </p>
 
 <p align="center">
-  An open-source AI coding agent for your terminal: switch models in one
-  session, add subagents when needed, and finish a goal only when your own check passes.
+  An open-source, MIT-licensed AI coding agent CLI and terminal IDE workspace: switch models
+  (Claude, Codex, Gemini, Grok, Kimi, GLM, DeepSeek, or local Ollama/vLLM) in one session,
+  add subagents when needed, run bash in a fail-closed OS sandbox, and finish a goal only when
+  your own check passes.
 </p>
 
 <p align="center">
@@ -29,7 +31,7 @@
 <p align="center">
   <a href="#60-second-start">60-second start</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#omkcontrol">TUI workspace (v3.0.0)</a> ·
+  <a href="#omkcontrol">TUI workspace (3.0.x)</a> ·
   <a href="#what-runs-by-default">Default or opt-in?</a> ·
   <a href="#context-cache-and-memory">Context &amp; memory</a> ·
   <a href="#evidence-and-limits">Evidence and limits</a> ·
@@ -40,8 +42,8 @@
   <a href="#sponsor">Sponsor</a>
 </p>
 
-<!-- Community PR authors: non-owner, non-bot accounts with a pull request directly in dmae97/omk.
-     Include open, merged, and closed PRs; keep the profiles in alphabetical order. -->
+<!-- Community PR authors: non-owner, non-bot accounts with merged pull requests directly in dmae97/omk.
+     Featured 6x4 grid: top 24 contributors selected by merged PR count then latest merge date, ordered alphabetically. -->
 <h2 align="center">Built with our community</h2>
 
 <p align="center">
@@ -52,49 +54,50 @@
 <table align="center">
   <tr>
     <td align="center"><a href="https://github.com/2409324124"><img src="https://avatars.githubusercontent.com/u/89211418?v=4" width="68" height="68" alt="@2409324124" /><br /><sub><strong>2409324124</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/4sapp"><img src="https://avatars.githubusercontent.com/u/292915970?v=4" width="68" height="68" alt="@4sapp" /><br /><sub><strong>4sapp</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/5UM-4N"><img src="https://avatars.githubusercontent.com/u/296487808?v=4" width="68" height="68" alt="@5UM-4N" /><br /><sub><strong>5UM-4N</strong></sub></a></td>
     <td align="center"><a href="https://github.com/Abhinav3499"><img src="https://avatars.githubusercontent.com/u/143208042?v=4" width="68" height="68" alt="@Abhinav3499" /><br /><sub><strong>Abhinav3499</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/AndreIsraelAO"><img src="https://avatars.githubusercontent.com/u/209568354?v=4" width="68" height="68" alt="@AndreIsraelAO" /><br /><sub><strong>AndreIsraelAO</strong></sub></a></td>
     <td align="center"><a href="https://github.com/anhnt256"><img src="https://avatars.githubusercontent.com/u/19179293?v=4" width="68" height="68" alt="@anhnt256" /><br /><sub><strong>anhnt256</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/AnushreeKasturi"><img src="https://avatars.githubusercontent.com/u/219416439?v=4" width="68" height="68" alt="@AnushreeKasturi" /><br /><sub><strong>AnushreeKasturi</strong></sub></a></td>
     <td align="center"><a href="https://github.com/arrafipd"><img src="https://avatars.githubusercontent.com/u/125668433?v=4" width="68" height="68" alt="@arrafipd" /><br /><sub><strong>arrafipd</strong></sub></a></td>
   </tr>
   <tr>
-    <td align="center"><a href="https://github.com/dannyward630"><img src="https://avatars.githubusercontent.com/u/71604164?v=4" width="68" height="68" alt="@dannyward630" /><br /><sub><strong>dannyward630</strong></sub></a></td>
     <td align="center"><a href="https://github.com/HangMine"><img src="https://avatars.githubusercontent.com/u/32837290?v=4" width="68" height="68" alt="@HangMine" /><br /><sub><strong>HangMine</strong></sub></a></td>
     <td align="center"><a href="https://github.com/imsurya26"><img src="https://avatars.githubusercontent.com/u/219236223?v=4" width="68" height="68" alt="@imsurya26" /><br /><sub><strong>imsurya26</strong></sub></a></td>
     <td align="center"><a href="https://github.com/joshuaallgaier2-cmd"><img src="https://avatars.githubusercontent.com/u/285511128?v=4" width="68" height="68" alt="@joshuaallgaier2-cmd" /><br /><sub><strong>joshuaallgaier2-cmd</strong></sub></a></td>
     <td align="center"><a href="https://github.com/laozhej"><img src="https://avatars.githubusercontent.com/u/104217479?v=4" width="68" height="68" alt="@laozhej" /><br /><sub><strong>laozhej</strong></sub></a></td>
     <td align="center"><a href="https://github.com/lj1166"><img src="https://avatars.githubusercontent.com/u/187236931?v=4" width="68" height="68" alt="@lj1166" /><br /><sub><strong>lj1166</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/md1qamar"><img src="https://avatars.githubusercontent.com/u/316844715?v=4" width="68" height="68" alt="@md1qamar" /><br /><sub><strong>md1qamar</strong></sub></a></td>
   </tr>
   <tr>
-    <td align="center"><a href="https://github.com/mikeytenji"><img src="https://avatars.githubusercontent.com/u/316991671?v=4" width="68" height="68" alt="@mikeytenji" /><br /><sub><strong>mikeytenji</strong></sub></a></td>
     <td align="center"><a href="https://github.com/Muhtasim-Munif-Fahim"><img src="https://avatars.githubusercontent.com/u/204097607?v=4" width="68" height="68" alt="@Muhtasim-Munif-Fahim" /><br /><sub><strong>Muhtasim-Munif-Fahim</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/nova-loop"><img src="https://avatars.githubusercontent.com/u/332996007?v=4" width="68" height="68" alt="@nova-loop" /><br /><sub><strong>nova-loop</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/pemalama12"><img src="https://avatars.githubusercontent.com/u/221099317?v=4" width="68" height="68" alt="@pemalama12" /><br /><sub><strong>pemalama12</strong></sub></a></td>
     <td align="center"><a href="https://github.com/prascli"><img src="https://avatars.githubusercontent.com/u/11029197?v=4" width="68" height="68" alt="@prascli" /><br /><sub><strong>prascli</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/rishav-raj-genx"><img src="https://avatars.githubusercontent.com/u/258543216?v=4" width="68" height="68" alt="@rishav-raj-genx" /><br /><sub><strong>rishav-raj-genx</strong></sub></a></td>
     <td align="center"><a href="https://github.com/sanketpatel32"><img src="https://avatars.githubusercontent.com/u/77952740?v=4" width="68" height="68" alt="@sanketpatel32" /><br /><sub><strong>sanketpatel32</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/Shellghostt"><img src="https://avatars.githubusercontent.com/u/144815351?v=4" width="68" height="68" alt="@Shellghostt" /><br /><sub><strong>Shellghostt</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/shoaibriazdev"><img src="https://avatars.githubusercontent.com/u/334688131?v=4" width="68" height="68" alt="@shoaibriazdev" /><br /><sub><strong>shoaibriazdev</strong></sub></a></td>
   </tr>
   <tr>
-    <td align="center"><a href="https://github.com/Shellghostt"><img src="https://avatars.githubusercontent.com/u/144815351?v=4" width="68" height="68" alt="@Shellghostt" /><br /><sub><strong>Shellghostt</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/shishir2305"><img src="https://avatars.githubusercontent.com/u/87112493?v=4" width="68" height="68" alt="@shishir2305" /><br /><sub><strong>shishir2305</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/shoaibriazdev"><img src="https://avatars.githubusercontent.com/u/334688131?v=4" width="68" height="68" alt="@shoaibriazdev" /><br /><sub><strong>shoaibriazdev</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/sSenkuuu"><img src="https://avatars.githubusercontent.com/u/357124058?v=4" width="68" height="68" alt="@sSenkuuu" /><br /><sub><strong>sSenkuuu</strong></sub></a></td>
     <td align="center"><a href="https://github.com/Sudhakar7J"><img src="https://avatars.githubusercontent.com/u/35969068?v=4" width="68" height="68" alt="@Sudhakar7J" /><br /><sub><strong>Sudhakar7J</strong></sub></a></td>
-    <td align="center"><a href="https://github.com/Unluckyathecking"><img src="https://avatars.githubusercontent.com/u/111193970?v=4" width="68" height="68" alt="@Unluckyathecking" /><br /><sub><strong>Unluckyathecking</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/tarekooooooo"><img src="https://avatars.githubusercontent.com/u/184158101?v=4" width="68" height="68" alt="@tarekooooooo" /><br /><sub><strong>tarekooooooo</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/TariQMah"><img src="https://avatars.githubusercontent.com/u/21140774?v=4" width="68" height="68" alt="@TariQMah" /><br /><sub><strong>TariQMah</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/techkayacodes"><img src="https://avatars.githubusercontent.com/u/74741855?v=4" width="68" height="68" alt="@techkayacodes" /><br /><sub><strong>techkayacodes</strong></sub></a></td>
+    <td align="center"><a href="https://github.com/YashSensei"><img src="https://avatars.githubusercontent.com/u/161052966?v=4" width="68" height="68" alt="@YashSensei" /><br /><sub><strong>YashSensei</strong></sub></a></td>
   </tr>
 </table>
 
 <p align="center">
-  <sub>Open, merged, and closed pull requests · <a href="https://github.com/dmae97/omk/pulls?q=is%3Apr">Explore OMK pull requests</a></sub>
+  <sub>24 featured merged PR contributors (of 34 community pull request authors) · <a href="https://github.com/dmae97/omk/pulls?q=is%3Apr">Explore all OMK pull requests</a> · <a href="https://github.com/dmae97/omk/graphs/contributors">All contributors</a></sub>
 </p>
 
 <p align="center">
   <img
     src="readmeasset/omk-ide-tui.png"
-    alt="OMK v3.0.0 terminal IDE workspace with default-on left Files sidebar, Paper Academic status header, read-only /plan mode, and line-numbered code preview drawer"
+    alt="OMK 3.0.x open-source terminal IDE workspace showing the left repository Files sidebar, Paper Academic status header, read-only /plan mode, and line-numbered code preview drawer"
     width="100%"
   />
   <br />
-  <sub>Terminal IDE workspace in OMK v3.0.0: default-on repository file explorer, line-numbered preview drawer, mouse wheel transcript scrolling, and read-only <code>/plan</code> mode.</sub>
+  <sub>Terminal IDE workspace in OMK 3.0.x: default-on repository file explorer, line-numbered preview drawer with secret-file blocking, mouse wheel transcript scrolling, and read-only <code>/plan</code> mode.</sub>
 </p>
 
 <!-- TODO: terminal demo GIF goes here (install, `omk`, a `/goal verify` run passing).
@@ -138,8 +141,10 @@ Then, inside OMK, give it a goal and name the check:
 ```
 
 OMK asks you to approve the command, runs it, and runs it again after each
-settled turn. The goal completes only when it exits 0. Swap `npm test` for your
-project's own check.
+settled turn. The goal completes only when it exits 0 on the current workspace.
+Add `--lock-tests` (for example `/goal verify --lock-tests npm test`) to hash
+test files at approval time and reject completion if any locked test changed.
+Swap `npm test` for your project's own check.
 
 `omk doctor` checks the runtime, credentials, model and sandbox if the first run
 fails. Windows builds and setup details are in [Quick start](#quick-start).
@@ -152,11 +157,13 @@ If omk helps you, a ⭐ on GitHub helps other people find it.
 | :--- | :--- | :--- |
 | Keep the work in your terminal and repository. | Switch providers and models in one session. | Define a check before a goal can complete. |
 
-OMK is a lightweight, MIT-licensed AI coding agent for your terminal, written in
-TypeScript. Switch models in one session, add subagents when you need them, and
-mark a goal done only when your own check passes. It is a standalone CLI, so it
-can serve as an open-source alternative to a single-provider agent such as
-Claude Code.
+OMK (Open Multi-Agent Kit) is a lightweight, MIT-licensed open-source AI coding
+agent CLI and terminal IDE workspace written in TypeScript. Switch between
+subscription providers, API keys, and local models in one session, run built-in
+bash inside a fail-closed OS sandbox, add subagents when a task needs them, and
+complete a goal only when your own acceptance check passes. As a standalone
+provider-neutral CLI, it serves as an open-source alternative to single-provider
+terminal agents such as Claude Code or Codex CLI.
 
 An AI saying “done” is not an acceptance check. With `/goal verify`, you choose
 the command that checks your goal. OMK runs it after each settled turn and
@@ -184,11 +191,31 @@ required for your first task.
 
 ### At a glance
 
-- **Done means a passing check.** `/goal verify <command>` completes a goal only when your check passes on the current workspace.
-- **One session, many models.** Switch with `/model` mid-conversation; resume later with `/resume` or `omk -c`.
-- **Sandboxed by default.** Built-in bash runs under `sandbox-exec` or `bwrap`, without network, and fails closed.
-- **Opt-in power.** Subagents, MCP servers, skills and extensions load only when you configure them.
-- **Honest evidence.** Claims below link to the docs that back them, and the limits are stated next to them.
+- **Done means a passing check.** `/goal verify <command>` completes a goal only when your check passes on the current workspace, and `--lock-tests` blocks completion if locked test files were modified.
+- **One session, many models.** Switch providers mid-conversation with `/model` across Claude, Codex, Gemini, Grok, Kimi, GLM, DeepSeek, or local models; resume later with `/resume` or `omk -c`.
+- **Sandboxed by default.** Built-in local bash runs under `sandbox-exec` (macOS) or `bwrap` (Linux) with no network, write scoping, built-in destructive command guards, and fail-closed startup.
+- **Terminal IDE workspace.** Built-in repository file explorer (`Ctrl+B`), line-numbered code preview drawer with secret-file blocking, mouse-wheel transcript scrolling, and read-only `/plan` mode.
+- **Opt-in power.** Subagents, MCP servers, agent skills, and extensions load only when you configure them; bare `omk` launches do not rewrite repository files.
+- **Honest evidence.** Claims below link to the docs and tests that back them, with scope limits stated next to every metric.
+
+### Who OMK is for
+
+| Developer workflow | How OMK fits | Where to start |
+| --- | --- | --- |
+| **Multi-model terminal coding** | Plan with one provider, implement with another, and review with a third without leaving the session or rewriting tool config | `/login`, `omk provider adopt`, `/model` |
+| **Verification-gated engineering** | Turn "looks fixed" into an executable check that re-runs after every settled turn and refuses completion when locked tests change | `/goal verify --lock-tests <cmd>`, `omk run` |
+| **Security-conscious local work** | Run built-in local bash inside `sandbox-exec`/`bwrap` without network, block `.git/config` and `.git/hooks/**` edits, and install with `--ignore-scripts` | `omk doctor`, [Sandbox setup](packages/coding-agent/docs/sandbox-setup.md) |
+| **Custom agent & SDK builders** | Compose subagents, MCP servers, skills, extensions, and typed run contracts on MIT-licensed TypeScript packages | [SDK](packages/coding-agent/docs/sdk.md), [Extensions](packages/coding-agent/docs/extensions.md) |
+
+### OMK vs typical single-provider coding CLIs
+
+| Capability | OMK (3.0.x) | Typical single-provider CLI |
+| --- | --- | --- |
+| **Model & provider lock-in** | Provider-neutral: switch subscriptions, API keys, and local OpenAI-compatible servers in one session via `/model` | Tied to one vendor's models and billing |
+| **Completion contract** | Opt-in `/goal verify [--lock-tests]` checks workspace state and fails on stale receipts or locked-test edits | Relies on model self-reported completion unless wrapped externally |
+| **Local shell sandbox** | Fail-closed `sandbox-exec` / `bwrap` with network disabled by default, plus built-in command-safety gate | Varies by tool; often relies on prompt approval without OS isolation |
+| **Terminal workspace** | Built-in file tree sidebar, secret-guarded preview drawer, scrollable history, and read-only `/plan` | Single linear chat pane |
+| **License & extensibility** | MIT-licensed TypeScript monorepo (`omk-ai`, `omk-agent-core`, `omk-protocol`, `omk-tui`, MCP, skills, extensions) | Often closed source or single-runtime |
 
 ```mermaid
 flowchart TD
@@ -225,9 +252,11 @@ omk
 
 Or run `npx --ignore-scripts open-multi-agent-kit` without a global install.
 
-1. On a first run OMK opens `/login` for you: sign in with a subscription or an
-   API key. An existing Claude Code or Codex CLI login can be reused with
-   `omk provider adopt`.
+1. On a first run OMK opens `/login` for you: sign in with a subscription
+   (Codex, Claude, GitHub Copilot, xAI Grok, Devin CLI), an API key (Anthropic,
+   OpenAI, Google Gemini, xAI, DeepSeek, Kimi, GLM/ZAI, NVIDIA NIM, OpenCode),
+   or a local OpenAI-compatible model (Ollama, vLLM). An existing Claude Code or
+   Codex CLI login can be reused with `omk provider adopt`.
 2. Run `/model` to choose another available model at any time.
 3. Try a read-only first task:
 
@@ -271,7 +300,7 @@ answer.
 | Tool-call scheduling | `dag-v2` schedules resource conflicts within the agent loop; it does not launch a team | [Runtime algorithms](packages/coding-agent/docs/runtime-algorithms.md#tool-scheduling-and-settlement) |
 | Subagents | Optional extension; load it and supply agent definitions | [Subagent setup and examples](packages/coding-agent/examples/extensions/subagent/README.md) |
 | MCP servers, extra skills and extensions | Require configured servers or installed resources | [MCP](packages/coding-agent/docs/mcp.md), [skills](packages/coding-agent/docs/skills.md), [extensions](packages/coding-agent/docs/extensions.md) |
-| Durable goals | Built in; `/goal <objective>` continues after each settled turn, up to 8 rounds. With `/goal verify <command>` the goal completes only when that check passes on the current workspace | [Acceptance checks](packages/coding-agent/docs/run-protocol.md#acceptance-checks) |
+| Durable goals | Built in; `/goal <objective>` continues after each settled turn, up to 8 rounds. With `/goal verify [--lock-tests] <command>` the goal completes only when that check passes on the current workspace without modifying locked test files; opt-in `OMK_GOAL_RESUME_PREFLIGHT=1` checks drift before resume | [Acceptance checks](packages/coding-agent/docs/run-protocol.md#acceptance-checks) |
 | Protocol verification and advisory judging | Explicit API/workflow opt-in; not a gate on ordinary prompts | [Run protocol](packages/coding-agent/docs/run-protocol.md) |
 | Verified runs (`omk run`) | Opt-in CLI and SDK on Linux with `bwrap`; runs an approved command in an isolated copy, checks the result, and supports resume, cancel and cleanup | [Verified run](packages/coding-agent/docs/verified-run.md) |
 | Context budgeting | Off by default | [Settings](packages/coding-agent/docs/settings.md#context-budget) |
@@ -404,9 +433,9 @@ Method, per-difficulty results, audit and reproduction notes:
 
 ## OMK//CONTROL
 
-OMK 3.0.0 turns the interactive terminal into a multi-pane IDE workspace with Paper Academic hairline framing, a default-on left repository file explorer, mouse wheel transcript scrolling, and built-in planning and worktree commands.
+OMK 3.0.x turns the interactive terminal into a multi-pane IDE workspace with Paper Academic hairline framing, a default-on left repository file explorer, mouse wheel transcript scrolling, and built-in planning and worktree commands.
 
-| TUI surface (v3.0.0) | What changed | Keys, commands & opt-outs |
+| TUI surface (3.0.x) | What changed | Keys, commands & opt-outs |
 | --- | --- | --- |
 | **Left Files sidebar** | Default-on repository tree (`FilesSidebarComponent`) with recursive search across collapsed folders, live filter selection, and one-key `@path` insertion | `Ctrl+B` / `Alt+B` toggle, `Alt+E` focus, `/files <query>`, `Tab` / `Space` / `@` insert, `OMK_FILES_SIDEBAR=0` opt-out |
 | **Code preview drawer** | Scrollable line-numbered file preview (`FilePreviewDrawerComponent`) with `L`-range header; blocks escaping symlinks and secret files (`.env*`, `.npmrc`, `.netrc`, private keys, keystores) | `Enter` open preview, `↑`/`↓` or wheel scroll, `Enter`/`Space` insert path, `Esc` close |
@@ -447,11 +476,14 @@ deterministic ties; it is not an automatic TUI judge.
 
 ## Verification boundary
 
-`AgentSession` built-in local bash uses OS sandbox enforcement by default:
-`sandbox-exec` on macOS and `bwrap` plus unprivileged user namespaces on Linux.
-Local shell spawns restrict writes to the workspace and OS temporary directory,
-disable network access, and fail closed with `sandbox.backend_missing` when an
-enforcement backend is unavailable.
+`AgentSession` built-in local bash combines OS sandbox enforcement with a
+built-in command-safety gate by default: `sandbox-exec` on macOS and `bwrap`
+plus unprivileged user namespaces on Linux. Local shell spawns restrict writes
+to the workspace and OS temporary directory, disable network access, and fail
+closed with `sandbox.backend_missing` when an enforcement backend is
+unavailable. Built-in file tools also refuse writes to `.git/config` and
+`.git/hooks/**`, and the TUI preview drawer blocks escaping symlinks and secret
+files (`.env*`, `.npmrc`, `.netrc`, private keys, keystores).
 
 This is **not** read-confidentiality or whole-process containment. Other file
 tools, extension and custom-tool code, injected or remote `BashOperations`, and
@@ -462,12 +494,19 @@ cannot treat missing required evidence as a verified result.
 
 ## Providers
 
+OMK is provider-neutral through `omk-ai`: connect subscriptions (Codex, Claude
+Pro/Max, GitHub Copilot, native xAI Grok, Devin CLI), API keys (Anthropic,
+OpenAI, Google Gemini, xAI, DeepSeek, Kimi, GLM/ZAI, NVIDIA NIM, OpenCode
+Zen/Go), or local OpenAI-compatible servers (Ollama, vLLM) and switch models
+with `/model` inside one session.
+
 <details>
 <summary>Provider integrations and published packages</summary>
 
 OMK keeps routing separate from control and evidence. Codex, Claude Code,
-OpenCode Zen/Go, Kimi, GLM/ZAI, native xAI/Grok, NVIDIA NIM, and local providers
-can participate through `omk-ai` while the run contract stays stable.
+Google Gemini, OpenCode Zen/Go, Kimi, GLM/ZAI, DeepSeek, native xAI/Grok,
+Devin CLI, NVIDIA NIM, and local OpenAI-compatible providers can participate
+through `omk-ai` while the run contract stays stable.
 
 Native `xai` keeps subscription OAuth and `XAI_API_KEY` billing separate. See
 [provider setup](packages/coding-agent/docs/providers.md),
@@ -484,14 +523,16 @@ Native `xai` keeps subscription OAuth and `XAI_API_KEY` billing separate. See
 | [`omk-protocol`](packages/protocol) | Versioned run contracts and semantic reducers |
 | [`omk-adaptorch-wpl`](packages/adaptorch-wpl) | Work Packet Loop runtime |
 | [`omk-book-to-skill`](packages/book-to-skill) | Optional document-to-skill compiler |
+| [`omk-speak-like-you-eat`](packages/speak-like-you-eat) | Optional extension for plain-language companion rewrites |
 | [`omk-tui`](packages/tui) | Differential-rendered terminal UI library |
 
 ```bash
 npm install omk-agent-core
 npm install omk-ai
 npm install omk-protocol
-omk install npm:omk-book-to-skill@0.98.3
 npm install omk-tui
+omk install npm:omk-book-to-skill
+omk install npm:omk-speak-like-you-eat
 ```
 
 </details>
@@ -652,6 +693,36 @@ Not automatically. Subagents require setup, and verification must be part of
 the chosen workflow. Its result covers the declared checks, not all behavior. See
 [what runs by default](#what-runs-by-default) and [evidence and limits](#evidence-and-limits).
 
+### Which LLM providers and local models does OMK support?
+
+OMK supports OAuth subscriptions (ChatGPT Plus/Pro Codex, Claude Pro/Max, GitHub
+Copilot, native xAI Grok, Devin CLI), API keys (Anthropic, OpenAI, Google
+Gemini, xAI, DeepSeek, Kimi, GLM/ZAI, NVIDIA NIM, OpenCode), and custom
+OpenAI-compatible local servers such as Ollama and vLLM through `omk-ai`. Use
+`/login` or `omk provider adopt` to connect credentials, then switch models at
+any time with `/model` in the same session. See [Providers](packages/coding-agent/docs/providers.md).
+
+### How does `/goal verify` prevent false completion?
+
+When you set `/goal verify <command>`, OMK requires explicit approval for the
+command, re-runs it after each settled turn, and refuses to mark the goal
+complete unless it exits `0` on the current workspace. Any later workspace edit
+invalidates the prior receipt. With `--lock-tests` or `--lock <path>`, OMK
+hashes locked files at approval time and rejects completion if those files were
+changed. See [Acceptance checks](packages/coding-agent/docs/run-protocol.md#acceptance-checks).
+
+### How does OMK sandbox shell commands and protect secrets?
+
+Built-in local bash runs under `sandbox-exec` on macOS or `bwrap` on Linux with
+writes scoped to the workspace and temp directory, network disabled, and
+fail-closed startup when the backend is missing. Built-in file tools also block
+edits to `.git/config` and `.git/hooks/**`, and the TUI preview drawer refuses
+secret files such as `.env*`, `.npmrc`, `.netrc`, private keys, and keystores.
+Because extensions and the host OMK process still keep user permissions, use
+[containerization](packages/coding-agent/docs/containerization.md) for
+whole-process isolation. See [Verification boundary](#verification-boundary) and
+[Security](packages/coding-agent/docs/security.md).
+
 ## Release status and limitations
 
 > **OMK 3.0.x is the current release; the Rust core is still in progress.**
@@ -696,7 +767,7 @@ license notices remain required throughout the port.
 See the [migration guide](packages/coding-agent/docs/omk-2-migration.md),
 [Rust core plan](packages/coding-agent/docs/omk-2-rust-core.md) and
 [published milestone notes](https://github.com/dmae97/omk/releases/tag/v2.0.0) for the scope and gates.
-This status note was checked on 2026-11-21; it does not retag or republish 2.0.0.
+This status note was checked on 2026-12-07; it does not retag or republish 2.0.0.
 
 ## Recent releases
 
