@@ -1,5 +1,23 @@
 # Changelog
 
+## [3.0.5] - 2026-12-07
+
+### Added
+
+- Normalized recurring-error stall detection (`detectRecurringErrorStall`) in `progress-stall.ts`, wired into the built-in `identical-loop` extension so repeated tool failures with varying arguments trigger early stall recovery when normalized errors match.
+- Built-in command-safety floor rules (`command-safety-exfil.ts`) blocking remote pipe-to-shell downloads (`shell.pipe_to_shell`), destructive block-device/filesystem commands (`fs.block_device_destroy`), and HTTP secret/credential exfiltration (`secret.exfiltration`).
+- Dedicated `gemini` prompt preset in `prompt-preset.ts` for `google*` providers and Gemini models.
+- Unit test coverage for `parseGoalBudget`, `parseNativePhaseDeadline`, `filterSandboxEnv`, `normalizeToolNames`/`toolNameSetsEqual`, and verified-run work budget handling.
+
+### Changed
+
+- Updated root `README.md` with a 6×4 featured merged PR contributor grid, 3.0.x capabilities, `omk-speak-like-you-eat` package listing, and expanded FAQ/comparison guidance; cleaned up `SECURITY.md` upstream contact and sandbox wording.
+- Measured true first-frame rendering in `chat-windowing-bench.test.ts` and added repository `check:explicit-any` and `check:open-core` guards.
+
+### Fixed
+
+- `tool-pair-repair.ts` excludes tool results that precede any matching tool call from repair pairing.
+
 ## [3.0.4] - 2026-12-04
 
 ### Changed
