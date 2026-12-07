@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.0.6] - 2026-12-07
+
+### Fixed
+
+- Extracted `KeyboardProtocolNegotiator` so Primary DA closes the late-response capture window immediately and silent fallbacks expire cleanly after 500ms, preventing `Alt+[` lag and stray Kitty switches inside tmux; unrefed `ProcessTerminal` progress keepalive interval.
+- Fixed Hangul/CJK odd-column overlay alignment (`extractSegments` `strictBefore` and straddling right-half padding), UTF-16 surrogate pair splitting in `StdinBuffer`, ECMA-48 non-SGR CSI parsing in `extractAnsiCode`, and full-buffer `CURSOR_MARKER` stripping in `TUI`.
+- Unified `Input` and `Editor` paste sanitization (`paste-sanitize.ts`) with xterm `modifyOtherKeys` paste decoding and C1/DEL filtering; guarded `Input` at `width <= 2` and `TUI` zero-line clear counts.
+- Fixed `ResizeResync` in-place baseline aliasing, `matchesKey` duplicate `shift` branch, strict CSI checks for `isKeyRelease`/`isKeyRepeat`, narrow Hangul markdown table minimum column width floors, `SelectList`/`SettingsList` empty/narrow bounds and `SettingsList` `Focusable` forwarding, and `probeTmuxHyperlinks` `TMUX` env guard with `-t $TMUX_PANE`.
+
 ## [3.0.5] - 2026-12-07
 
 ### Changed
