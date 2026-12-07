@@ -1,4 +1,4 @@
-import { execSync, spawn } from "child_process";
+import { execFileSync, execSync, spawn } from "child_process";
 import { writeTerminalRaw } from "omk-tui";
 import { platform } from "os";
 import { isWaylandSession } from "./clipboard-image.ts";
@@ -8,7 +8,29 @@ type NativeClipboardExecOptions = {
 	input: string;
 	timeout: number;
 	stdio: ["pipe", "ignore", "ignore"];
+	windowsHide?: boolean;
 };
+
+function copyToWindowsClipboard(options: NativeClipboardExecOptions): void {
+	const winOptions: NativeClipboardExecOptions = { ...options, windowsHide: true };
+	// Prefer PowerShell Set-Clipboard with explicit UTF-8 stdin decoding over `clip`
+	// so non-ASCII text is not mangled by legacy OEM code pages; fall back to `clip`.
+	try {
+		execFileSync(
+			"powershell.exe",
+			[
+				"-NoProfile",
+				"-NonInteractive",
+				"-Command",
+				"[Console]::InputEncoding=[Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())",
+			],
+			winOptions,
+		);
+		return;
+	} catch {
+		execSync("clip", winOptions);
+	}
+}
 
 function copyToX11Clipboard(options: NativeClipboardExecOptions): void {
 	try {
@@ -77,7 +99,7 @@ export async function copyToClipboard(text: string): Promise<void> {
 				execSync("pbcopy", options);
 				copied = true;
 			} else if (p === "win32") {
-				execSync("clip", options);
+				copyToWindowsClipboard(options);
 				copied = true;
 			} else {
 				// Linux. Try Termux, Wayland, or X11 clipboard tools.

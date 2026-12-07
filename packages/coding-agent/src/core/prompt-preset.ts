@@ -46,7 +46,7 @@ const PRESETS: Record<PromptPresetId, PromptPreset> = {
 		id: "grok",
 		guidelines: [
 			"Deliver the artifact first. Do not narrate the rest as similar.",
-			"Keep user-facing prose Korean; leave code and API ids verbatim.",
+			"Match the user's language in prose; leave code and API ids verbatim.",
 		],
 	},
 	claude: {

@@ -16,8 +16,8 @@ import type { ReplayEventType } from "../types/evidence.ts";
 import { stripAnsi } from "../utils/ansi.ts";
 import { getShellConfig, sanitizeBinaryOutput } from "../utils/shell.ts";
 import type { BashResult } from "./bash-executor.ts";
-import { detectSandboxBackend } from "./sandbox/backend.ts";
 import { createDefaultBashSandboxPreflight, resolveBashSandboxMode } from "./sandbox/default-policy.ts";
+import { detectPlatformSandboxBackend } from "./sandbox/macos-probe.ts";
 import type { SandboxBackendStatus, SandboxMode } from "./sandbox/policy.ts";
 import type { BashOperations, BashSandboxPreflight } from "./tools/bash.ts";
 import { executeVerifiedBash } from "./verified-bash-adapter.ts";
@@ -88,7 +88,7 @@ export class SessionBashRuntime {
 		if (!preflight || preflight.policy.mode === "off" || preflight.backend) {
 			return preflight;
 		}
-		this.detectedBackend ??= detectSandboxBackend();
+		this.detectedBackend ??= detectPlatformSandboxBackend();
 		return { ...preflight, backend: this.detectedBackend };
 	}
 
@@ -106,7 +106,7 @@ export class SessionBashRuntime {
 			this.defaultSandboxPreflight = null;
 			return undefined;
 		}
-		this.detectedBackend ??= detectSandboxBackend();
+		this.detectedBackend ??= detectPlatformSandboxBackend();
 		// Root must cover the actual execution cwd (session manager), not just the
 		// session workspace: in-memory or RPC sessions can legitimately differ.
 		const preflight = createDefaultBashSandboxPreflight(

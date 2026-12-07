@@ -83,8 +83,7 @@ const TOOLS: Record<ManagedTool, ToolConfig> = {
 // Check if a command exists in PATH by trying to run it
 function commandExists(cmd: string): boolean {
 	try {
-		const result = spawnSync(cmd, ["--version"], { stdio: "pipe" });
-		// Check for ENOENT error (command not found)
+		const result = spawnSync(cmd, ["--version"], { stdio: "pipe", timeout: 5000, windowsHide: true });
 		return result.error === undefined || result.error === null;
 	} catch {
 		return false;

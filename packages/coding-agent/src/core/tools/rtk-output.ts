@@ -11,6 +11,15 @@ import { DEFAULT_MAX_BYTES } from "./truncate.ts";
 
 type RtkFilter = "vitest" | "tsc";
 const FILTER_TIMEOUT_MS = 2000;
+const missingRtkBinaries = new Set<string>();
+
+function rtkBinaryCacheKey(executable: string, pathEnv: string | undefined): string {
+	return `${executable}\0${pathEnv ?? ""}`;
+}
+
+export function resetMissingRtkCacheForTests(): void {
+	missingRtkBinaries.clear();
+}
 
 /** Narrow lexical opt-in, not command rewriting or a claim about test success. */
 export function rtkFilterForCommand(command: string): RtkFilter | undefined {
@@ -55,6 +64,9 @@ export async function filterRtkOutput(
 	if (!filter || !snapshot.fullOutputPath) return snapshot;
 	const fallback: OutputSnapshot = { ...snapshot, outputFilter: { name: "rtk", filter, status: "fallback" } };
 	const executable = process.env.OMK_RTK_PATH || "rtk";
+	const pathValue = process.env.PATH ?? process.env.Path;
+	const cacheKey = rtkBinaryCacheKey(executable, pathValue);
+	if (missingRtkBinaries.has(cacheKey)) return fallback;
 	let child: ReturnType<typeof spawn> | undefined;
 	let timer: NodeJS.Timeout | undefined;
 	let unusable = false;
@@ -71,7 +83,7 @@ export async function filterRtkOutput(
 			windowsHide: true,
 			// Pipe mode needs no credentials, session metadata or project configuration.
 			env: {
-				PATH: process.env.PATH,
+				PATH: pathValue,
 				SystemRoot: process.env.SystemRoot,
 				NO_COLOR: "1",
 				RTK_TELEMETRY_DISABLED: "1",
@@ -107,7 +119,9 @@ export async function filterRtkOutput(
 		)
 			return fallback;
 		return { ...snapshot, content, outputFilter: { name: "rtk", filter, status: "applied" } };
-	} catch {
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException | undefined)?.code;
+		if (code === "ENOENT" || code === "EACCES") missingRtkBinaries.add(cacheKey);
 		if (signal?.aborted) throw new Error(`Command aborted. Full output: ${snapshot.fullOutputPath}`);
 		return fallback;
 	} finally {

@@ -1,5 +1,13 @@
 // allow: SIZE_OK - legacy safety rules table; this change only preserves existing typed behavior.
 import { classifyShellExfilOrPipe } from "./command-safety-exfil.ts";
+import {
+	executableBasename,
+	extractFindExec,
+	hasLoaderInjectionPrefix,
+	skipTransparentWrappers,
+	stripXargsOptions,
+	unwrapShellGrouping,
+} from "./command-safety-normalize.ts";
 
 export type CommandRisk = "block" | "confirm" | "allow";
 
@@ -73,6 +81,7 @@ const INLINE_DESTRUCTIVE_PATTERNS: readonly RegExp[] = [
 	/\bsubprocess\.(?:call|run|check_call|check_output|Popen)\s*\(/,
 	/\bexec(?:Sync|File)?\s*\(/,
 	/\bspawn(?:Sync)?\s*\(/,
+	/\bfs\.(?:rm|rmdir|unlink)(?:Sync)?\s*\(/,
 	/\bchild_process\b/,
 	/\brequire\s*\(\s*['"]child_process['"]\s*\)/,
 	/\b(?:system|popen)\s*\(/,
@@ -321,7 +330,7 @@ function splitShellCommands(command: string): string[] {
 function skipEnvironmentPrefix(tokens: readonly string[], startIndex: number): number {
 	let index = startIndex;
 	while (isEnvAssignment(tokens[index])) index += 1;
-	if (tokens[index]?.toLowerCase() !== "env") return index;
+	if (executableBasename(tokens[index]) !== "env") return index;
 
 	index += 1;
 	while (index < tokens.length) {
@@ -359,15 +368,15 @@ function skipPrivilegeOptions(tokens: readonly string[], startIndex: number, pri
 }
 
 function stripCommandPrefixes(tokens: readonly string[]): CommandPrefixResult {
-	let index = skipEnvironmentPrefix(tokens, 0);
-	const privilege = tokens[index]?.toLowerCase();
+	let index = skipTransparentWrappers(tokens, skipEnvironmentPrefix(tokens, 0));
+	const privilege = executableBasename(tokens[index]);
 	if (!PRIVILEGE_COMMANDS.has(privilege ?? "")) {
 		return { tokens: tokens.slice(index), privilege: undefined };
 	}
 
 	index += 1;
 	index = skipPrivilegeOptions(tokens, index, privilege ?? "");
-	index = skipEnvironmentPrefix(tokens, index);
+	index = skipTransparentWrappers(tokens, skipEnvironmentPrefix(tokens, index));
 	return { tokens: tokens.slice(index), privilege };
 }
 
@@ -452,8 +461,8 @@ function classifyDestructiveFilesystemCommand(command: string): CommandVerdict |
 		return verdict("block", "process.fork_bomb", "Shell fork bomb pattern would exhaust process resources.");
 	}
 
-	const { tokens } = stripCommandPrefixes(tokenizeShellSegment(command));
-	const executable = tokens[0]?.toLowerCase();
+	const { tokens } = stripCommandPrefixes(tokenizeShellSegment(unwrapShellGrouping(command)));
+	const executable = executableBasename(tokens[0]);
 	if (!executable) return null;
 	if (executable === "rm") return classifyRm(tokens);
 	if (executable.startsWith("mkfs")) {
@@ -466,7 +475,7 @@ function classifyDestructiveFilesystemCommand(command: string): CommandVerdict |
 }
 
 function findGitCommand(tokens: readonly string[]): { command: string; args: string[]; originalArgs: string[] } | null {
-	if (tokens[0]?.toLowerCase() !== "git") return null;
+	if (executableBasename(tokens[0]) !== "git") return null;
 	let index = 1;
 	while (index < tokens.length && tokens[index]?.startsWith("-")) {
 		const option = tokens[index];
@@ -507,7 +516,7 @@ function hasGitCleanForceDirectory(args: readonly string[]): boolean {
 }
 
 function classifyProtectedGitCommand(command: string): CommandVerdict | null {
-	const { tokens } = stripCommandPrefixes(tokenizeShellSegment(command));
+	const { tokens } = stripCommandPrefixes(tokenizeShellSegment(unwrapShellGrouping(command)));
 	const gitCommand = findGitCommand(tokens);
 	if (!gitCommand) return null;
 
@@ -548,9 +557,12 @@ function classifyProtectedGitCommand(command: string): CommandVerdict | null {
 }
 
 function classifyPrivilegeCommand(command: string): CommandVerdict | null {
-	const tokens = tokenizeShellSegment(command);
-	const index = skipEnvironmentPrefix(tokens, 0);
-	const privilege = tokens[index]?.toLowerCase();
+	const tokens = tokenizeShellSegment(unwrapShellGrouping(command));
+	if (hasLoaderInjectionPrefix(tokens)) {
+		return verdict("block", "priv.loader_injection", "Loader injection environment overrides are blocked.");
+	}
+	const index = skipTransparentWrappers(tokens, skipEnvironmentPrefix(tokens, 0));
+	const privilege = executableBasename(tokens[index]);
 	if (!PRIVILEGE_COMMANDS.has(privilege ?? "")) return null;
 	return verdict("confirm", `priv.${privilege}`, `${privilege} requires explicit per-command confirmation.`);
 }
@@ -589,37 +601,6 @@ function findInterpreterInlineIndex(tokens: readonly string[], flags: readonly s
 	return -1;
 }
 
-/** Drop leading xargs options (and their values) to expose the wrapped command. */
-function stripXargsOptions(args: readonly string[]): string[] {
-	let index = 0;
-	while (index < args.length) {
-		const token = args[index];
-		if (!token.startsWith("-") || token === "-") break;
-		index += 1;
-		if (token === "--") break;
-		if (!token.includes("=") && XARGS_OPTIONS_WITH_VALUE.has(token)) index += 1;
-	}
-	return args.slice(index);
-}
-
-/** Extract the command tokens of a `find ... -exec <cmd> {} ;|+` clause, if present. */
-function extractFindExec(tokens: readonly string[]): string[] | null {
-	for (let index = 1; index < tokens.length; index += 1) {
-		const token = tokens[index].toLowerCase();
-		if (token === "-exec" || token === "-execdir" || token === "-ok" || token === "-okdir") {
-			const collected: string[] = [];
-			for (let inner = index + 1; inner < tokens.length; inner += 1) {
-				const piece = tokens[inner];
-				if (piece === ";" || piece === "+") break;
-				if (piece === "{}") continue;
-				collected.push(piece);
-			}
-			return collected.length > 0 ? collected : null;
-		}
-	}
-	return null;
-}
-
 /**
  * Classify the effective command hidden inside a wrapper executable so a
  * destructive or protected command cannot be smuggled past the classifier via
@@ -628,8 +609,8 @@ function extractFindExec(tokens: readonly string[]): string[] | null {
  */
 function classifyWrappedCommand(command: string, depth: number): CommandVerdict | null {
 	if (depth >= MAX_WRAP_DEPTH) return null;
-	const { tokens } = stripCommandPrefixes(tokenizeShellSegment(command));
-	const executable = tokens[0]?.toLowerCase();
+	const { tokens } = stripCommandPrefixes(tokenizeShellSegment(unwrapShellGrouping(command)));
+	const executable = executableBasename(tokens[0]);
 	if (!executable) return null;
 
 	if (SHELL_WRAPPERS.has(executable)) {
@@ -642,7 +623,7 @@ function classifyWrappedCommand(command: string, depth: number): CommandVerdict 
 		return inner ? classifyShellCommandInternal(inner, depth + 1) : null;
 	}
 	if (executable === "xargs") {
-		const inner = stripXargsOptions(tokens.slice(1)).join(" ").trim();
+		const inner = stripXargsOptions(tokens.slice(1), XARGS_OPTIONS_WITH_VALUE).join(" ").trim();
 		return inner ? classifyShellCommandInternal(inner, depth + 1) : null;
 	}
 	if (executable === "find") {

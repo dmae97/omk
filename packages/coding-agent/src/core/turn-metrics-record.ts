@@ -1,4 +1,11 @@
+import {
+	parseHarnessFlagsField,
+	SUGGESTION_SKIP_REASONS,
+	type SuggestionMetricSkipReason,
+} from "./harness-flag-snapshot.ts";
 import { parseRuntimeProvenance, type RuntimeProvenance } from "./runtime-provenance.ts";
+
+export { SUGGESTION_SKIP_REASONS, type SuggestionMetricSkipReason };
 
 export const TURN_METRICS_SCHEMA_VERSION = "omk-turn-metrics-2" as const;
 /** Compatibility constant: maximum failure text inspected for classification, never retained. */
@@ -11,22 +18,6 @@ export const TURN_METRIC_PURPOSES = ["main", "suggestion"] as const;
 export type TurnMetricPurpose = (typeof TURN_METRIC_PURPOSES)[number];
 export const SUGGESTION_OUTCOMES = ["shown", "empty", "aborted", "timeout", "error"] as const;
 export type SuggestionMetricOutcome = (typeof SUGGESTION_OUTCOMES)[number];
-/** Spec 103b: closed skip-reason enum for caps-on skip records (mirrors `SuggestionSkipReason`). */
-export const SUGGESTION_SKIP_REASONS = [
-	"no_record",
-	"not_completed",
-	"error",
-	"aborted",
-	"model_changed",
-	"no_cache_support",
-	"cache_cold",
-	"near_usage_limit",
-	"usage_unavailable",
-	"over_cost_cap",
-	"cache_capability_unknown",
-	"budget_unset",
-] as const;
-export type SuggestionMetricSkipReason = (typeof SUGGESTION_SKIP_REASONS)[number];
 
 export interface ToolCallMetric {
 	readonly name: string;
@@ -100,6 +91,8 @@ export interface TurnMetricInput {
 	readonly maxCostUsd?: number;
 	/** `OMK_NEXT_SUGGESTIONS_DIAGNOSTICS` only: quota read time before the suggestion decision. */
 	readonly quotaReadMs?: number;
+	/** Opt-in/experimental harness flag names active for this turn (omitted when none are enabled). */
+	readonly activeHarnessFlags?: readonly string[];
 }
 export interface TurnMetricRecord extends Omit<TurnMetricInput, "toolCalls"> {
 	readonly schemaVersion: typeof TURN_METRICS_SCHEMA_VERSION;
@@ -179,6 +172,7 @@ function project(value: unknown, source: "input" | "v1" | "v2"): TurnMetricRecor
 	const contextCache = input.contextCache === undefined ? undefined : object(input.contextCache);
 	const runtimeProvenance =
 		input.runtimeProvenance === undefined ? undefined : parseRuntimeProvenance(input.runtimeProvenance);
+	const activeHarnessFlags = parseHarnessFlagsField(input.activeHarnessFlags, identifier);
 	const startedAtEpochMs = quantity(input.startedAtEpochMs);
 	const endedAtEpochMs = quantity(input.endedAtEpochMs);
 	if (
@@ -240,6 +234,7 @@ function project(value: unknown, source: "input" | "v1" | "v2"): TurnMetricRecor
 		...(input.estimatedCostUsd === undefined ? {} : { estimatedCostUsd: quantity(input.estimatedCostUsd) }),
 		...(input.maxCostUsd === undefined ? {} : { maxCostUsd: quantity(input.maxCostUsd) }),
 		...(input.quotaReadMs === undefined ? {} : { quotaReadMs: quantity(input.quotaReadMs) }),
+		...(activeHarnessFlags ? { activeHarnessFlags } : {}),
 	};
 }
 

@@ -16,8 +16,8 @@ import {
 import { ModelRegistry } from "../core/model-registry.ts";
 import type { CheckNode, CheckResult } from "../core/onboarding/check-dag.ts";
 import { AMBIENT_CREDENTIAL_PROVIDERS } from "../core/provider-default-models.ts";
-import { detectSandboxBackend } from "../core/sandbox/backend.ts";
 import { resolveBashSandboxMode } from "../core/sandbox/default-policy.ts";
+import { detectPlatformSandboxBackend } from "../core/sandbox/macos-probe.ts";
 import { MIN_NODE, nodeVersionOk } from "../node-version.ts";
 import { getToolPath } from "../utils/tools-manager.ts";
 import { findCustomProviders } from "./onboard-doctor-custom.ts";
@@ -162,7 +162,7 @@ const sandboxCheck: CheckNode<DoctorContext> = {
 		const mode = resolveBashSandboxMode(env);
 		if (mode === "off") return { status: "warn", summary: "disabled by OMK_BASH_SANDBOX=off" };
 		const started = performance.now();
-		const backend = detectSandboxBackend();
+		const backend = detectPlatformSandboxBackend();
 		const elapsed = Math.round(performance.now() - started);
 		if (backend.backendAvailable)
 			return { status: "pass", summary: `${backend.platform} backend ready (${mode}, ${elapsed} ms probe)` };

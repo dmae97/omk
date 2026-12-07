@@ -10,7 +10,11 @@ import {
 	untrackDetachedChildPid,
 } from "../../utils/shell.ts";
 import { toReadOnlySandboxPolicy } from "../plan-host-boundary.ts";
-import { detectSandboxBackend } from "../sandbox/backend.ts";
+import {
+	detectPlatformSandboxBackend,
+	enhancePolicyForMacosSeatbelt,
+	patchSeatbeltArgvForMacos,
+} from "../sandbox/macos-probe.ts";
 import type { SandboxBackendStatus, SandboxPathResolver, SandboxPolicy } from "../sandbox/policy.ts";
 import { buildSandboxedSpawnRequest, type SandboxedSpawnRequest } from "../sandbox/spawn.ts";
 import type { BashOperations } from "./bash-operations.ts";
@@ -45,7 +49,8 @@ export function createLocalBashOperations(options?: LocalBashOperationsOptions):
 			let spawnEnv: NodeJS.ProcessEnv = env ?? getShellEnv();
 			if (sandbox) {
 				const backend = resolveBackend();
-				const effectivePolicy = readOnly ? toReadOnlySandboxPolicy(sandbox.policy) : sandbox.policy;
+				const basePolicy = readOnly ? toReadOnlySandboxPolicy(sandbox.policy) : sandbox.policy;
+				const effectivePolicy = enhancePolicyForMacosSeatbelt(basePolicy, backend);
 				const request = buildSandboxedSpawnRequest({
 					argv: [shell, ...args, command],
 					cwd,
@@ -58,8 +63,9 @@ export function createLocalBashOperations(options?: LocalBashOperationsOptions):
 				if (!request.allowed) {
 					throw new Error(`sandbox: shell denied\n[${request.rule}] ${request.reason}`);
 				}
-				spawnCommand = request.argv[0];
-				spawnArgs = [...request.argv.slice(1)];
+				const finalArgv = request.wrapped ? patchSeatbeltArgvForMacos(request.argv) : request.argv;
+				spawnCommand = finalArgv[0];
+				spawnArgs = [...finalArgv.slice(1)];
 				spawnCwd = request.cwd;
 				spawnEnv = request.env;
 			}
@@ -144,5 +150,5 @@ export interface BashSandboxPreflight {
 }
 
 function defaultBashSandboxBackend(): SandboxBackendStatus {
-	return detectSandboxBackend();
+	return detectPlatformSandboxBackend();
 }

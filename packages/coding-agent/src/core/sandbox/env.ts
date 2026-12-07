@@ -1,4 +1,29 @@
-const LOADER_INJECTION_VARS: readonly string[] = ["LD_PRELOAD", "DYLD_INSERT_LIBRARIES"];
+const LOADER_INJECTION_VARS: ReadonlySet<string> = new Set([
+	// Linux dynamic loader
+	"LD_PRELOAD",
+	"LD_LIBRARY_PATH",
+	// macOS dyld injection
+	"DYLD_INSERT_LIBRARIES",
+	"DYLD_LIBRARY_PATH",
+	"DYLD_FRAMEWORK_PATH",
+	"DYLD_FALLBACK_LIBRARY_PATH",
+	"DYLD_FALLBACK_FRAMEWORK_PATH",
+	"DYLD_IMAGE_SUFFIX",
+	"DYLD_FORCE_FLAT_NAMESPACE",
+	// Windows .NET / CLR startup hooks
+	"COR_PROFILER",
+	"COR_PROFILER_PATH",
+	"CORECLR_PROFILER",
+	"CORECLR_PROFILER_PATH",
+	"DOTNET_STARTUP_HOOKS",
+	"COMPLUS_STARTUP_HOOKS",
+	// Cross-platform interpreter / shell startup hooks & agent sockets
+	"NODE_OPTIONS",
+	"PYTHONPATH",
+	"BASH_ENV",
+	"ENV",
+	"SSH_AUTH_SOCK",
+]);
 
 const SECRET_NAME_PATTERNS: readonly RegExp[] = [
 	/_API_KEY$/i,
@@ -10,6 +35,11 @@ const SECRET_NAME_PATTERNS: readonly RegExp[] = [
 	/_PASSWORD$/i,
 	/_PASSWD$/i,
 	/_TOKEN$/i,
+	/^PGPASSWORD$/i,
+	/^MYSQL_PWD$/i,
+	/^DATABASE_URL$/i,
+	/^REDIS_URL$/i,
+	/^MONGO(?:DB)?_URI$/i,
 	/^NPM_TOKEN$/i,
 	/^NODE_AUTH_TOKEN$/i,
 	/^GITHUB_TOKEN$/i,
@@ -28,8 +58,8 @@ export interface FilterSandboxEnvOptions {
 	readonly extraBlocklist?: readonly string[];
 }
 
-function isSecretName(name: string, allowlist: Set<string>): boolean {
-	if (allowlist.has(name)) return false;
+function isSecretName(name: string, allowlistUpper: ReadonlySet<string>): boolean {
+	if (allowlistUpper.has(name.toUpperCase())) return false;
 	return SECRET_NAME_PATTERNS.some((pattern) => pattern.test(name));
 }
 
@@ -37,15 +67,16 @@ export function filterSandboxEnv(
 	env: NodeJS.ProcessEnv,
 	options: FilterSandboxEnvOptions = {},
 ): Record<string, string> {
-	const allowlist = new Set(options.allowlist ?? []);
-	const extraBlocklist = new Set(options.extraBlocklist ?? []);
+	const allowlistUpper = new Set((options.allowlist ?? []).map((key) => key.toUpperCase()));
+	const extraBlocklistUpper = new Set((options.extraBlocklist ?? []).map((key) => key.toUpperCase()));
 	const result: Record<string, string> = {};
 
 	for (const [key, value] of Object.entries(env)) {
 		if (value === undefined) continue;
-		if (LOADER_INJECTION_VARS.includes(key)) continue;
-		if (extraBlocklist.has(key)) continue;
-		if (isSecretName(key, allowlist)) continue;
+		const upper = key.toUpperCase();
+		if (LOADER_INJECTION_VARS.has(upper)) continue;
+		if (extraBlocklistUpper.has(upper)) continue;
+		if (isSecretName(key, allowlistUpper)) continue;
 		result[key] = value;
 	}
 

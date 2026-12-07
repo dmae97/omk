@@ -2,19 +2,20 @@ import { DurableGoalError, type DurableGoalSnapshot, nextDurableGoalTimestamp } 
 import type { DurableGoalStore } from "../../durable-goal-store.ts";
 import type { GoalAcceptance, GoalCheckOutcome } from "../../goal-acceptance.ts";
 import type { GoalContinuationDecision } from "../../goal-continuation.ts";
-import {
-	goalOutputRecallEnabled,
-	type OutputArtifact,
-	OutputArtifactWriter,
-	summarizeArtifact,
-} from "../../goal-output-recall.ts";
+import { goalOutputRecallEnabled, type OutputArtifact, OutputArtifactWriter } from "../../goal-output-recall.ts";
 import { RecallAccessTracker } from "../../goal-output-recall-access.ts";
 import * as recallEvidence from "../../goal-output-recall-evidence.ts";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "../types.ts";
-import { evaluateCommandGate, getAssumeYesConfirmPolicies } from "./command-safety-gate.ts";
 import { repairFollowUp } from "./goal-acceptance-repair.ts";
 import { type GoalAcceptanceTestHooks, GoalTaskFacts } from "./goal-acceptance-task-facts.ts";
-import { displayCommand, displayError, failureText, receiptLabel, renderGoal } from "./goal-controller-text.ts";
+import {
+	displayCommand,
+	displayError,
+	failureText,
+	GOAL_SETTLED_OUTCOME_EVENT,
+	receiptLabel,
+	renderGoal,
+} from "./goal-controller-text.ts";
 import * as verifyArgs from "./goal-controller-verify-args.ts";
 
 type ContinueGoal = (advanced: DurableGoalSnapshot, detail: string) => void;
@@ -75,17 +76,7 @@ export class GoalAcceptanceFlow {
 		const previousTools = this.acceptance.requiredTools(existing);
 		const previousLocks = this.acceptance.lockedPaths(existing);
 		if (command.length > 0) {
-			const denial = await evaluateCommandGate(command, {
-				hasUI: ctx.hasUI,
-				...(ctx.hasUI ? { confirm: (message: string) => ctx.ui.confirm("Command safety", message) } : {}),
-				...getAssumeYesConfirmPolicies(),
-			});
-			if (denial?.deny) {
-				throw new DurableGoalError(
-					"invalid-input",
-					`command safety blocked the acceptance check: ${denial.reason}`,
-				);
-			}
+			await verifyArgs.assertVerifyCommandSafe(command, ctx);
 			this.acceptance.approve(existing, command, tools, verifyArgs.lockSnapshotFor(args, ctx.cwd));
 		} else if (this.acceptance.approvedCommand(existing) === undefined) {
 			throw new DurableGoalError(
@@ -159,6 +150,7 @@ export class GoalAcceptanceFlow {
 				ctx.ui.notify(error.message, "error");
 				return;
 			}
+			this.omk.events?.emit(GOAL_SETTLED_OUTCOME_EVENT, { outcome: "completed" });
 			ctx.ui.notify(
 				`${renderGoal(completed)}\ngoal completed: acceptance check passed (${receiptLabel(result)})`,
 				"info",
@@ -225,20 +217,10 @@ export class GoalAcceptanceFlow {
 			if (result.status === "aborted" || result.passed) writer.discard();
 			else artifact = writer.finish();
 		}
-		this.omk.appendEntry("goal_verification", {
-			goalId: outcome.goal.ref.id,
-			goalRevision: outcome.goal.ref.revision,
-			receiptId: result.receiptId,
-			digest: result.digest,
-			status: result.status,
-			exitCode: result.exitCode,
-			passed: result.passed,
-			trigger,
-			...(artifact !== undefined ? { outputArtifact: summarizeArtifact(artifact) } : {}),
-			...(recall !== undefined ? { priorRecall: recall } : {}),
-			// Spec 106 D1: counts, digests and would-delete ids only; absent when the flag is off.
-			...recallEvidence.evidenceReportField(ctx),
-		});
+		this.omk.appendEntry(
+			"goal_verification",
+			verifyArgs.buildVerificationEntry(outcome, trigger, artifact, recall, ctx),
+		);
 		// Spec 096/100: hand the host receipt to the task-result projection (flag on only), with the
 		// workspace state at publish, the runner's counts and the check identity.
 		if (taskRunId !== undefined) {
@@ -270,6 +252,7 @@ export class GoalAcceptanceFlow {
 		if (latest?.status === "active") {
 			await store.transition({ kind: "block", ref: latest.ref, reason }, nextDurableGoalTimestamp(latest));
 		}
+		this.omk.events?.emit(GOAL_SETTLED_OUTCOME_EVENT, { outcome: "blocked" });
 		ctx.ui.notify(`goal blocked: ${reason}`, "error");
 	}
 }

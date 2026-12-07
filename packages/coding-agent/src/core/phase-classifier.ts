@@ -162,15 +162,19 @@ function classifyNpmLike(c: string, t: readonly string[]): SegmentPhase {
 	return "build";
 }
 
+const VERIFY_TOOLS = new Set(["pytest", "ctest", "vitest", "jest", "eslint", "biome", "ruff", "mypy", "pyright"]);
+const VERIFY_SCRIPT_RE = /^(?:test|check|lint|typecheck)(?:[:._-]|$)/i;
+
 function isVerify(c: string, t: readonly string[]): boolean {
-	if (c === "pytest" || c === "ctest" || t.slice(0, 3).includes("pytest") || t.slice(0, 4).includes("unittest"))
+	const tool = c === "npx" ? (t[1] ?? "") : c;
+	if (VERIFY_TOOLS.has(tool) || t.slice(0, 3).includes("pytest") || t.slice(0, 4).includes("unittest")) return true;
+	if ((tool === "tsc" || tool === "tsgo") && t.includes("--noEmit")) return true;
+	const sub = t[1] === "run" ? t[2] : t[1];
+	if ((c === "npm" || c === "yarn" || c === "pnpm") && VERIFY_SCRIPT_RE.test(sub ?? "")) return true;
+	if ((c === "cargo" && (t[1] === "test" || t[1] === "clippy")) || (c === "go" && (t[1] === "test" || t[1] === "vet")))
 		return true;
-	if ((c === "npm" || c === "yarn" || c === "pnpm") && t.slice(1, 3).includes("test")) return true;
-	if ((c === "cargo" || c === "go") && t[1] === "test") return true;
-	if (c === "make" && t.slice(1).some((x) => x === "test" || x === "check")) return true;
-	if (/(test|check)/.test(c)) return true;
-	const runner = c === "bash" || c === "sh" || c === "python" || c === "python3" || c === "node";
-	return runner && t.length > 1 && /(^|\/)(tests?\/|test_|run_tests|check)/.test(t[1]);
+	if ((c === "make" && t.slice(1).some((x) => x === "test" || x === "check")) || /(test|check)/.test(c)) return true;
+	return /^(?:ba?sh|python3?|node)$/.test(c) && t.length > 1 && /(^|\/)(tests?\/|test_|run_tests|check)/.test(t[1]);
 }
 
 /** One shell segment (`classify_seg` in `phase_r8.py`); `undefined` = neutral, no vote. */

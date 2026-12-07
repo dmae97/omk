@@ -1,25 +1,30 @@
-import { rm } from "node:fs/promises";
-import {
-	createDurableGoal,
-	DurableGoalError,
-	type DurableGoalSnapshot,
-	nextDurableGoalTimestamp,
-} from "../../durable-goal.ts";
-import { parseDurableGoalCheckpointCommand } from "../../durable-goal-checkpoint.ts";
+import { DurableGoalError, type DurableGoalSnapshot, nextDurableGoalTimestamp } from "../../durable-goal.ts";
 import { DurableGoalStore } from "../../durable-goal-store.ts";
 import { evidenceLifecycleDeleteEnabled } from "../../evidence-lifecycle.ts";
 import { recoverEvidenceDeletions } from "../../evidence-lifecycle-delete.ts";
 import { GoalAcceptance, type GoalVerifierFactory } from "../../goal-acceptance.ts";
 import { decideGoalContinuation, goalAutonomyEnabled } from "../../goal-continuation.ts";
-import { deleteGoalRecallFiles, goalOutputRecallEnabled, outputRecallDir } from "../../goal-output-recall.ts";
+import { goalOutputRecallEnabled, outputRecallDir } from "../../goal-output-recall.ts";
 import { rewriteRecallLinksInMessages } from "../../goal-output-recall-links.ts";
+import {
+	createOrEditGoalCommand,
+	executeGoalLifecycleCommand,
+	parseGoalLifecycleCommand,
+	recordGoalCheckpointCommand,
+} from "../../goal-resume-ack.ts";
 import { GoalResumePreflightSession } from "../../goal-resume-preflight-session.ts";
 import type { ExtensionAPI } from "../types.ts";
 import { GoalAutonomy } from "./goal-autonomy.ts";
 import { goalPath, registerGoalCompactionPin } from "./goal-compaction-pin.ts";
 import { GoalAcceptanceFlow, type GoalAcceptanceTestHooks } from "./goal-controller-acceptance.ts";
 import { GoalRequiredTools } from "./goal-controller-required-tools.ts";
-import { checkpointPayload, continuationSeam, renderGoal, unavailableWorkspaceCode } from "./goal-controller-text.ts";
+import {
+	checkpointPayload,
+	continuationSeam,
+	isSubagentWorkerEnv,
+	renderGoal,
+	unavailableWorkspaceCode,
+} from "./goal-controller-text.ts";
 import { registerGoalCostAccounting } from "./goal-cost-accounting.ts";
 
 export interface GoalControllerOptions {
@@ -30,6 +35,7 @@ export interface GoalControllerOptions {
 }
 
 export default function goalController(omk: ExtensionAPI, options: GoalControllerOptions = {}): void {
+	if (isSubagentWorkerEnv()) return;
 	const trustedCheckpointDigests = new Set<string>();
 	const acceptance = new GoalAcceptance(options.createVerifier);
 	const resumePreflight = new GoalResumePreflightSession();
@@ -48,6 +54,10 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 			if (event.text.trimStart().startsWith("/")) return { action: "continue" };
 			try {
 				await autonomy.revoke(new DurableGoalStore(goalPath(ctx.cwd)), ctx);
+				const paused = await new DurableGoalStore(goalPath(ctx.cwd)).current();
+				if (paused?.status === "paused") {
+					resumePreflight.beforeLifecycle("pause", paused, ctx, omk, acceptance, autonomy);
+				}
 			} catch (error) {
 				if (!(error instanceof DurableGoalError)) throw error;
 			}
@@ -124,23 +134,21 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 					await flow.verify(text, existing, store, ctx);
 					return;
 				}
-				if (text === "pause" || text === "resume" || text === "complete" || text === "clear") {
-					if (!existing) throw new DurableGoalError("store-missing", "durable goal does not exist");
-					const preflight = resumePreflight.beforeLifecycle(text, existing, ctx, omk, acceptance, autonomy);
-					const next =
-						text === "complete"
-							? await acceptance.complete(store, existing, ctx.cwd)
-							: await store.transition({ kind: text, ref: existing.ref }, nextDurableGoalTimestamp(existing));
-					if (autonomy !== undefined && text === "resume") {
-						autonomy.resumed(next);
-						if (ctx.isIdle()) continueGoal(next, "");
-					}
-					if (text === "clear") {
-						autonomy?.forget(existing);
-						trustedCheckpointDigests.clear();
-						acceptance.forget(existing);
-						deleteGoalRecallFiles(ctx.cwd, existing.ref.id);
-					}
+				const lifecycle = parseGoalLifecycleCommand(text);
+				if (lifecycle) {
+					const { next, preflight } = await executeGoalLifecycleCommand({
+						session: resumePreflight,
+						kind: lifecycle.kind,
+						acknowledged: lifecycle.acknowledged,
+						existing,
+						store,
+						ctx,
+						omk,
+						acceptance,
+						autonomy,
+						trustedCheckpointDigests,
+						continueGoal,
+					});
 					ctx.ui.notify(
 						preflight ? renderGoal(next, flow.line(next), preflight) : renderGoal(next, flow.line(next)),
 						"info",
@@ -149,51 +157,27 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 				}
 				const payload = checkpointPayload(text);
 				if (payload !== null) {
-					if (!existing) throw new DurableGoalError("store-missing", "durable goal does not exist");
-					if (payload.length === 0) {
-						throw new DurableGoalError(
-							"invalid-input",
-							'usage: /goal checkpoint {"core":[],"verified":[],"open":[],"next":"..."}',
-						);
-					}
-					const now = nextDurableGoalTimestamp(existing);
-					const next = await store.transition(
-						{
-							kind: "record-checkpoint",
-							ref: existing.ref,
-							checkpoint: parseDurableGoalCheckpointCommand(payload, now),
-						},
-						now,
+					const next = await recordGoalCheckpointCommand(
+						store,
+						existing,
+						payload,
+						'usage: /goal checkpoint {"core":[],"verified":[],"open":[],"next":"..."}',
+						trustedCheckpointDigests,
+						(customType, data) => omk.appendEntry(customType, data),
 					);
-					const checkpoint = next.checkpoint;
-					if (!checkpoint) throw new DurableGoalError("invalid-store", "durable goal journal is invalid");
-					omk.appendEntry("goal_checkpoint", {
-						goalId: next.ref.id,
-						goalRevision: next.ref.revision,
-						checkpointDigest: checkpoint.digest,
-					});
-					trustedCheckpointDigests.add(checkpoint.digest);
 					ctx.ui.notify(renderGoal(next), "info");
 					return;
 				}
-				if (existing && existing.status !== "cleared" && existing.status !== "completed") {
-					const next = await store.transition(
-						{ kind: "edit", ref: existing.ref, objective: text },
-						nextDurableGoalTimestamp(existing),
-					);
-					ctx.ui.notify(renderGoal(next, flow.line(next)), "info");
-					return;
-				}
-				if (existing) {
-					autonomy?.forget(existing);
-					acceptance.forget(existing);
-					deleteGoalRecallFiles(ctx.cwd, existing.ref.id);
-					await rm(goalPath(ctx.cwd), { force: true });
-				}
-				const created = await store.create(
-					createDurableGoal({ id: "session", objective: text, maxRounds: 8, now: new Date().toISOString() }),
+				const next = await createOrEditGoalCommand(
+					store,
+					existing,
+					text,
+					ctx.cwd,
+					goalPath(ctx.cwd),
+					acceptance,
+					autonomy ? (g) => autonomy.forget(g) : undefined,
 				);
-				ctx.ui.notify(renderGoal(created, flow.line(created)), "info");
+				ctx.ui.notify(renderGoal(next, flow.line(next)), "info");
 			} catch (error) {
 				ctx.ui.notify(error instanceof DurableGoalError ? error.message : "goal command failed", "error");
 			} finally {
@@ -240,6 +224,7 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 					decision.reason === "scope-changed"
 				) {
 					await autonomy.stop(store, current, decision.reason, ctx);
+					resumePreflight.beforeLifecycle("pause", current, ctx, omk, acceptance, autonomy);
 					return;
 				}
 			}
