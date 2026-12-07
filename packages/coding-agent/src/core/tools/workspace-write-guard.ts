@@ -1,6 +1,7 @@
 import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import { resolvePath } from "../../utils/paths.ts";
+import { isWindowsStylePath, stripWindowsExtendedPrefix } from "../sandbox/policy-paths.ts";
 
 /**
  * Keeps the write and edit tools inside the workspace.
@@ -19,9 +20,9 @@ export type WorkspaceWriteGuard = (absolutePath: string) => WorkspaceWriteDecisi
  * A dangling symlink is followed to where a write would actually land.
  */
 export function canonicalizeForWrite(path: string, depth = 0): string {
-	const absolute = resolve(path);
+	const absolute = resolve(stripWindowsExtendedPrefix(path));
 	try {
-		return realpathSync.native(absolute);
+		return stripWindowsExtendedPrefix(realpathSync.native(absolute));
 	} catch {
 		// realpath fails on a dangling symlink, and existsSync follows links, so
 		// check the link itself: writing to it creates the file at its target.
@@ -45,32 +46,81 @@ function readSymlink(path: string): string | undefined {
 }
 
 /** `.git/hooks/**` and `.git/config`: both make later git commands run code the agent wrote. */
-const GIT_CONTROL_PATH = /(?:^|\/)\.git\/(?:hooks(?:\/|$)|config$)/;
+const GIT_CONTROL_PATH_SENSITIVE = /(?:^|\/)\.git\/(?:hooks(?:\/|$)|config$)/;
+const GIT_CONTROL_PATH_INSENSITIVE = /(?:^|\/)\.git\/(?:hooks(?:\/|$)|config$)/i;
+const PROTECTED_WORKSPACE_SUBDIRS = [".git", ".omk"] as const;
 
-function isProtectedGitControlPath(canonicalPath: string): boolean {
-	return GIT_CONTROL_PATH.test(canonicalPath.replace(/\\/g, "/"));
+export function isProtectedGitControlPath(
+	canonicalPath: string,
+	platform: NodeJS.Platform = process.platform,
+): boolean {
+	const forward = stripWindowsExtendedPrefix(canonicalPath).replace(/\\/g, "/").normalize("NFC");
+	const caseInsensitive = platform === "win32" || platform === "darwin" || isWindowsStylePath(canonicalPath);
+	return (caseInsensitive ? GIT_CONTROL_PATH_INSENSITIVE : GIT_CONTROL_PATH_SENSITIVE).test(forward);
 }
 
-function isInside(root: string, candidate: string): boolean {
+function normalizeForContainment(value: string, caseInsensitive: boolean): string {
+	const cleaned = stripWindowsExtendedPrefix(value).replace(/\\/g, "/").normalize("NFC");
+	const trimmed = /^\/+$/.test(cleaned) || /^[A-Za-z]:\/+$/.test(cleaned) ? cleaned : cleaned.replace(/\/+$/g, "");
+	return caseInsensitive ? trimmed.toLowerCase() : trimmed;
+}
+
+export function isInsideWorkspacePath(
+	root: string,
+	candidate: string,
+	platform: NodeJS.Platform = process.platform,
+): boolean {
+	const caseInsensitive =
+		platform === "win32" || platform === "darwin" || isWindowsStylePath(root) || isWindowsStylePath(candidate);
+	if (caseInsensitive) {
+		const normRoot = normalizeForContainment(root, true);
+		const normCandidate = normalizeForContainment(candidate, true);
+		if (normCandidate === normRoot) return true;
+		const prefix = normRoot.endsWith("/") ? normRoot : `${normRoot}/`;
+		return normCandidate.startsWith(prefix);
+	}
 	if (candidate === root) return true;
 	const rel = relative(root, candidate);
 	return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
-export function createWorkspaceWriteGuard(roots: readonly string[]): WorkspaceWriteGuard {
+function protectedPathsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+	return env.OMK_BASH_SANDBOX_PROTECT_PATHS?.trim() === "1";
+}
+
+export function createWorkspaceWriteGuard(
+	roots: readonly string[],
+	env: NodeJS.ProcessEnv = process.env,
+	platform: NodeJS.Platform = process.platform,
+): WorkspaceWriteGuard {
 	const canonicalRoots = [...new Set(roots.filter((root) => root.trim() !== "").map(canonicalizeForWrite))];
 	if (canonicalRoots.length === 0) {
 		throw new Error("createWorkspaceWriteGuard needs at least one workspace root");
 	}
+	const protectMeta = protectedPathsEnabled(env);
 	return (absolutePath: string) => {
 		const candidate = canonicalizeForWrite(absolutePath);
-		if (isProtectedGitControlPath(candidate)) {
+		if (isProtectedGitControlPath(candidate, platform)) {
 			return {
 				allowed: false,
 				reason: `resolves to ${candidate}, a protected git control path (.git/hooks, .git/config). Change git settings with git commands instead.`,
 			};
 		}
-		if (canonicalRoots.some((root) => isInside(root, candidate))) return { allowed: true };
+		const matchingRoot = canonicalRoots.find((root) => isInsideWorkspacePath(root, candidate, platform));
+		if (matchingRoot) {
+			if (protectMeta) {
+				for (const sub of PROTECTED_WORKSPACE_SUBDIRS) {
+					const protectedDir = canonicalizeForWrite(resolve(matchingRoot, sub));
+					if (isInsideWorkspacePath(protectedDir, candidate, platform)) {
+						return {
+							allowed: false,
+							reason: `resolves to ${candidate}, inside protected ${sub} directory while OMK_BASH_SANDBOX_PROTECT_PATHS=1.`,
+						};
+					}
+				}
+			}
+			return { allowed: true };
+		}
 		const where = canonicalRoots.length === 1 ? canonicalRoots[0] : canonicalRoots.join(", ");
 		return {
 			allowed: false,

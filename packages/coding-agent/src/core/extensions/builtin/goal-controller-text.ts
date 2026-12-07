@@ -46,6 +46,17 @@ export function receiptLabel(result: GoalAcceptanceResult): string {
 	return `receipt ${result.receiptId.slice(0, 8)}`;
 }
 
+/** Emitted when `/goal` completes, blocks, or stops on a settled turn so `finishCheck` does not pile on. */
+export const GOAL_SETTLED_OUTCOME_EVENT = "omk:goal:settled-outcome";
+
+/** Subagent workers own a single scoped task and must not inherit lead-level `/goal` continuation. */
+export function isSubagentWorkerEnv(env: NodeJS.ProcessEnv = process.env): boolean {
+	if (env.OMK_GOAL_CONTROLLER?.trim() === "0") return true;
+	if (env.OMK_RUN_LOG_ROLE?.trim() === "worker") return true;
+	const depth = Number.parseInt(env.OMK_SUBAGENT_DEPTH ?? "", 10);
+	return Number.isFinite(depth) && depth >= 1;
+}
+
 /** Why a check that ran did not pass, without its output. */
 export function failureText(result: GoalAcceptanceResult): string {
 	if (result.status === "failed") return `failed with exit code ${result.exitCode}`;

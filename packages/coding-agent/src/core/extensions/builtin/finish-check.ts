@@ -25,7 +25,7 @@ import { buildReverifyFixMessage, mergeFailingItems, parseVerifyReply } from "..
 import { requestPreCheckSnapshot, resolveSnapshotHandshake } from "../../finish-check-snapshot.ts";
 import { excludeRunBudgetWaitMs, readRunBudget, resolveTimeBudgetMs } from "../../remaining-budget.ts";
 import type { ExtensionAPI } from "../types.ts";
-import { hasVerifierReplyLines, hasVerifyReplyLines, ledgerReply } from "./finish-check-reply.ts";
+import { hasVerifierReplyLines, hasVerifyReplyLines, ledgerReply, trackGoalHalted } from "./finish-check-reply.ts";
 import {
 	createReverifyStage,
 	FINISH_CHECK_VERIFY_ENTRY,
@@ -99,6 +99,7 @@ export default function finishCheck(omk: ExtensionAPI, options: FinishCheckOptio
 	let task = "";
 	let firstSettleFraction: number | undefined;
 	let checkLedger: FinishCheckLedgerItem[] = [];
+	const goalHalted = trackGoalHalted(omk.events);
 
 	omk.on("input", (event) => {
 		// Our own follow-up arrives as extension input; only a new user task resets the check.
@@ -114,6 +115,7 @@ export default function finishCheck(omk: ExtensionAPI, options: FinishCheckOptio
 			requirements = extractRequirements(event.text);
 			task = event.text;
 			firstSettleFraction = undefined;
+			goalHalted.reset();
 			stage?.reset();
 		}
 		return undefined;
@@ -264,6 +266,7 @@ export default function finishCheck(omk: ExtensionAPI, options: FinishCheckOptio
 			mutatedWorkspace: mutated,
 			hasPendingMessages: ctx.hasPendingMessages(),
 			aborted,
+			goalHalted: goalHalted.value,
 			elapsedFraction: elapsedFraction(),
 		});
 		if (skip !== undefined) {

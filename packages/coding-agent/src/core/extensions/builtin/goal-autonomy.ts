@@ -12,7 +12,7 @@ import type { GoalAutonomyBudget, GoalAutonomyInput, GoalAutonomyStopReason } fr
 import type { ExtensionAPI, ExtensionContext } from "../types.ts";
 import { parseGoalBudget } from "./goal-budget-command.ts";
 import { GoalBudgetState } from "./goal-budget-state.ts";
-import { renderGoal } from "./goal-controller-text.ts";
+import { GOAL_SETTLED_OUTCOME_EVENT, renderGoal } from "./goal-controller-text.ts";
 import { settledRunCostUsd } from "./goal-cost-accounting.ts";
 
 export { parseGoalBudget } from "./goal-budget-command.ts";
@@ -56,7 +56,7 @@ export function settledRunSideEffect(messages: readonly unknown[]): "ok" | "unkn
 }
 
 export class GoalAutonomy {
-	private readonly omk: Pick<ExtensionAPI, "appendEntry">;
+	private readonly omk: Pick<ExtensionAPI, "appendEntry"> & Partial<Pick<ExtensionAPI, "events">>;
 	private readonly acceptance: GoalAcceptance;
 	private readonly budgets = new GoalBudgetState();
 
@@ -68,7 +68,10 @@ export class GoalAutonomy {
 	/** Unknown side effects survive queued turns until the user explicitly resumes this goal instance. */
 	private readonly unknownOutcomes = new Set<string>();
 
-	constructor(omk: Pick<ExtensionAPI, "appendEntry">, acceptance: GoalAcceptance) {
+	constructor(
+		omk: Pick<ExtensionAPI, "appendEntry"> & Partial<Pick<ExtensionAPI, "events">>,
+		acceptance: GoalAcceptance,
+	) {
 		this.omk = omk;
 		this.acceptance = acceptance;
 	}
@@ -217,6 +220,7 @@ export class GoalAutonomy {
 		}
 		const hint =
 			reason === "scope-changed" ? "; re-approve the scope, then /goal resume" : "; /goal resume continues";
+		this.omk.events?.emit(GOAL_SETTLED_OUTCOME_EVENT, { outcome: "stopped", reason });
 		ctx.ui.notify(`goal blocked: goal autonomy stop: ${reason}${hint}`, "error");
 	}
 

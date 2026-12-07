@@ -116,6 +116,8 @@ export interface FinishCheckDecisionInput {
 	readonly hasPendingMessages: boolean;
 	readonly aborted: boolean;
 	readonly elapsedFraction: number | undefined;
+	/** True when the goal controller already completed, blocked, or stopped the run on this settle. */
+	readonly goalHalted?: boolean;
 }
 
 /**
@@ -137,6 +139,7 @@ export type FinishCheckSkipReason =
 	| "workspace-unchanged"
 	| "pending-input"
 	| "aborted"
+	| "goal-halted"
 	| "late";
 
 /** The first reason a settled run gets no verification turn, or `undefined` when it gets one. */
@@ -147,6 +150,7 @@ export function finishCheckSkipReason(input: FinishCheckDecisionInput): FinishCh
 	if (!input.mutatedWorkspace) return "workspace-unchanged";
 	if (input.hasPendingMessages) return "pending-input";
 	if (input.aborted) return "aborted";
+	if (input.goalHalted) return "goal-halted";
 	if (input.elapsedFraction !== undefined && input.elapsedFraction >= FINISH_CHECK_SKIP_FRACTION) return "late";
 	return undefined;
 }

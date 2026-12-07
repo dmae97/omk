@@ -63,6 +63,7 @@ import {
 	laneResult,
 	truncateParallelOutput,
 } from "./graph-result.ts";
+import { inferSubagentLaneRole } from "./lane-role.ts";
 import { runManagedProcess } from "./managed-process.ts";
 import { canSpawnSubagents, childSubagentEnv } from "./nesting.ts";
 import { runOwnedAgent } from "./owned-agent.ts";
@@ -938,7 +939,7 @@ export default function (omk: ExtensionAPI) {
 					const nodeById = new Map(plan.tasks);
 					const lanes = params.graph.map((node) => ({
 						id: node.id,
-						role: "executor" as const,
+						role: inferSubagentLaneRole(node.agent, agents, node.writeScope),
 						task: node.task,
 						agentName: node.agent,
 						dependsOn: node.dependsOn ?? [],
@@ -1131,7 +1132,7 @@ export default function (omk: ExtensionAPI) {
 						laneIndexById.set(id, index);
 						return {
 							id,
-							role: "executor" as const,
+							role: inferSubagentLaneRole(t.agent, agents, t.writeScope),
 							task: t.task,
 							agentName: t.agent,
 							...(t.writeScope ? { writeScope: t.writeScope } : {}),

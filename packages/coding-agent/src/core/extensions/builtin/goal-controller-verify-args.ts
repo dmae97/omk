@@ -1,6 +1,11 @@
 import { DurableGoalError, type DurableGoalSnapshot } from "../../durable-goal.ts";
-import type { GoalAcceptance } from "../../goal-acceptance.ts";
+import type { GoalAcceptance, GoalCheckOutcome } from "../../goal-acceptance.ts";
 import { type LockedPathSnapshot, snapshotLockedPaths } from "../../goal-locks.ts";
+import { type OutputArtifact, summarizeArtifact } from "../../goal-output-recall.ts";
+import type { RecallAccessTracker } from "../../goal-output-recall-access.ts";
+import * as recallEvidence from "../../goal-output-recall-evidence.ts";
+import type { ExtensionCommandContext, ExtensionContext } from "../types.ts";
+import { evaluateCommandGate, getAssumeYesConfirmPolicies } from "./command-safety-gate.ts";
 import { parseRequiredToolsDeclaration, type RequiredToolsDeclaration } from "./goal-controller-required-tools.ts";
 import { displayError } from "./goal-controller-text.ts";
 
@@ -61,4 +66,41 @@ export function shouldReuseVerifiedCheck(
 
 export function acceptanceReuseMessage(renderedGoal: string): string {
 	return `${renderedGoal}\ngoal: acceptance already verified for this workspace state; skipping the check. /goal verify --force runs it again.`;
+}
+
+export async function assertVerifyCommandSafe(
+	command: string,
+	ctx: Pick<ExtensionCommandContext, "hasUI" | "ui">,
+): Promise<void> {
+	const denial = await evaluateCommandGate(command, {
+		hasUI: ctx.hasUI,
+		...(ctx.hasUI ? { confirm: (message: string) => ctx.ui.confirm("Command safety", message) } : {}),
+		...getAssumeYesConfirmPolicies(),
+	});
+	if (denial?.deny) {
+		throw new DurableGoalError("invalid-input", `command safety blocked the acceptance check: ${denial.reason}`);
+	}
+}
+
+export function buildVerificationEntry(
+	outcome: GoalCheckOutcome,
+	trigger: "command" | "turn",
+	artifact: OutputArtifact | undefined,
+	recall: ReturnType<RecallAccessTracker["take"]>,
+	ctx: ExtensionContext,
+): Record<string, unknown> {
+	const { result } = outcome;
+	return {
+		goalId: outcome.goal.ref.id,
+		goalRevision: outcome.goal.ref.revision,
+		receiptId: result.receiptId,
+		digest: result.digest,
+		status: result.status,
+		exitCode: result.exitCode,
+		passed: result.passed,
+		trigger,
+		...(artifact !== undefined ? { outputArtifact: summarizeArtifact(artifact) } : {}),
+		...(recall !== undefined ? { priorRecall: recall } : {}),
+		...recallEvidence.evidenceReportField(ctx),
+	};
 }

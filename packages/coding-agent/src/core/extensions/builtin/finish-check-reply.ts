@@ -1,5 +1,6 @@
 /** Reading the finish-check turns' replies from the messages of a settled run. */
 import { hasFinishCheckLedgerLines } from "../../finish-check-requirements.ts";
+import { GOAL_SETTLED_OUTCOME_EVENT } from "./goal-controller-text.ts";
 
 export function assistantText(message: unknown): string {
 	const content = (message as { role?: string; content?: unknown } | undefined)?.content;
@@ -37,4 +38,23 @@ export function hasVerifierReplyLines(text: string): boolean {
 /** Whether `text` has a spec 032 `VERIFY n:` or `VERDICT:` line. */
 export function hasVerifyReplyLines(text: string): boolean {
 	return VERIFY_REPLY_LINE.test(text);
+}
+
+/** Tracks whether `/goal` already completed, blocked, or stopped the current user task. */
+export function trackGoalHalted(
+	events: { on?(channel: string, handler: (payload: unknown) => void): void } | undefined,
+) {
+	let halted = false;
+	events?.on?.(GOAL_SETTLED_OUTCOME_EVENT, (payload) => {
+		const outcome = (payload as { readonly outcome?: unknown } | undefined)?.outcome;
+		if (outcome === "completed" || outcome === "blocked" || outcome === "stopped") halted = true;
+	});
+	return {
+		get value() {
+			return halted;
+		},
+		reset() {
+			halted = false;
+		},
+	};
 }

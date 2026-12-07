@@ -4,8 +4,22 @@ export interface BlockVerdict {
 	reason: string;
 }
 
-const FETCHERS = new Set(["curl", "wget"]);
-const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "ash"]);
+const FETCHERS = new Set(["curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod"]);
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "ash", "powershell", "powershell.exe", "pwsh", "pwsh.exe"]);
+const REMOTE_EXEC_SINKS = new Set([
+	...SHELLS,
+	"python",
+	"python2",
+	"python3",
+	"node",
+	"perl",
+	"ruby",
+	"php",
+	"iex",
+	"invoke-expression",
+	"cmd",
+	"cmd.exe",
+]);
 const SOURCE_SHELLS = new Set([...SHELLS, "source", "."]);
 const RAW_SINKS = new Set(["nc", "ncat", "netcat", "socat", "scp", "sftp", "ftp"]);
 const PRIV = new Set(["sudo", "su", "doas", "pkexec"]);
@@ -13,7 +27,7 @@ const PRIV_VAL = new Set(["-C", "-g", "-h", "-p", "-T", "-u", "--user", "--group
 const BLOCK_DEV_RE =
 	/^\/dev\/(?:sd[a-z][a-z0-9]*|hd[a-z][a-z0-9]*|vd[a-z][a-z0-9]*|xvd[a-z][a-z0-9]*|nvme\d+[a-z0-9]*|mmcblk\d+(?:p\d+)?|disk\d+(?:s\d+)?|rdisk\d+(?:s\d+)?|loop\d+(?:p\d+)?|md\d+(?:p\d+)?|dm-\d+|mapper\/\S+)$/i;
 const CRED_PATH_RE =
-	/(?:^|[/\s])(?:\.ssh(?:\/|$)|\.aws(?:\/|$)|\.gnupg(?:\/|$))|(?:^|\/)(?:id_(?:rsa|ed25519)(?!\.pub)(?:$|\/)|\.env(?:\.(?!example$|sample$|template$)[a-z0-9_.-]+)?$|[a-z0-9_.-]*credentials(?:\.[a-z0-9]+)?$)|\.(?:pem|key)$/i;
+	/(?:^|[/\s\\])(?:\.ssh(?:[/\\]|$)|\.aws(?:[/\\]|$)|\.gnupg(?:[/\\]|$))|(?:^|[/\\])(?:id_(?:rsa|ed25519)(?!\.pub)(?:$|[/\\])|\.env(?:\.(?!example$|sample$|template$)[a-z0-9_.-]+)?$|[a-z0-9_.-]*credentials(?:\.[a-z0-9]+)?$)|\.(?:pem|key)$/i;
 const CURL_UP_RE = /^(?:-[fsSLkivn]*[dFT]|--(?:data(?:-[a-z]+)?|form(?:-string)?|upload-file|json)(?:=|$))/;
 const WGET_POST_RE = /^--(?:post|body)(?:-[a-z]+)?(?:=|$)/i;
 const RSYNC_REMOTE_RE = /^(?:rsync:\/\/|[a-z0-9._-]+(?:@[a-z0-9._-]+)?:)/i;
@@ -24,9 +38,16 @@ const STRIP_QUOTED_RE = /'[^']*'|"[^"\\]*(?:\\.[^"\\]*)*"|\\./g;
 const REDIRECT_DEV_RE = /(?:\d+|&)?>>?\|?\s*(\/dev\/[^\s;|&)'"]+)/g;
 const CLAUSE_CHUNK_RE = /'[^']*'|"[^"\\]*(?:\\.[^"\\]*)*"|`[^`]*`|\\.|&&|\|\||\|&|[|;\n\r()]|[^'"\\`|;&\n\r()]+/g;
 const PROC_SUB_FETCH_RE = /<\(\s*(?:(?:sudo|doas|env)\s+)*(?:\/[\w./-]*\/)?(?:curl|wget)\b/i;
+const PWSH_ENCODED_FLAG_RE =
+	/^-(?:e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)$/i;
+const WIN_DRIVE_ROOT_RE = /^(?:[a-z]:(?:[\\/]?|[\\/]?[*?.]+)|[\\/]\*?)$/i;
 
 const block = (rule: string, reason: string): BlockVerdict => ({ risk: "block", rule, reason });
-const baseCmd = (t: string | undefined): string => (t ? t.slice(t.lastIndexOf("/") + 1).toLowerCase() : "");
+const baseCmd = (t: string | undefined): string => {
+	if (!t) return "";
+	const slash = Math.max(t.lastIndexOf("/"), t.lastIndexOf("\\"));
+	return (slash === -1 ? t : t.slice(slash + 1)).toLowerCase();
+};
 const stripQuoted = (text: string): string => text.replace(STRIP_QUOTED_RE, " ");
 const tokenize = (stage: string): string[] =>
 	(stage.match(TOKEN_RE) ?? []).map((tok) => tok.replace(UNQUOTE_RE, (_, s, d, e) => s ?? d ?? e ?? ""));
@@ -81,6 +102,33 @@ function stripPrefix(tokens: readonly string[]): string[] {
 	return tokens.slice(i);
 }
 
+function classifyWindowsDestructive(cmd: string, args: readonly string[]): BlockVerdict | null {
+	if (cmd === "diskpart" || cmd === "diskpart.exe") {
+		return block("fs.windows_destructive", "diskpart modifies disk partitions and is blocked.");
+	}
+	if ((cmd === "format" || cmd === "format.com") && args.some((a) => /^[a-z]:$/i.test(a))) {
+		return block("fs.windows_destructive", "Formatting a Windows drive is blocked.");
+	}
+	if (
+		(cmd === "powershell" || cmd === "powershell.exe" || cmd === "pwsh" || cmd === "pwsh.exe") &&
+		args.some((a) => PWSH_ENCODED_FLAG_RE.test(a))
+	) {
+		return block("shell.encoded_command", "PowerShell -EncodedCommand obscures executable payloads and is blocked.");
+	}
+	const lowerArgs = args.map((a) => a.toLowerCase());
+	if ((cmd === "rd" || cmd === "rmdir" || cmd === "del" || cmd === "erase") && lowerArgs.includes("/s")) {
+		if (args.some((a) => !a.startsWith("/") && WIN_DRIVE_ROOT_RE.test(a))) {
+			return block("fs.windows_destructive", `Recursive ${cmd} targeting a Windows drive root is blocked.`);
+		}
+	}
+	if ((cmd === "remove-item" || cmd === "ri") && lowerArgs.some((a) => a === "-recurse" || a === "-r")) {
+		if (args.some((a) => !a.startsWith("-") && WIN_DRIVE_ROOT_RE.test(a))) {
+			return block("fs.windows_destructive", "Recursive Remove-Item targeting a Windows drive root is blocked.");
+		}
+	}
+	return null;
+}
+
 function isEnvDump(cmd: string, args: readonly string[]): boolean {
 	if (cmd === "printenv") return true;
 	if (cmd === "env") return !args.includes("-i") && !args.includes("--ignore-environment");
@@ -115,6 +163,8 @@ export function classifyShellExfilOrPipe(command: string, substitutions: readonl
 		const [head, ...args] = stripPrefix(tokenize(stage));
 		const cmd = baseCmd(head);
 		const unquoted = stripQuoted(stage);
+		const winVerdict = classifyWindowsDestructive(cmd, args);
+		if (winVerdict) return { cmd, verdict: winVerdict };
 		if (cmd === "wipefs")
 			return { cmd, verdict: block("fs.block_device_destroy", "wipefs erases block-device signatures.") };
 		if (cmd === "shred" && args.some((a) => !a.startsWith("-") && a.startsWith("/dev/")))
@@ -134,12 +184,23 @@ export function classifyShellExfilOrPipe(command: string, substitutions: readonl
 
 	for (const pipeline of splitPipelineClauses(command)) {
 		let sawFetcher = false;
+		let sawBase64Decode = false;
 		for (const stage of pipeline) {
 			const res = inspect(stage);
 			if (res.verdict) return res.verdict;
-			if (sawFetcher && SHELLS.has(res.cmd))
-				return block("shell.pipe_to_shell", "Piping remote download output directly into a shell is blocked.");
+			if (sawFetcher && REMOTE_EXEC_SINKS.has(res.cmd))
+				return block(
+					"shell.pipe_to_shell",
+					"Piping remote download output directly into a shell or interpreter is blocked.",
+				);
+			if (sawBase64Decode && SHELLS.has(res.cmd))
+				return block(
+					"shell.encoded_pipe_to_shell",
+					"Piping base64-decoded payload directly into a shell is blocked.",
+				);
 			if (FETCHERS.has(res.cmd)) sawFetcher = true;
+			if (res.cmd === "base64" && /(?:^|\s)(?:-[a-z]*d|--decode)(?=\s|$)/i.test(stripQuoted(stage)))
+				sawBase64Decode = true;
 		}
 	}
 	for (const sub of substitutions) {

@@ -13,6 +13,7 @@ import {
 	nextDurableGoalTimestamp,
 } from "./durable-goal.ts";
 import type { DurableGoalStore } from "./durable-goal-store.ts";
+import type { CheckContract, GoalCheckOutcome, GoalVerifierFactory, TrustedReceipt } from "./goal-acceptance-types.ts";
 import { checkContractDigest, type LockedPathSnapshot, lockedPathViolation } from "./goal-locks.ts";
 import {
 	computeAcceptanceGap,
@@ -21,45 +22,9 @@ import {
 	hasPersistedVerificationReceipts,
 	preflightGoalAcceptance,
 } from "./goal-restart-recovery.ts";
-import {
-	captureGoalWorkspace,
-	type GoalAcceptanceResult,
-	GoalVerifier,
-	type GoalVerifierOptions,
-	type GoalWorkspaceState,
-	goalKeyOf,
-} from "./goal-verification.ts";
+import { captureGoalWorkspace, type GoalAcceptanceResult, GoalVerifier, goalKeyOf } from "./goal-verification.ts";
 
-export type GoalVerifierFactory = (options: GoalVerifierOptions) => GoalVerifier;
-
-export interface GoalCheckOutcome {
-	readonly command: string;
-	readonly result: GoalAcceptanceResult;
-	/** The goal after the check; a passing check has attached its receipt as evidence. */
-	readonly goal: DurableGoalSnapshot;
-}
-
-interface TrustedReceipt {
-	readonly goalKey: string;
-	readonly checkId: string;
-	readonly contractRevision: number;
-	readonly contractDigest: string;
-	readonly digest: string;
-	readonly workspace: GoalWorkspaceState;
-}
-
-/** The approved check of one goal; the revision rises on every change or withdrawal. */
-interface CheckContract {
-	readonly command: string | undefined;
-	readonly revision: number;
-	readonly digest: string;
-	/** Spec 104: tools this check explicitly declared it needs (never inferred); empty when none. */
-	readonly requiredTools: readonly string[];
-	/** Whether the latest completed (non-aborted) run of this revision passed. */
-	readonly latestPassed?: boolean;
-	/** Files hashed when the user approved the check; a pass after any of them changed is refused. */
-	readonly locked?: LockedPathSnapshot;
-}
+export type { GoalCheckOutcome, GoalVerifierFactory } from "./goal-acceptance-types.ts";
 
 export class GoalAcceptance {
 	private readonly contracts = new Map<string, CheckContract>();
@@ -295,6 +260,11 @@ export class GoalAcceptance {
 		if (gap) gap.present = true;
 	}
 
+	/** Check whether a previously attached receipt still validates with `digest`. */
+	receiptMatches(goal: DurableGoalSnapshot, cwd: string, receiptId: string, digest: string): boolean {
+		return this.verifierFor(cwd, goalKeyOf(goal)).receiptMatches(receiptId, digest);
+	}
+
 	/** Stop a running check; its receipt records `aborted` and attaches nothing. */
 	abort(): void {
 		this.running?.abort();
@@ -302,11 +272,10 @@ export class GoalAcceptance {
 
 	private verifierFor(cwd: string, key: string): GoalVerifier {
 		const verifierKey = `${cwd}\0${key}`;
-		let verifier = this.verifiers.get(verifierKey);
-		if (!verifier) {
-			verifier = this.createVerifier({ cwd, goalKey: key });
-			this.verifiers.set(verifierKey, verifier);
-		}
-		return verifier;
+		const existing = this.verifiers.get(verifierKey);
+		if (existing) return existing;
+		const created = this.createVerifier({ cwd, goalKey: key });
+		this.verifiers.set(verifierKey, created);
+		return created;
 	}
 }

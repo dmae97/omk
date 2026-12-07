@@ -29,8 +29,8 @@ import {
 	sanitizeDiagnosticText,
 	utf8Bytes,
 } from "./goal-acceptance-diagnostic.ts";
-import { detectSandboxBackend } from "./sandbox/backend.ts";
 import { createDefaultBashSandboxPreflight, resolveBashSandboxMode } from "./sandbox/default-policy.ts";
+import { detectPlatformSandboxBackend } from "./sandbox/macos-probe.ts";
 import { type CheckKind, classifyCheckKind, parseTestCounts, type TestCounts } from "./test-counts.ts";
 import type { BashSandboxPreflight } from "./tools/bash.ts";
 import { executeVerifiedLocalBash } from "./verified-bash-adapter.ts";
@@ -228,7 +228,7 @@ export class GoalVerifier {
 
 function defaultSandboxPreflight(cwd: string): BashSandboxPreflight | undefined {
 	const mode = resolveBashSandboxMode();
-	return mode === "off" ? undefined : createDefaultBashSandboxPreflight(cwd, mode, detectSandboxBackend());
+	return mode === "off" ? undefined : createDefaultBashSandboxPreflight(cwd, mode, detectPlatformSandboxBackend());
 }
 
 function canonicalPath(path: string): string {

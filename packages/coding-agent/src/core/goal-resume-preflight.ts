@@ -58,6 +58,8 @@ export interface ResumePreflightInput {
 	readonly prior?: ResumePreflightPriorState;
 	readonly currentApprovedCommand?: string;
 	readonly receiptMatches?: (receiptId: string, digest: string) => boolean;
+	/** Explicit operator acknowledgment (`/goal resume --ack`) downgrades reviewable blockers to advisories. */
+	readonly acknowledged?: boolean;
 }
 
 export interface ResumePreflightReport {
@@ -77,7 +79,8 @@ export function goalResumePreflightEnabled(env: NodeJS.ProcessEnv = process.env)
 }
 
 export function evaluateGoalResumePreflight(input: ResumePreflightInput): ResumePreflightReport {
-	const { goal, observed, prior = {}, currentApprovedCommand, receiptMatches } = input;
+	const { goal, observed, prior = {}, currentApprovedCommand, receiptMatches, acknowledged = false } = input;
+	const reviewableSeverity: ResumePreflightSeverity = acknowledged ? "advisory" : "blocker";
 	const goalGeneration = computeDurableGoalGeneration(goal);
 	const findings: ResumePreflightFinding[] = [];
 
@@ -90,7 +93,7 @@ export function evaluateGoalResumePreflight(input: ResumePreflightInput): Resume
 	} else if (prior.workspaceSha256 !== undefined && observed.workspace.sha256 !== prior.workspaceSha256) {
 		findings.push({
 			code: "workspace-drifted",
-			severity: "blocker",
+			severity: reviewableSeverity,
 			detail: "workspace digest changed since prior observation",
 		});
 	}
@@ -115,7 +118,7 @@ export function evaluateGoalResumePreflight(input: ResumePreflightInput): Resume
 	if (prior.approvalRevoked) {
 		findings.push({
 			code: "approval-revoked",
-			severity: "blocker",
+			severity: reviewableSeverity,
 			detail: "prior approval was revoked; re-approve explicitly before resuming",
 		});
 	}
@@ -152,7 +155,7 @@ export function evaluateGoalResumePreflight(input: ResumePreflightInput): Resume
 	if (unknownEffects.length > 0) {
 		findings.push({
 			code: "unknown-side-effect",
-			severity: "blocker",
+			severity: reviewableSeverity,
 			detail: `unresolved side effects require inspection (${unknownEffects.length})`,
 		});
 	}
@@ -223,6 +226,7 @@ export interface GoalResumePreflightRunOptions {
 	readonly unknownSideEffectIds?: readonly string[];
 	readonly captureWorkspace?: (cwd: string) => GoalWorkspaceState;
 	readonly receiptMatches?: (receiptId: string, digest: string) => boolean;
+	readonly acknowledged?: boolean;
 }
 
 /** Run opt-in H3 resume preflight; inert when `OMK_GOAL_RESUME_PREFLIGHT` is off. */
@@ -244,6 +248,7 @@ export function assertGoalResumePreflight(
 		prior: options.prior,
 		currentApprovedCommand: options.currentApprovedCommand,
 		receiptMatches: options.receiptMatches,
+		acknowledged: options.acknowledged,
 	});
 	if (report.verdict === "blocked") {
 		throw new DurableGoalError("evidence-required", formatResumePreflightReport(report));

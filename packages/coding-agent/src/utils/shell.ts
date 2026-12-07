@@ -8,12 +8,49 @@ export interface ShellConfig {
 	args: string[];
 }
 
+const WSL_SYSTEM32_BASH_RE = /[\\/]windows[\\/]system32[\\/]bash\.exe$/i;
+
+/**
+ * Pick the best bash.exe from Windows `where bash.exe` output.
+ * Prefers native Git/MSYS2/Cygwin bash over Windows\System32\bash.exe (WSL shim),
+ * which translates paths to Linux mounts and breaks native Windows workspaces.
+ */
+export function selectWindowsBashCandidate(
+	candidates: readonly string[],
+	fileExists: (path: string) => boolean = existsSync,
+): string | null {
+	let wslFallback: string | null = null;
+	for (const raw of candidates) {
+		const trimmed = raw.trim();
+		if (!trimmed || !fileExists(trimmed)) continue;
+		if (WSL_SYSTEM32_BASH_RE.test(trimmed)) {
+			wslFallback ??= trimmed;
+			continue;
+		}
+		return trimmed;
+	}
+	return wslFallback;
+}
+
+/** Collect standard native Windows bash install paths (system Git, per-user Git, Scoop, MSYS2). */
+export function knownWindowsBashPaths(env: NodeJS.ProcessEnv = process.env): string[] {
+	const paths: string[] = [];
+	const push = (candidate: string | undefined) => {
+		if (candidate && !paths.includes(candidate)) paths.push(candidate);
+	};
+	if (env.ProgramFiles) push(`${env.ProgramFiles}\\Git\\bin\\bash.exe`);
+	if (env["ProgramFiles(x86)"]) push(`${env["ProgramFiles(x86)"]}\\Git\\bin\\bash.exe`);
+	if (env.LOCALAPPDATA) push(`${env.LOCALAPPDATA}\\Programs\\Git\\bin\\bash.exe`);
+	if (env.USERPROFILE) push(`${env.USERPROFILE}\\scoop\\apps\\git\\current\\bin\\bash.exe`);
+	push("C:\\msys64\\usr\\bin\\bash.exe");
+	return paths;
+}
+
 /**
  * Find bash executable on PATH (cross-platform)
  */
 function findBashOnPath(): string | null {
 	if (process.platform === "win32") {
-		// Windows: Use 'where' and verify file exists (where can return non-existent paths)
 		try {
 			const result = spawnSync("where", ["bash.exe"], {
 				encoding: "utf-8",
@@ -21,10 +58,7 @@ function findBashOnPath(): string | null {
 				windowsHide: true,
 			});
 			if (result.status === 0 && result.stdout) {
-				const firstMatch = result.stdout.trim().split(/\r?\n/)[0];
-				if (firstMatch && existsSync(firstMatch)) {
-					return firstMatch;
-				}
+				return selectWindowsBashCandidate(result.stdout.split(/\r?\n/));
 			}
 		} catch {
 			// Ignore errors
@@ -47,11 +81,33 @@ function findBashOnPath(): string | null {
 	return null;
 }
 
+let cachedShellKey: string | undefined;
+let cachedShellConfig: ShellConfig | undefined;
+
+function shellCacheKey(): string {
+	if (process.platform === "win32") {
+		return [
+			process.platform,
+			process.env.PATH ?? process.env.Path ?? "",
+			process.env.ProgramFiles ?? "",
+			process.env["ProgramFiles(x86)"] ?? "",
+			process.env.LOCALAPPDATA ?? "",
+			process.env.USERPROFILE ?? "",
+		].join("\0");
+	}
+	return `${process.platform}\0${process.env.PATH ?? ""}`;
+}
+
+export function resetShellConfigCacheForTests(): void {
+	cachedShellKey = undefined;
+	cachedShellConfig = undefined;
+}
+
 /**
  * Resolve shell configuration based on platform and an optional explicit shell path.
  * Resolution order:
  * 1. User-specified shellPath
- * 2. On Windows: Git Bash in known locations, then bash on PATH
+ * 2. On Windows: Git Bash (system/per-user/Scoop), MSYS2, then bash on PATH
  * 3. On Unix: /bin/bash, then bash on PATH, then fallback to sh
  */
 export function getShellConfig(customShellPath?: string): ShellConfig {
@@ -63,28 +119,30 @@ export function getShellConfig(customShellPath?: string): ShellConfig {
 		throw new Error(`Custom shell path not found: ${customShellPath}`);
 	}
 
-	if (process.platform === "win32") {
-		// 2. Try Git Bash in known locations
-		const paths: string[] = [];
-		const programFiles = process.env.ProgramFiles;
-		if (programFiles) {
-			paths.push(`${programFiles}\\Git\\bin\\bash.exe`);
-		}
-		const programFilesX86 = process.env["ProgramFiles(x86)"];
-		if (programFilesX86) {
-			paths.push(`${programFilesX86}\\Git\\bin\\bash.exe`);
-		}
+	const key = shellCacheKey();
+	if (cachedShellConfig && cachedShellKey === key) {
+		return { shell: cachedShellConfig.shell, args: [...cachedShellConfig.args] };
+	}
 
+	const cacheAndReturn = (config: ShellConfig): ShellConfig => {
+		cachedShellKey = key;
+		cachedShellConfig = config;
+		return { shell: config.shell, args: [...config.args] };
+	};
+
+	if (process.platform === "win32") {
+		// 2. Try Git Bash / Scoop / MSYS2 in known locations
+		const paths = knownWindowsBashPaths();
 		for (const path of paths) {
 			if (existsSync(path)) {
-				return { shell: path, args: ["-c"] };
+				return cacheAndReturn({ shell: path, args: ["-c"] });
 			}
 		}
 
 		// 3. Fallback: search bash.exe on PATH (Cygwin, MSYS2, WSL, etc.)
 		const bashOnPath = findBashOnPath();
 		if (bashOnPath) {
-			return { shell: bashOnPath, args: ["-c"] };
+			return cacheAndReturn({ shell: bashOnPath, args: ["-c"] });
 		}
 
 		throw new Error(
@@ -98,15 +156,15 @@ export function getShellConfig(customShellPath?: string): ShellConfig {
 
 	// Unix: try /bin/bash, then bash on PATH, then fallback to sh
 	if (existsSync("/bin/bash")) {
-		return { shell: "/bin/bash", args: ["-c"] };
+		return cacheAndReturn({ shell: "/bin/bash", args: ["-c"] });
 	}
 
 	const bashOnPath = findBashOnPath();
 	if (bashOnPath) {
-		return { shell: bashOnPath, args: ["-c"] };
+		return cacheAndReturn({ shell: bashOnPath, args: ["-c"] });
 	}
 
-	return { shell: "sh", args: ["-c"] };
+	return cacheAndReturn({ shell: "sh", args: ["-c"] });
 }
 
 export function getShellEnv(): NodeJS.ProcessEnv {
@@ -114,7 +172,10 @@ export function getShellEnv(): NodeJS.ProcessEnv {
 	const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "PATH";
 	const currentPath = process.env[pathKey] ?? "";
 	const pathEntries = currentPath.split(delimiter).filter(Boolean);
-	const hasBinDir = pathEntries.includes(binDir);
+	const hasBinDir =
+		process.platform === "win32"
+			? pathEntries.some((entry) => entry.toLowerCase() === binDir.toLowerCase())
+			: pathEntries.includes(binDir);
 	const updatedPath = hasBinDir ? currentPath : [binDir, currentPath].filter(Boolean).join(delimiter);
 
 	return {
@@ -189,13 +250,15 @@ export function killTrackedDetachedChildren(): void {
  */
 export function killProcessTree(pid: number): void {
 	if (process.platform === "win32") {
-		// Use taskkill on Windows to kill process tree
+		// Use taskkill on Windows to kill process tree without keeping the parent event loop alive.
 		try {
 			spawn("taskkill", ["/F", "/T", "/PID", String(pid)], {
 				stdio: "ignore",
 				detached: true,
 				windowsHide: true,
-			});
+			})
+				.on("error", () => {})
+				.unref();
 		} catch {
 			// Ignore errors if taskkill fails
 		}

@@ -172,13 +172,22 @@ export async function captureHostResourceSnapshot(options?: HostResourceProbeOpt
 /**
  * §6.4 effective memory: the minimum of the known positive candidates
  * (process available, constrained, host free), or `null` when none is known.
+ *
+ * On macOS (`darwin`), `os.freemem()` excludes inactive and purgeable file-cache
+ * pages that XNU reclaims immediately, while `process.availableMemory()` reports
+ * reclaimable + free memory. Prefer `processAvailableMemoryBytes` (bounded by
+ * `constrainedMemoryBytes`) on `darwin` so healthy Macs with warm page caches
+ * do not falsely throttle; fall back to `hostFreeMemoryBytes` when unavailable.
  */
 export function effectiveAvailableMemoryBytes(snapshot: HostResourceSnapshot): number | null {
-	const candidates = [
-		snapshot.processAvailableMemoryBytes,
-		snapshot.constrainedMemoryBytes,
-		snapshot.hostFreeMemoryBytes,
-	].filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0);
+	const isPositive = (value: number | null): value is number =>
+		typeof value === "number" && Number.isFinite(value) && value > 0;
+	const preferProcessAvailableOnDarwin =
+		snapshot.platform === "darwin" && isPositive(snapshot.processAvailableMemoryBytes);
+	const rawCandidates = preferProcessAvailableOnDarwin
+		? [snapshot.processAvailableMemoryBytes, snapshot.constrainedMemoryBytes]
+		: [snapshot.processAvailableMemoryBytes, snapshot.constrainedMemoryBytes, snapshot.hostFreeMemoryBytes];
+	const candidates = rawCandidates.filter(isPositive);
 	if (candidates.length === 0) {
 		return null;
 	}

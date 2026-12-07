@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { attachOptInHarnessFlags } from "./harness-flag-snapshot.ts";
 import { buildTurnMetricRecord, type TurnMetricInput } from "./turn-metrics-record.ts";
 
 /** Rotate once the active file passes this size. */
@@ -51,7 +52,7 @@ export class TurnMetricsSink {
 	record(input: TurnMetricInput): boolean {
 		let line: string;
 		try {
-			line = `${JSON.stringify(buildTurnMetricRecord(input))}\n`;
+			line = `${JSON.stringify(buildTurnMetricRecord(attachOptInHarnessFlags(input)))}\n`;
 		} catch {
 			this.dropped++;
 			return false;

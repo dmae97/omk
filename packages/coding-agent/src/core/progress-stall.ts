@@ -158,9 +158,25 @@ function countSimilarBash(
 	return count;
 }
 
+function countRecurringErrorForTool(records: readonly StallRecord[], latestIndex: number, windowSize: number): number {
+	const latest = records[latestIndex];
+	if (!latest?.errorSummary) return 0;
+	const target = normalizeErrorSummary(latest.errorSummary);
+	if (!target) return 0;
+	const start = Math.max(0, latestIndex - windowSize + 1);
+	let count = 0;
+	for (let index = start; index <= latestIndex; index += 1) {
+		const record = records[index];
+		if (!record || record.toolName !== latest.toolName || !record.errorSummary) continue;
+		if (normalizeErrorSummary(record.errorSummary) === target) count += 1;
+	}
+	return count;
+}
+
 /**
  * Exact consecutive identical calls still warn/stop. Near-duplicate bash calls
- * without recent successful edit/write progress yield a steer (never a block).
+ * without recent successful edit/write progress, or repeated normalized errors
+ * on non-bash tools (3+), yield a steer (never a block).
  */
 export function detectProgressStall(
 	records: readonly StallRecord[],
@@ -178,7 +194,17 @@ export function detectProgressStall(
 	if (records.length === 0) return undefined;
 	const latestIndex = records.length - 1;
 	const latest = records[latestIndex];
-	if (!latest || !isBashLikeTool(latest.toolName)) return undefined;
+	if (!latest) return undefined;
+	if (!isBashLikeTool(latest.toolName)) {
+		const recurring = countRecurringErrorForTool(records, latestIndex, Math.min(windowSize, noProgressAfter));
+		if (recurring < 3) return undefined;
+		return {
+			kind: "steer",
+			toolName: latest.toolName,
+			similarCount: recurring,
+			noProgressCalls: recurring,
+		};
+	}
 	const similarCount = countSimilarBash(records, latestIndex, windowSize, similarityThreshold);
 	if (similarCount < similarNeed) return undefined;
 	if (!hasNoProgress(records, latestIndex, noProgressAfter)) return undefined;
