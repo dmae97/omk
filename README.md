@@ -632,7 +632,7 @@ material that is not published with the repository.
 - [Containerization](packages/coding-agent/docs/containerization.md)
 - [Public skill catalog](SKILLS.md)
 - [Changelog](packages/coding-agent/CHANGELOG.md)
-- [Release notes for v3.0.5](.github/RELEASE_NOTES_v3.0.5.md)
+- [Release notes for v3.0.6](.github/RELEASE_NOTES_v3.0.6.md)
 - Latest public release: [GitHub Releases](https://github.com/dmae97/omk/releases/latest). The source-version notes linked above can describe a candidate until its tag workflow completes.
 
 ## Development
@@ -781,6 +781,33 @@ This status note was checked on 2026-12-07; it does not retag or republish 2.0.0
 
 <!-- releases:start -->
 
+## Release v3.0.6
+
+### Added
+
+- Opt-in staged unique-only edit matching (`OMK_EDIT_FUZZY_MATCH=1`, Spec 114) via `edit-stage-match.ts` and `edit-diff-staged.ts`.
+- Opt-in session-scoped write stale-read guard (`OMK_WRITE_STALE_GUARD=shadow|1`, Spec 115) via `FileReadLedger`.
+- Opt-in compaction improvements (`OMK_COMPACT_MASK_STALE_TOOL_OUTPUT=1`, `OMK_COMPACT_STATE_SECTIONS=1`, `OMK_COMPACT_KEEP_USER_MESSAGES=1`, Spec 116 C1/C2/C3) and single-turn outbound overflow shedding (`OMK_OVERFLOW_EMERGENCY_SHED=1`).
+- Opt-in content-addressed turn-level file checkpoints and `/rewind` command (`OMK_FILE_CHECKPOINTS=1`) and on-demand deferred MCP group discovery via `tool_search` (`OMK_TOOL_SEARCH=1`).
+- Opt-in sandbox protected paths (`OMK_BASH_SANDBOX_PROTECT_PATHS=1`) protecting `.git`/`.omk` read-only and hiding non-overlapping sensitive home directories (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`), plus opt-in `OMK_BASH_READONLY_CLAIMS=1` wiring for `dag-v2`.
+- Opt-in 10-family frontier model dedicated harness subsystem (`OMK_FRONTIER_HARNESS=1`) in `core/frontier-harness/` covering `claude`, `openai-codex`, `gemini`, `deepseek`, `grok`, `devin`, `kimi`, `glm`, `qwen`, and `minimax`.
+- `computeJitteredRetryDelayMs` bounded symmetric jitter helper in `provider-retry.ts`, plus `GROK_EFFORTS`, `isGrokEffort`, `recommendedGrokEffortForIntent`, and `isGrokHarnessModel` in `grok-harness.ts`.
+
+### Changed
+
+- `goal-resume-preflight-session.ts` persists pause snapshots in session entries across restarts and connects unresolved `outcome-unknown` autonomy stops and active child counts to preflight checks.
+- `explorer.ts` replaces synchronous `spawnSync("rg")` calls with concurrency-4 async `execFile("rg")`.
+- `subagent-loop-guard.ts` normalizes volatile error tokens via `normalizeErrorSummary`.
+- `deepseek-harness.ts` adopts surrogate-safe codepoint slicing (`pruneToolResultByCodePoints`) and lightweight projection cache comparison.
+
+### Fixed
+
+- `tmux-status-rail.ts` strips inspector/debug flags, invokes the viewer directly via `-- ...argv`, and prevents narrow-width resize loops and fatal resize teardown.
+- `status-pane-viewer.ts` handles `Ctrl+Q`/`Ctrl+C`/`q` (legacy, CSI-u, modifyOtherKeys), `SIGHUP`, transient JSON `SyntaxError`, and directory removal.
+- `tmux-keyboard.ts` unrefs its probe timeout timer; `status-pane-layout.ts` guards lines missing frame delimiters; `SettingsSelectorComponent` forwards `Focusable` to its search input; `InteractiveMode.uncaughtCrash` disposes tmux and hybrid panels safely.
+
+Release notes live in [RELEASE_NOTES_v3.0.6.md](.github/RELEASE_NOTES_v3.0.6.md).
+
 ## Release v3.0.5
 
 ### Added
@@ -813,19 +840,6 @@ Release notes live in [RELEASE_NOTES_v3.0.5.md](.github/RELEASE_NOTES_v3.0.5.md)
 - Running `dist/cli.js` directly no longer fails at startup with `Theme not found: dark`. Built-in assets fall back to the package root when the resolved package directory is `dist` and the asset is not under `dist/`.
 
 Release notes live in [RELEASE_NOTES_v3.0.4.md](.github/RELEASE_NOTES_v3.0.4.md).
-
-## Release v3.0.3
-
-### Changed
-
-- A bare `omk` launch no longer writes pstack agents into `~/.omk/agent/agents/` or pstack skills and agents into the current repository. Set `OMK_AUTO_PSTACK=1` to keep the previous automatic setup, or run `omk init --global` / `omk init --project`.
-
-### Fixed
-
-- An extension `sendUserMessage` call without `deliverAs` that arrives while the previous turn is settling (`agent_settled`) is deferred and runs as a new turn, instead of failing with `Agent is already processing` and being dropped.
-- On Node.js older than 22.19, `omk` prints the required version and exits 1 instead of crashing with `SyntaxError: Invalid flags supplied to RegExp constructor 'v'`.
-
-Release notes live in [RELEASE_NOTES_v3.0.3.md](.github/RELEASE_NOTES_v3.0.3.md).
 
 <!-- releases:end -->
 

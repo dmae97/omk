@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.6] - 2026-12-07
+
+### Added
+
+- Opt-in fail-closed read-only `bash` command classifier (`isReadOnlyBashCommand`, `allowReadOnlyBashClaims`) so proven workspace-scoped read-only `bash` calls can take non-exclusive `cwd` read claims under `dag-v2` while preserving default-off G0 parity.
+
 ## [3.0.5] - 2026-12-07
 
 ### Added

@@ -1,5 +1,30 @@
 # Changelog
 
+## [3.0.6] - 2026-12-07
+
+### Added
+
+- Opt-in staged unique-only edit matching (`OMK_EDIT_FUZZY_MATCH=1`, Spec 114) via `edit-stage-match.ts` and `edit-diff-staged.ts`.
+- Opt-in session-scoped write stale-read guard (`OMK_WRITE_STALE_GUARD=shadow|1`, Spec 115) via `FileReadLedger`.
+- Opt-in compaction improvements (`OMK_COMPACT_MASK_STALE_TOOL_OUTPUT=1`, `OMK_COMPACT_STATE_SECTIONS=1`, `OMK_COMPACT_KEEP_USER_MESSAGES=1`, Spec 116 C1/C2/C3) and single-turn outbound overflow shedding (`OMK_OVERFLOW_EMERGENCY_SHED=1`).
+- Opt-in content-addressed turn-level file checkpoints and `/rewind` command (`OMK_FILE_CHECKPOINTS=1`) and on-demand deferred MCP group discovery via `tool_search` (`OMK_TOOL_SEARCH=1`).
+- Opt-in sandbox protected paths (`OMK_BASH_SANDBOX_PROTECT_PATHS=1`) protecting `.git`/`.omk` read-only and hiding non-overlapping sensitive home directories (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`), plus opt-in `OMK_BASH_READONLY_CLAIMS=1` wiring for `dag-v2`.
+- Opt-in 10-family frontier model dedicated harness subsystem (`OMK_FRONTIER_HARNESS=1`) in `core/frontier-harness/` covering `claude`, `openai-codex`, `gemini`, `deepseek`, `grok`, `devin`, `kimi`, `glm`, `qwen`, and `minimax`.
+- `computeJitteredRetryDelayMs` bounded symmetric jitter helper in `provider-retry.ts`, plus `GROK_EFFORTS`, `isGrokEffort`, `recommendedGrokEffortForIntent`, and `isGrokHarnessModel` in `grok-harness.ts`.
+
+### Changed
+
+- `goal-resume-preflight-session.ts` persists pause snapshots in session entries across restarts and connects unresolved `outcome-unknown` autonomy stops and active child counts to preflight checks.
+- `explorer.ts` replaces synchronous `spawnSync("rg")` calls with concurrency-4 async `execFile("rg")`.
+- `subagent-loop-guard.ts` normalizes volatile error tokens via `normalizeErrorSummary`.
+- `deepseek-harness.ts` adopts surrogate-safe codepoint slicing (`pruneToolResultByCodePoints`) and lightweight projection cache comparison.
+
+### Fixed
+
+- `tmux-status-rail.ts` strips inspector/debug flags, invokes the viewer directly via `-- ...argv`, and prevents narrow-width resize loops and fatal resize teardown.
+- `status-pane-viewer.ts` handles `Ctrl+Q`/`Ctrl+C`/`q` (legacy, CSI-u, modifyOtherKeys), `SIGHUP`, transient JSON `SyntaxError`, and directory removal.
+- `tmux-keyboard.ts` unrefs its probe timeout timer; `status-pane-layout.ts` guards lines missing frame delimiters; `SettingsSelectorComponent` forwards `Focusable` to its search input; `InteractiveMode.uncaughtCrash` disposes tmux and hybrid panels safely.
+
 ## [3.0.5] - 2026-12-07
 
 ### Added

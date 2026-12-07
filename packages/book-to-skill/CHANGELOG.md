@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.6] - 2026-12-07
+
+### Changed
+
+- Updated `PACKAGE_VERSION` to 3.0.6 in lockstep with the other OMK packages.
+
 ## [3.0.5] - 2026-12-07
 
 ### Changed
