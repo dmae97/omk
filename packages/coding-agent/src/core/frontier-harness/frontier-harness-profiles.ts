@@ -1,0 +1,217 @@
+/**
+ * Curated per-family frontier harness profiles (10 families).
+ *
+ * Pure data table (`principle-model-the-domain`); I/O-free and side-effect-free.
+ * Each guideline targets documented failure modes for that model family while keeping
+ * prompt overhead compact and cache-friendly.
+ */
+import type { FrontierFamilyId, FrontierHarnessProfile } from "./frontier-harness-types.ts";
+
+export const FRONTIER_HARNESS_PROFILES: Readonly<Record<FrontierFamilyId, FrontierHarnessProfile>> = {
+	claude: {
+		id: "claude",
+		label: "Claude Frontier Harness",
+		playbookFilename: "claude.md",
+		pruning: {
+			pressureThresholdPercent: 78,
+			keepRecentToolResults: 4,
+			minCodePoints: 12_288,
+			headCodePoints: 4096,
+			tailCodePoints: 2048,
+		},
+		effortByIntent: { code: "medium", debug: "high", plan: "high", review: "high", repo: "high" },
+		preserveReasoningTurns: true,
+		cachePrefixSensitive: true,
+		guidelines: [
+			"Batch independent read-only inspections in parallel; read target files before asserting behavior or editing.",
+			"Make the smallest complete fix for the root cause without speculative abstractions, compatibility shims, or unrequested refactors.",
+			"Verify every non-trivial change against real CLI, build, or test output; state measured results concisely without filler.",
+			"When a [frontier_harness:claude ...] marker omits older tool-result middle lines under context pressure, re-read the exact range before relying on omitted lines.",
+		],
+	},
+	"openai-codex": {
+		id: "openai-codex",
+		label: "OpenAI / GPT-5·6 / Codex Frontier Harness",
+		playbookFilename: "openai.md",
+		pruning: {
+			pressureThresholdPercent: 78,
+			keepRecentToolResults: 4,
+			minCodePoints: 12_288,
+			headCodePoints: 4096,
+			tailCodePoints: 2048,
+		},
+		effortByIntent: { code: "medium", debug: "high", plan: "high", review: "high", repo: "max" },
+		preserveReasoningTurns: true,
+		cachePrefixSensitive: true,
+		skipFullBlockIfPromptContains: ['<model_preset id="gpt-6-astra">'],
+		compactRuntimeNote:
+			"When a [frontier_harness:openai-codex ...] marker omits older tool-result middle lines under context pressure, re-read the exact range before relying on omitted details.",
+		guidelines: [
+			"Execute authorized reversible work end-to-end instead of stopping at a plan or handing routine commands back to the user.",
+			"Batch independent read-only searches, apply surgical edits, grep affected callers, and run focused verification before claiming completion.",
+			"Preserve unrelated worktree modifications; never revert or overwrite changes outside the requested scope.",
+			"When a [frontier_harness:openai-codex ...] marker omits older tool-result middle lines under context pressure, re-read the exact range before relying on omitted details.",
+		],
+	},
+	gemini: {
+		id: "gemini",
+		label: "Google Gemini Frontier Harness",
+		playbookFilename: "gemini.md",
+		pruning: {
+			pressureThresholdPercent: 72,
+			keepRecentToolResults: 4,
+			minCodePoints: 10_240,
+			headCodePoints: 4096,
+			tailCodePoints: 2048,
+		},
+		effortByIntent: { code: "medium", debug: "high", plan: "high", review: "high", repo: "high" },
+		preserveReasoningTurns: true,
+		cachePrefixSensitive: true,
+		guidelines: [
+			"Batch independent read-only calls in parallel and keep reads scoped with line ranges even on 1M-token windows.",
+			"Never cite file paths, line numbers, symbols, or command outputs that were not directly observed in this session.",
+			"Suppress repetitive progress recaps between tool calls; move directly to the next edit or real verification command.",
+			"When a [frontier_harness:gemini ...] marker omits older tool-result middle lines under context pressure, re-read the needed range directly.",
+		],
+	},
+	deepseek: {
+		id: "deepseek",
+		label: "DeepSeek Frontier Harness",
+		playbookFilename: "deepseek.md",
+		pruning: {
+			pressureThresholdPercent: 80,
+			keepRecentToolResults: 2,
+			minCodePoints: 8192,
+			headCodePoints: 4096,
+			tailCodePoints: 1024,
+		},
+		effortByIntent: { code: "medium", debug: "high", plan: "high", review: "high", repo: "max" },
+		preserveReasoningTurns: true,
+		cachePrefixSensitive: true,
+		skipFullBlockIfPromptContains: ['<model_harness id="deepseek_harness">'],
+		guidelines: [
+			"Inspect relevant source and tests before editing, make the smallest complete change, and verify with real command output.",
+			"Preserve tool-call/result IDs strictly and keep reads scoped; re-read omitted ranges when a pruning marker appears.",
+		],
+	},
+	grok: {
+		id: "grok",
+		label: "Grok xAI Frontier Harness",
+		playbookFilename: "grok.md",
+		pruning: {
+			pressureThresholdPercent: 78,
+			keepRecentToolResults: 4,
+			minCodePoints: 10_240,
+			headCodePoints: 4096,
+			tailCodePoints: 2048,
+		},
+		effortByIntent: { code: "medium", debug: "high", plan: "high", review: "high", repo: "max" },
+		preserveReasoningTurns: true,
+		cachePrefixSensitive: true,
+		guidelines: [
+			"Deliver complete concrete artifacts directly; never truncate edits with placeholder summaries like 'rest is similar'.",
+			"Keep text-chat coding flows separate from Imagine media tools and run the narrowest real test/typecheck after every edit.",
+			"When a [frontier_harness:grok ...] marker omits older tool-result middle lines under context pressure, re-read the exact range.",
+		],
+	},
+	devin: {
+		id: "devin",
+		label: "Devin SWE-2 Frontier Harness",
+		playbookFilename: "devin.md",
+		pruning: {
+			pressureThresholdPercent: 75,
+			keepRecentToolResults: 5,
+			minCodePoints: 16_384,
+			headCodePoints: 6144,
+			tailCodePoints: 2048,
+		},
+		effortByIntent: { code: "medium", debug: "max", plan: "high", review: "high", repo: "max" },
+		preserveReasoningTurns: true,
+		cachePrefixSensitive: true,
+		guidelines: [
+			"Treat the 1M context budget as room for targeted repository evidence, never unbounded file dumps.",
+			"Reproduce failures before fixing, verify fixes end-to-end, and stay within the medium/high/max effort ladder.",
+			"When a [frontier_harness:devin ...] marker omits older tool-result middle lines under context pressure, re-read the exact range.",
+		],
+	},
+	kimi: {
+		id: "kimi",
+		label: "Kimi / Moonshot Frontier Harness",
+		playbookFilename: "kimi.md",
+		pruning: {
+			pressureThresholdPercent: 75,
+			keepRecentToolResults: 3,
+			minCodePoints: 8192,
+			headCodePoints: 3072,
+			tailCodePoints: 1536,
+		},
+		effortByIntent: { code: "medium", debug: "high", plan: "high", review: "high", repo: "max" },
+		preserveReasoningTurns: true,
+		cachePrefixSensitive: true,
+		guidelines: [
+			"Keep file reads bounded with offset/limit and prefer focused tool batches with clear write boundaries.",
+			"Preserve exact tool_use/tool_result pairing across turns and run real tests after edits before finalizing.",
+			"When a [frontier_harness:kimi ...] marker omits older tool-result middle lines under context pressure, re-read the exact range.",
+		],
+	},
+	glm: {
+		id: "glm",
+		label: "GLM / ZAI Frontier Harness",
+		playbookFilename: "glm.md",
+		pruning: {
+			pressureThresholdPercent: 75,
+			keepRecentToolResults: 3,
+			minCodePoints: 8192,
+			headCodePoints: 3072,
+			tailCodePoints: 1536,
+		},
+		effortByIntent: { code: "medium", debug: "high", plan: "high", review: "high", repo: "high" },
+		preserveReasoningTurns: true,
+		cachePrefixSensitive: false,
+		guidelines: [
+			"Emit the next concrete tool call directly without restating the full plan after every tool result.",
+			"Inspect callers before changing shared APIs and prove fixes with real test or CLI execution output.",
+			"When a [frontier_harness:glm ...] marker omits older tool-result middle lines under context pressure, re-read the exact range.",
+		],
+	},
+	qwen: {
+		id: "qwen",
+		label: "Qwen Coder Frontier Harness",
+		playbookFilename: "qwen.md",
+		pruning: {
+			pressureThresholdPercent: 75,
+			keepRecentToolResults: 3,
+			minCodePoints: 8192,
+			headCodePoints: 3072,
+			tailCodePoints: 1536,
+		},
+		effortByIntent: { code: "medium", debug: "high", plan: "high", review: "high", repo: "high" },
+		preserveReasoningTurns: true,
+		cachePrefixSensitive: false,
+		guidelines: [
+			"Prefer minimal surgical edit patches over whole-file rewrites and inspect existing callers before modifying shared code.",
+			"Verify every edit against real lint, typecheck, or focused test output before reporting completion.",
+			"When a [frontier_harness:qwen ...] marker omits older tool-result middle lines under context pressure, re-read the exact range.",
+		],
+	},
+	minimax: {
+		id: "minimax",
+		label: "MiniMax Frontier Harness",
+		playbookFilename: "minimax.md",
+		pruning: {
+			pressureThresholdPercent: 75,
+			keepRecentToolResults: 3,
+			minCodePoints: 8192,
+			headCodePoints: 3072,
+			tailCodePoints: 1536,
+		},
+		effortByIntent: { code: "medium", debug: "high", plan: "high", review: "high", repo: "high" },
+		preserveReasoningTurns: true,
+		cachePrefixSensitive: false,
+		guidelines: [
+			"Ground every factual claim in directly observed file contents and command outputs.",
+			"Keep edits scoped to the requested change and confirm behavior with a concrete verification check.",
+			"When a [frontier_harness:minimax ...] marker omits older tool-result middle lines under context pressure, re-read the exact range.",
+		],
+	},
+};

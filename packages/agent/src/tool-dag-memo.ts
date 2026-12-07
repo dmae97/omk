@@ -84,6 +84,7 @@ function dagScheduleCacheKey(toolCalls: readonly ClaimableToolCall[], options: S
 		toolCalls.map((call) => [call.name, call.arguments ?? null]),
 		options.cwd,
 		options.strictExtensionClaims === true,
+		options.allowReadOnlyBashClaims === true,
 		options.maxConcurrency ?? null,
 		policies,
 		registered,

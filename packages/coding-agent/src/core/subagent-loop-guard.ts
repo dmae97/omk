@@ -46,7 +46,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Message } from "omk-ai";
 import type { LoopRecord } from "./identical-loop.ts";
-import { isFileMutatingTool } from "./progress-stall.ts";
+import { isFileMutatingTool, normalizeErrorSummary } from "./progress-stall.ts";
 import { isSearchNoMatch } from "./shell-search-no-match.ts";
 
 export const SUBAGENT_LOOP_GUARD_RULES = {
@@ -277,8 +277,10 @@ export function createSubagentLoopGuard(options: SubagentLoopGuardOptions = {}):
 			// "No match" is neither an error nor a success: the streak is left as it is.
 		} else if (message.isError) {
 			// Parallel calls failing together in one turn (e.g. all skipped after a provider abort) are one attempt.
-			if (errorStreak?.text !== text) errorStreak = { text, count: 1, turn: turns };
-			else if (errorStreak.turn !== turns) errorStreak = { text, count: errorStreak.count + 1, turn: turns };
+			const normalized = normalizeErrorSummary(text) || text;
+			if (errorStreak?.text !== normalized) errorStreak = { text: normalized, count: 1, turn: turns };
+			else if (errorStreak.turn !== turns)
+				errorStreak = { text: normalized, count: errorStreak.count + 1, turn: turns };
 			if (errorStreak.count >= SUBAGENT_LOOP_GUARD_RULES.sameErrors)
 				return stop(
 					"same_error",

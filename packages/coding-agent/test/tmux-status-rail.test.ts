@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -91,5 +92,69 @@ describe("tmux status rail ownership", () => {
 		const invalid = new TmuxStatusRail(() => [], { pane: "other:0", runTmux });
 		rails.push(invalid);
 		expect(invalid.start()).toBe(false);
+	});
+
+	it("passes direct argv after -- and avoids repeated or fatal resize-pane calls when narrow", () => {
+		vi.useFakeTimers();
+		const commands: string[][] = [];
+		const rail = new TmuxStatusRail(() => ["Session"], {
+			pane: "%7",
+			runTmux: (args) => {
+				commands.push(args);
+				if (args[0] === "resize-pane") throw new Error("pane cannot grow");
+				return "%8";
+			},
+		});
+		rails.push(rail);
+		expect(rail.start()).toBe(true);
+		const split = commands.find((args) => args[0] === "split-window")!;
+		expect(split).toContain("--");
+		expect(split[split.indexOf("--") + 1]).toBe(process.execPath);
+
+		const framePath = rail.framePath!;
+		writeFileSync(join(dirname(framePath), "size.json"), JSON.stringify({ columns: 20, rows: 24, at: Date.now() }));
+		vi.advanceTimersByTime(1000);
+		writeFileSync(join(dirname(framePath), "size.json"), JSON.stringify({ columns: 20, rows: 24, at: Date.now() }));
+		vi.advanceTimersByTime(1000);
+		expect(rail.active).toBe(true);
+		expect(commands.filter((args) => args[0] === "resize-pane")).toHaveLength(1);
+	});
+
+	const hasTmux = (() => {
+		try {
+			execFileSync("tmux", ["-V"], { stdio: "ignore", timeout: 1000 });
+			return true;
+		} catch {
+			return false;
+		}
+	})();
+
+	it.skipIf(!hasTmux)("runs end-to-end inside a real isolated tmux server and cleans up on dispose", async () => {
+		const socket = `omk-rail-test-${process.pid}-${Date.now()}`;
+		const tmux = (args: string[]) =>
+			execFileSync("tmux", ["-L", socket, ...args], {
+				encoding: "utf8",
+				timeout: 3000,
+				stdio: ["ignore", "pipe", "pipe"],
+			});
+		try {
+			tmux(["new-session", "-d", "-s", "s", "-x", "140", "-y", "32", "sleep 15"]);
+			const ownerPane = tmux(["display-message", "-p", "#{pane_id}"]).trim();
+			const rail = new TmuxStatusRail(() => ["Session", "model  real-tmux"], { pane: ownerPane, runTmux: tmux });
+			rails.push(rail);
+			expect(rail.start()).toBe(true);
+			expect(rail.active).toBe(true);
+			const panesAfterStart = tmux(["list-panes", "-F", "#{pane_id}"]).trim().split("\n");
+			expect(panesAfterStart).toHaveLength(2);
+			rail.dispose();
+			const panesAfterDispose = tmux(["list-panes", "-F", "#{pane_id}"]).trim().split("\n");
+			expect(panesAfterDispose).toEqual([ownerPane]);
+		} finally {
+			try {
+				tmux(["kill-server"]);
+			} catch {
+				// Already closed.
+			}
+		}
 	});
 });

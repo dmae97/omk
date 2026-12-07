@@ -6,7 +6,15 @@
 import * as Diff from "diff";
 import { constants } from "fs";
 import { access, readFile } from "fs/promises";
+import {
+	getDuplicateError,
+	getEmptyOldTextError,
+	getNoChangeError,
+	getNotFoundError,
+	resolveNormalizedStagedEdits,
+} from "./edit-diff-staged.ts";
 import { countOverlappingOccurrences } from "./edit-occurrences.ts";
+import { type EditStageNumber, isEditFuzzyMatchEnabled } from "./edit-stage-match.ts";
 import { resolveToCwd } from "./path-utils.ts";
 
 export function detectLineEnding(content: string): "\r\n" | "\n" {
@@ -221,6 +229,7 @@ interface MatchedEdit {
 export interface AppliedEditsResult {
 	baseContent: string;
 	newContent: string;
+	stages?: EditStageNumber[];
 }
 
 /**
@@ -283,44 +292,6 @@ export function countFuzzyOccurrences(content: string, oldText: string): number 
 	return countOverlappingOccurrences(normalizeForFuzzyMatch(content), normalizeForFuzzyMatch(oldText));
 }
 
-function getNotFoundError(path: string, editIndex: number, totalEdits: number): Error {
-	if (totalEdits === 1) {
-		return new Error(
-			`Could not find the exact text in ${path}. The old text must match exactly including all whitespace and newlines.`,
-		);
-	}
-	return new Error(
-		`Could not find edits[${editIndex}] in ${path}. The oldText must match exactly including all whitespace and newlines.`,
-	);
-}
-
-function getDuplicateError(path: string, editIndex: number, totalEdits: number, occurrences: number): Error {
-	if (totalEdits === 1) {
-		return new Error(
-			`Found ${occurrences} occurrences of the text in ${path}. The text must be unique. Please provide more context to make it unique.`,
-		);
-	}
-	return new Error(
-		`Found ${occurrences} occurrences of edits[${editIndex}] in ${path}. Each oldText must be unique. Please provide more context to make it unique.`,
-	);
-}
-
-function getEmptyOldTextError(path: string, editIndex: number, totalEdits: number): Error {
-	if (totalEdits === 1) {
-		return new Error(`oldText must not be empty in ${path}.`);
-	}
-	return new Error(`edits[${editIndex}].oldText must not be empty in ${path}.`);
-}
-
-function getNoChangeError(path: string, totalEdits: number): Error {
-	if (totalEdits === 1) {
-		return new Error(
-			`No changes made to ${path}. The replacement produced identical content. This might indicate an issue with special characters or the text not existing as expected.`,
-		);
-	}
-	return new Error(`No changes made to ${path}. The replacements produced identical content.`);
-}
-
 /**
  * Apply one or more exact-text replacements to LF-normalized content.
  *
@@ -334,6 +305,7 @@ export function applyEditsToNormalizedContent(
 	normalizedContent: string,
 	edits: Edit[],
 	path: string,
+	options?: { readonly fuzzyStages?: boolean },
 ): AppliedEditsResult {
 	const normalizedEdits = edits.map((edit) => ({
 		oldText: normalizeToLF(edit.oldText),
@@ -350,29 +322,46 @@ export function applyEditsToNormalizedContent(
 	// Built lazily and shared across edits: only needed once an edit fails to
 	// match exactly, so the exact-match fast path never pays for it.
 	let contentMap: NormalizedContentMap | undefined;
+	let stages: EditStageNumber[] | undefined;
+	let matchedEdits: MatchedEdit[];
+	if (options?.fuzzyStages) {
+		const resolved = resolveNormalizedStagedEdits(
+			baseContent,
+			normalizedEdits,
+			(i) => getNotFoundError(path, i, normalizedEdits.length).message,
+			(i, n) => getDuplicateError(path, i, normalizedEdits.length, n).message,
+			{
+				buildMap: buildNormalizedContentMap,
+				normalize: normalizeForFuzzyMatch,
+				mapSpan: mapNormalizedSpanToOriginal,
+			},
+		);
+		matchedEdits = resolved.matchedEdits;
+		stages = resolved.stages;
+	} else {
+		matchedEdits = [];
+		for (let i = 0; i < normalizedEdits.length; i++) {
+			const edit = normalizedEdits[i];
+			if (contentMap === undefined && !baseContent.includes(edit.oldText)) {
+				contentMap = buildNormalizedContentMap(baseContent);
+			}
+			const matchResult = fuzzyFindText(baseContent, edit.oldText, contentMap);
+			if (!matchResult.found) {
+				throw getNotFoundError(path, i, normalizedEdits.length);
+			}
 
-	const matchedEdits: MatchedEdit[] = [];
-	for (let i = 0; i < normalizedEdits.length; i++) {
-		const edit = normalizedEdits[i];
-		if (contentMap === undefined && !baseContent.includes(edit.oldText)) {
-			contentMap = buildNormalizedContentMap(baseContent);
-		}
-		const matchResult = fuzzyFindText(baseContent, edit.oldText, contentMap);
-		if (!matchResult.found) {
-			throw getNotFoundError(path, i, normalizedEdits.length);
-		}
+			const occurrences = countFuzzyOccurrences(baseContent, edit.oldText);
+			if (occurrences > 1) {
+				throw getDuplicateError(path, i, normalizedEdits.length, occurrences);
+			}
 
-		const occurrences = countFuzzyOccurrences(baseContent, edit.oldText);
-		if (occurrences > 1) {
-			throw getDuplicateError(path, i, normalizedEdits.length, occurrences);
+			matchedEdits.push({
+				editIndex: i,
+				matchIndex: matchResult.index,
+				matchLength: matchResult.matchLength,
+				newText: edit.newText,
+			});
 		}
-
-		matchedEdits.push({
-			editIndex: i,
-			matchIndex: matchResult.index,
-			matchLength: matchResult.matchLength,
-			newText: edit.newText,
-		});
 	}
 
 	matchedEdits.sort((a, b) => a.matchIndex - b.matchIndex);
@@ -399,7 +388,7 @@ export function applyEditsToNormalizedContent(
 		throw getNoChangeError(path, normalizedEdits.length);
 	}
 
-	return { baseContent, newContent };
+	return stages ? { baseContent, newContent, stages } : { baseContent, newContent };
 }
 
 /** Generate a standard unified patch. */
@@ -574,7 +563,12 @@ export async function computeEditsDiff(
 		// Strip BOM before matching (LLM won't include invisible BOM in oldText)
 		const { text: content } = stripBom(rawContent);
 		const normalizedContent = normalizeToLF(content);
-		const { baseContent, newContent } = applyEditsToNormalizedContent(normalizedContent, edits, path);
+		const { baseContent, newContent } = applyEditsToNormalizedContent(
+			normalizedContent,
+			edits,
+			path,
+			isEditFuzzyMatchEnabled() ? { fuzzyStages: true } : undefined,
+		);
 
 		// Generate the diff
 		return generateDiffString(baseContent, newContent);

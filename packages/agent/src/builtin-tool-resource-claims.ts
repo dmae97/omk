@@ -6,6 +6,7 @@ import {
 	normalizePathSlashes,
 	pathSegmentsOverlap,
 } from "./path-segments.ts";
+import { isReadOnlyBashCommand } from "./readonly-bash-claim.ts";
 import type {
 	ClaimableToolCall,
 	RegisteredToolClaimDefinition,
@@ -184,8 +185,15 @@ export function resolveBuiltinPathClaimWithIdentity(
 export function resolveToolClaims(toolCall: ClaimableToolCall, options: ResolveToolClaimsOptions): ToolClaimResolution {
 	if (!isPlainArguments(toolCall.arguments)) return { kind: "exclusive" };
 	const name = toolCall.name;
-	if (NEVER_PARALLEL_TOOLS.has(name) || name === "bash" || resolveToolPolicy(name, options) === "sequential") {
+	if (NEVER_PARALLEL_TOOLS.has(name) || resolveToolPolicy(name, options) === "sequential") {
 		return { kind: "exclusive" };
+	}
+	if (name === "bash") {
+		if (!options.allowReadOnlyBashClaims || !isReadOnlyBashCommand(toolCall.arguments.command)) {
+			return { kind: "exclusive" };
+		}
+		const key = resolveCanonicalPathKey(options.cwd, options.cwd);
+		return key === null ? { kind: "exclusive" } : { kind: "claims", claims: [{ access: "read", kind: "path", key }] };
 	}
 	if (isBuiltinPathClaimTool(name)) {
 		const key = resolvePathClaimKey(name, toolCall.arguments, options.cwd);

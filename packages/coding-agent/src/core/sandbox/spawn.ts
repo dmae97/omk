@@ -64,6 +64,7 @@ function buildInvocation(input: SandboxedSpawnRequestInput, env: Record<string, 
 		filesystem: {
 			root: input.policy.filesystem.root,
 			readAllow: input.policy.filesystem.readAllow,
+			readDeny: input.policy.filesystem.readDeny,
 			writeAllow: input.policy.filesystem.writeAllow,
 			tempWrite: input.policy.filesystem.tempWrite,
 			denyWrite: input.policy.filesystem.denyWrite,

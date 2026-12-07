@@ -877,6 +877,7 @@ async function schedulePlannedDagFrontier(
 			toolPolicies,
 			registeredTools: boundTools,
 			strictExtensionClaims: config.strictExtensionClaims,
+			allowReadOnlyBashClaims: config.allowReadOnlyBashClaims,
 			maxConcurrency: config.maxToolConcurrency,
 			resourceKeyResolver: config.resourceKeyResolver,
 		},
@@ -1030,6 +1031,7 @@ async function resolveFinalResolution(
 		toolPolicies,
 		registeredTools: [preparation.tool],
 		strictExtensionClaims: config.strictExtensionClaims,
+		allowReadOnlyBashClaims: config.allowReadOnlyBashClaims,
 		resourceKeyResolver: config.resourceKeyResolver,
 	};
 	try {

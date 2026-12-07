@@ -57,6 +57,7 @@ export { type ProviderInputProjection, projectToolImagesForModel } from "./provi
 export { applyModelContract, type ProviderRequestEvent } from "./provider-request.ts";
 // Proxy utilities
 export * from "./proxy.ts";
+export { isReadOnlyBashCommand } from "./readonly-bash-claim.ts";
 export * from "./run-model-contract.ts";
 // Deterministic resource-claim DAG scheduler (dag-v2)
 export {

@@ -102,7 +102,6 @@ import { createMemoryContextBudgetCacheProviderV2 } from "./context-budget-v2-ca
 import type { ContextBudgetCacheProviderV2 } from "./context-budget-v2-types.ts";
 import { credentialStoreUnreadableMessage } from "./credential-resolution-failure.ts";
 import { DEFAULT_THINKING_LEVEL } from "./defaults.ts";
-import { devinPlaybookAppendForProvider } from "./devin-harness.ts";
 import { EVIDENCE_RECEIPT_CUSTOM_TYPES, EvidenceSessionShutdown } from "./evidence-lifecycle-session.ts";
 import type { ToolHtmlRenderer } from "./export-html/index.ts";
 import { wrapHerdrBlockedUI } from "./extensions/builtin/herdr-agent-state.ts";
@@ -132,7 +131,6 @@ import {
 } from "./extensions/index.ts";
 import { ExtensionRunner, emitSessionShutdownEvent } from "./extensions/runner.ts";
 import { assertTextChatModelForCompletion } from "./grok-harness.ts";
-import { grokPlaybookAppendForProvider } from "./grok-playbook.ts";
 import { loadHookInventory } from "./hook-inventory.ts";
 import { captureHostResourceSnapshot, type HostResourceSnapshot } from "./host-resource-snapshot.ts";
 import { decideLoadoutAccess, type LoadoutAccessPolicy } from "./loadout-access-policy.ts";
@@ -141,6 +139,7 @@ import { loadMcpServerConfigsWithReport, type McpConfigLoadReport } from "./mcp/
 import { type McpAttachOptions, McpManager, type McpServerStatus } from "./mcp/manager.ts";
 import { type McpProjectTrustSummary, projectTrustSummary } from "./mcp/trust-summary.ts";
 import { type OntologyShadowObservation, withOntologyShadowObservation } from "./ontology-shadow.ts";
+import { resolveProviderPlaybookAppend } from "./provider-playbook-append.ts";
 import { buildRuntimeProvenance } from "./runtime-provenance.ts";
 import { normalizeToolNames, toolNameSetsEqual } from "./session-tool-selection.ts";
 import { createSubagentLaneAuthority, type SubagentLaneAuthority } from "./subagent-lane-authority.ts";
@@ -332,8 +331,9 @@ import { PrefixBoundaryCauseHolder } from "./system-prompt-cache-boundary.ts";
 import * as taskResultWiring from "./task-result-collector.ts";
 import { todoControlState } from "./todo-runtime-state.ts";
 import { type BashOperations, type BashSandboxPreflight, createLocalBashOperations } from "./tools/bash.ts";
-import { createAllToolDefinitions } from "./tools/index.ts";
+import { createAllToolDefinitions, FileReadLedger } from "./tools/index.ts";
 import { createToolDefinitionFromAgentTool } from "./tools/tool-definition-wrapper.ts";
+import { DeferredToolActivator, withSessionToolSearch } from "./tools/tool-search-tool.ts";
 import { createVerifiedBashOperations } from "./verified-bash-adapter.ts";
 import { resolveSessionWorkspaceScope } from "./verified-bash-runtime.ts";
 import { classifyWorkloadCommand } from "./workload-classifier.ts";
@@ -686,10 +686,12 @@ export class AgentSession {
 	/** Runtime-only: holds server env values, so never expose it; see `mcpProjectTrustReport()`. */
 	private _mcpLoadReport: McpConfigLoadReport | undefined;
 	private _mcpToolNames: Set<string> = new Set();
+	readonly _deferredToolActivator = new DeferredToolActivator();
 	private _turnMetricsSink: TurnMetricsSink | undefined;
 	private _turnMetricsState: TurnMetricsState | undefined;
 	private readonly _turnReliability = new TurnReliabilityCollector();
 	private _cwd: string;
+	private readonly _fileReadLedger = new FileReadLedger();
 	private _repositoryRouterLearningPaths: RepositoryRouterLearningPaths | undefined;
 	private _extensionRunnerRef?: { current?: ExtensionRunner };
 	private _initialActiveToolNames?: string[];
@@ -2069,8 +2071,7 @@ export class AgentSession {
 			toolPromptGuidelines: this._toolPromptGuidelines,
 			customPrompt: this._resourceLoader.getSystemPrompt(),
 			appendSystemPrompt: this._resourceLoader.getAppendSystemPrompt(),
-			providerAppend:
-				grokPlaybookAppendForProvider(model?.provider) ?? devinPlaybookAppendForProvider(model?.provider),
+			providerAppend: resolveProviderPlaybookAppend(model),
 			skills: this._resourceLoader.getSkills().skills,
 			activeSkillNames: defaultActiveSkills,
 			activeSkillSource: defaultActiveSkills.length > 0 ? "settings" : undefined,
@@ -4557,15 +4558,14 @@ export class AgentSession {
 		const isAllowedTool = (name: string): boolean =>
 			(!allowedToolNames || allowedToolNames.has(name)) && !excludedToolNames?.has(name);
 
-		const registeredTools = this._extensionRunner.getAllRegisteredTools();
-		const registeredNames = registeredTools.map((tool) => tool.definition.name);
-		const allCustomTools = [
-			...registeredTools,
-			...this._promptSkillFreeze.skillSearch.withTool(this._customTools, registeredNames).map((definition) => ({
-				definition,
-				sourceInfo: createSyntheticSourceInfo(`<sdk:${definition.name}>`, { source: "sdk" }),
-			})),
-		].filter((tool) => isAllowedTool(tool.definition.name));
+		const allCustomTools = withSessionToolSearch(
+			this._extensionRunner.getAllRegisteredTools(),
+			this._customTools,
+			this._promptSkillFreeze.skillSearch,
+			this._mcpToolNames,
+			() => this.agent.state.tools,
+			this._deferredToolActivator,
+		).filter((tool) => isAllowedTool(tool.definition.name));
 		if (this._loadoutAccessPolicy) {
 			const shadowedBuiltins = normalizeToolNames(
 				allCustomTools.map((tool) => tool.definition.name).filter((name) => this._baseToolDefinitions.has(name)),
@@ -4717,16 +4717,14 @@ export class AgentSession {
 					]),
 				);
 			}
+			const sandboxPolicy = this._getBashSandboxPreflight();
 			return createAllToolDefinitions(this._cwd, {
-				read: { autoResizeImages, ...loadoutReadOptions },
+				read: { autoResizeImages, readLedger: this._fileReadLedger, ...loadoutReadOptions },
 				bash: {
 					commandPrefix: shellCommandPrefix,
 					shellPath,
 					...(loadoutAccessGuard ? { loadoutAccessGuard } : {}),
-					...(() => {
-						const sandboxPolicy = this._getBashSandboxPreflight();
-						return sandboxPolicy ? { sandboxPolicy } : {};
-					})(),
+					...(sandboxPolicy ? { sandboxPolicy } : {}),
 					...(() => {
 						const evidenceExecutor = this._getVerifiedEvidenceExecutor();
 						if (!evidenceExecutor || !this._replayGoalId) return {};
@@ -4746,8 +4744,8 @@ export class AgentSession {
 						};
 					})(),
 				},
-				edit: loadoutWriteOptions,
-				write: loadoutWriteOptions,
+				edit: { readLedger: this._fileReadLedger, ...loadoutWriteOptions },
+				write: { readLedger: this._fileReadLedger, ...loadoutWriteOptions },
 			});
 		})();
 

@@ -10,9 +10,17 @@ function defaultRunTmux(args: readonly string[]): string {
 	});
 }
 
-export function probeTmuxHyperlinks(runTmux: TmuxRunner = defaultRunTmux): boolean {
+export function probeTmuxHyperlinks(
+	runTmux: TmuxRunner = defaultRunTmux,
+	env: NodeJS.ProcessEnv = process.env,
+): boolean {
+	if (runTmux === defaultRunTmux && !env.TMUX) return false;
 	try {
-		const clientFeatures = runTmux(["display-message", "-p", "#{client_termfeatures}"]).trim();
+		const pane = env.TMUX_PANE && /^%\d+$/.test(env.TMUX_PANE) ? env.TMUX_PANE : undefined;
+		const displayArgs = pane
+			? ["display-message", "-p", "-t", pane, "#{client_termfeatures}"]
+			: ["display-message", "-p", "#{client_termfeatures}"];
+		const clientFeatures = runTmux(displayArgs).trim();
 		if (clientFeatures.length > 0) {
 			return clientFeatures
 				.split(",")

@@ -18,6 +18,10 @@ export const GROK_IMAGINE_MODEL_PREFIX = "grok-imagine-";
 export type GrokModelRoute = "text-chat" | "imagine-tool-only";
 export type GrokHarnessIntent = "code" | "debug" | "plan" | "image" | "media";
 
+/** Supported Grok reasoning effort levels (grok-4.7 maps `max` -> `xhigh` on wire). */
+export const GROK_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type GrokEffort = (typeof GROK_EFFORTS)[number];
+
 const SKILLS_BY_INTENT = {
 	code: ["packages", "programming"],
 	debug: ["packages", "debugging", "programming"],
@@ -59,6 +63,33 @@ export function assertTextChatModelForCompletion(modelId: string, provider?: str
 
 export function recommendedSkillTierForIntent(intent: GrokHarnessIntent): readonly string[] {
 	return SKILLS_BY_INTENT[intent];
+}
+
+export function isGrokEffort(level: string | undefined): level is GrokEffort {
+	return (GROK_EFFORTS as readonly string[]).includes(level ?? "");
+}
+
+export function recommendedGrokEffortForIntent(intent: GrokHarnessIntent): GrokEffort {
+	switch (intent) {
+		case "image":
+		case "media":
+			return "low";
+		case "code":
+			return "medium";
+		case "plan":
+			return "high";
+		case "debug":
+			return "xhigh";
+	}
+}
+
+/** Recognizes native `xai` and explicit gateway Grok text-model IDs (never guesses anonymous aliases). */
+export function isGrokHarnessModel(model: { readonly provider: string; readonly id: string } | undefined): boolean {
+	if (!model) return false;
+	const leaf = model.id.slice(model.id.lastIndexOf("/") + 1).trim();
+	if (!leaf || leaf.toLowerCase() === "auto") return false;
+	if (model.provider === GROK_OAUTH_PROVIDER) return !isGrokImagineModelId(leaf);
+	return /^grok[-_.](?:3|4|5|code|beta)/i.test(leaf);
 }
 
 export type GrokHarnessSkillCandidate = HarnessSkillCandidate;

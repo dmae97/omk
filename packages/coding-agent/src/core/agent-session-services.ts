@@ -5,6 +5,8 @@ import { getAgentDir } from "../config.ts";
 import { resolvePath } from "../utils/paths.ts";
 import { AuthStorage } from "./auth-storage.ts";
 import type { SessionStartEvent, ToolDefinition } from "./extensions/index.ts";
+import { createFileCheckpointsExtension } from "./file-checkpoint-extension.ts";
+import { isFileCheckpointsEnabled } from "./file-checkpoint-types.ts";
 import { ModelRegistry } from "./model-registry.ts";
 import { DefaultResourceLoader, type DefaultResourceLoaderOptions, type ResourceLoader } from "./resource-loader.ts";
 import { type CreateAgentSessionOptions, type CreateAgentSessionResult, createAgentSession } from "./sdk.ts";
@@ -144,8 +146,13 @@ export async function createAgentSessionServices(
 	const authStorage = options.authStorage ?? AuthStorage.create(join(agentDir, "auth.json"));
 	const settingsManager = options.settingsManager ?? SettingsManager.create(cwd, agentDir);
 	const modelRegistry = options.modelRegistry ?? ModelRegistry.create(authStorage, join(agentDir, "models.json"));
+	const baseFactories = options.resourceLoaderOptions?.extensionFactories ?? [];
+	const extensionFactories = isFileCheckpointsEnabled()
+		? [...baseFactories, createFileCheckpointsExtension()]
+		: options.resourceLoaderOptions?.extensionFactories;
 	const resourceLoader = new DefaultResourceLoader({
 		...(options.resourceLoaderOptions ?? {}),
+		...(extensionFactories ? { extensionFactories } : {}),
 		cwd,
 		agentDir,
 		settingsManager,

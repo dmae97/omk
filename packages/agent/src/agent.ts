@@ -69,6 +69,7 @@ export interface AgentOptions {
 	toolScheduler?: AgentLoopConfig["toolScheduler"];
 	maxToolConcurrency?: AgentLoopConfig["maxToolConcurrency"];
 	strictExtensionClaims?: AgentLoopConfig["strictExtensionClaims"];
+	allowReadOnlyBashClaims?: AgentLoopConfig["allowReadOnlyBashClaims"];
 	cwd?: AgentLoopConfig["cwd"];
 	resourceKeyResolver?: AgentLoopConfig["resourceKeyResolver"];
 	toolExecutionPolicy?: AgentLoopConfig["toolExecutionPolicy"];
@@ -140,6 +141,8 @@ export class Agent {
 	public maxToolConcurrency?: number;
 	/** Require explicit resource claims for parallel extension tools. */
 	public strictExtensionClaims: boolean;
+	/** Opt-in: classify proven read-only `bash` commands as non-exclusive cwd read claims. */
+	public allowReadOnlyBashClaims: boolean;
 	/** Working directory used to resolve path-scoped resource claims. */
 	public cwd?: string;
 	/** Optional dag-v2 platform identity resolver for path-claim aliases. */
@@ -174,6 +177,7 @@ export class Agent {
 		this.toolScheduler = options.toolScheduler ?? "dag-v2";
 		this.maxToolConcurrency = options.maxToolConcurrency;
 		this.strictExtensionClaims = options.strictExtensionClaims ?? false;
+		this.allowReadOnlyBashClaims = options.allowReadOnlyBashClaims ?? false;
 		this.cwd = options.cwd;
 		this.resourceKeyResolver = options.resourceKeyResolver;
 		this.toolExecutionPolicy = options.toolExecutionPolicy;
@@ -420,6 +424,7 @@ export class Agent {
 			toolScheduler: this.toolScheduler,
 			maxToolConcurrency: this.maxToolConcurrency,
 			strictExtensionClaims: this.strictExtensionClaims,
+			...(this.allowReadOnlyBashClaims ? { allowReadOnlyBashClaims: true } : {}),
 			cwd: this.cwd,
 			resourceKeyResolver: this.resourceKeyResolver,
 			toolExecutionPolicy: this.toolExecutionPolicy,

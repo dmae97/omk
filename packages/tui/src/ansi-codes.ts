@@ -3,9 +3,24 @@ export function extractAnsiCode(str: string, pos: number): { code: string; lengt
 	if (pos >= str.length || str[pos] !== "\x1b") return null;
 	const next = str[pos + 1];
 	if (next === "[") {
+		// ECMA-48 CSI: ESC [ + parameter bytes (0x30-0x3F) + intermediate bytes (0x20-0x2F) + final byte (0x40-0x7E).
 		let j = pos + 2;
-		while (j < str.length && !/[mGKHJ]/.test(str[j]!)) j++;
-		if (j < str.length) return { code: str.substring(pos, j + 1), length: j + 1 - pos };
+		while (j < str.length) {
+			const c = str.charCodeAt(j);
+			if (c >= 0x30 && c <= 0x3f) j++;
+			else break;
+		}
+		while (j < str.length) {
+			const c = str.charCodeAt(j);
+			if (c >= 0x20 && c <= 0x2f) j++;
+			else break;
+		}
+		if (j < str.length) {
+			const finalCode = str.charCodeAt(j);
+			if (finalCode >= 0x40 && finalCode <= 0x7e) {
+				return { code: str.substring(pos, j + 1), length: j + 1 - pos };
+			}
+		}
 		return null;
 	}
 	if (next === "]" || next === "_") {

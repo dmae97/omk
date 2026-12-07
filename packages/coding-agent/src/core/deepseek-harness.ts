@@ -1,5 +1,6 @@
 import type { AgentMessage } from "omk-agent-core";
 import type { ToolResultMessage } from "omk-ai";
+import { pruneToolResultByCodePoints } from "./frontier-harness/codepoint-prune.ts";
 
 export const DEEPSEEK_HARNESS_GUIDELINES = [
 	"Inspect the relevant source and existing tests, make the smallest complete change, and verify the requested behavior before claiming completion.",
@@ -21,8 +22,31 @@ export function isDeepSeekHarnessModel(model: { readonly provider: string; reado
 }
 
 interface Projection {
-	readonly snapshot: readonly unknown[];
+	readonly toolCallId: string;
+	readonly toolName: string;
+	readonly details: unknown;
+	readonly contentRef: ToolResultMessage["content"];
+	readonly blocks: readonly unknown[];
+	readonly texts: readonly (string | undefined)[];
 	readonly message: ToolResultMessage;
+}
+
+function matchesProjection(message: ToolResultMessage, cached: Projection): boolean {
+	if (
+		cached.toolCallId !== message.toolCallId ||
+		cached.toolName !== message.toolName ||
+		cached.details !== message.details ||
+		cached.contentRef !== message.content ||
+		cached.blocks.length !== message.content.length
+	) {
+		return false;
+	}
+	for (let i = 0; i < message.content.length; i++) {
+		const block = message.content[i];
+		if (cached.blocks[i] !== block) return false;
+		if (cached.texts[i] !== (block.type === "text" ? block.text : undefined)) return false;
+	}
+	return true;
 }
 
 /** OMK-native projection, inspired by dsh's pressure-triggered tool-result pruner. */
@@ -42,49 +66,30 @@ export class DeepSeekHarnessEngine {
 			if (message.role !== "toolResult" || message.isError) return message;
 			const cached = this.projections.get(message);
 			if (!underPressure && !cached) return message;
-			const snapshot = [
-				...Object.entries(message).flat(),
-				...message.content.flatMap((block) => [block, block.type === "text" ? block.text : undefined]),
-			];
-			if (
-				cached &&
-				cached.snapshot.length === snapshot.length &&
-				snapshot.every((value, index) => value === cached.snapshot[index])
-			) {
+			if (cached && matchesProjection(message, cached)) {
 				changed = true;
 				return cached.message;
 			}
 			if (!underPressure) return message;
-			const copy = pruneToolResult(message);
-			if (copy === message) return message;
-			this.projections.set(message, { snapshot, message: copy });
+			const pruned = pruneToolResultByCodePoints(message, {
+				minCodePoints: THRESHOLD,
+				headCodePoints: HEAD,
+				tailCodePoints: TAIL,
+				marker: MARKER,
+			});
+			if (pruned.message === message) return message;
+			this.projections.set(message, {
+				toolCallId: message.toolCallId,
+				toolName: message.toolName,
+				details: message.details,
+				contentRef: message.content,
+				blocks: [...message.content],
+				texts: message.content.map((block) => (block.type === "text" ? block.text : undefined)),
+				message: pruned.message,
+			});
 			changed = true;
-			return copy;
+			return pruned.message;
 		});
 		return changed ? projected : messages;
 	}
-}
-
-function pruneToolResult(message: ToolResultMessage): ToolResultMessage {
-	let total = 0;
-	for (const block of message.content) {
-		if (block.type === "text") for (const _point of block.text) total += 1;
-	}
-	if (total <= THRESHOLD) return message;
-	let offset = 0;
-	let marked = false;
-	const content = message.content.map((block) => {
-		if (block.type !== "text") return block;
-		let text = "";
-		for (const point of block.text) {
-			if (offset < HEAD || offset >= total - TAIL) text += point;
-			else if (!marked) {
-				text += MARKER;
-				marked = true;
-			}
-			offset += 1;
-		}
-		return { ...block, text };
-	});
-	return { ...message, content };
 }

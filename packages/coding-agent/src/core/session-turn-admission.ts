@@ -21,6 +21,7 @@ import {
 	type WithheldToolGroup,
 	withoutGroups,
 } from "./tool-schema-budget.ts";
+import { isToolSearchEnabled } from "./tool-search.ts";
 
 /** Session state read by per-turn admission; every accessor is evaluated at call time. */
 export interface SessionTurnAdmissionHost {
@@ -40,6 +41,8 @@ export interface SessionTurnAdmissionHost {
 	readonly requiredTools?: () => RequiredToolContract | undefined;
 	/** Spec 104: told of every `RequiredCapabilityUnavailable` before it is thrown (flag on only). */
 	readonly onRequiredCapabilityUnavailable?: (error: RequiredCapabilityUnavailable) => void;
+	/** Opt-in (`OMK_TOOL_SEARCH=1`): deferred tool groups promoted via `tool_search`. */
+	readonly activatedToolGroups?: () => ReadonlySet<string> | undefined;
 	readonly env?: NodeJS.ProcessEnv;
 }
 
@@ -100,7 +103,11 @@ export class SessionTurnAdmission {
 			schemas: serializePromptToolSchemas(tools),
 			toolGroups,
 		});
-		const key = contract ? `${contentKey}\0${JSON.stringify(requiredToolsKey(contract))}` : contentKey;
+		const toolSearchOn = isToolSearchEnabled(this.host.env);
+		const activated = toolSearchOn ? this.host.activatedToolGroups?.() : undefined;
+		const activatedSuffix = activated && activated.size > 0 ? `\0ts:${[...activated].sort().join(",")}` : "";
+		const key =
+			(contract ? `${contentKey}\0${JSON.stringify(requiredToolsKey(contract))}` : contentKey) + activatedSuffix;
 		if (this.fitted?.key !== key) {
 			const countTokens = (text: string): number => this.counter.countText(text, model.id).tokens;
 			const budgetTokens = toolSchemaBudgetTokens({
@@ -109,7 +116,8 @@ export class SessionTurnAdmission {
 				settings,
 				systemPromptTokens: countTokens(systemPrompt),
 			});
-			const pinnedGroups = contract ? pinnedGroupsOf(contract, groupOf) : undefined;
+			const contractPinned = contract ? pinnedGroupsOf(contract, groupOf) : undefined;
+			const pinnedGroups = mergePinnedGroups(contractPinned, activated);
 			const fit = fitToolSchemas({ tools, groupOf, budgetTokens, countTokens, pinnedGroups });
 			const withheld = new Set(fit.withheld.map((group) => group.group));
 			this.fitted = {
@@ -201,10 +209,13 @@ export class SessionTurnAdmission {
 		const signature = withheld.map((group) => group.group).join(",");
 		if (signature === this.announced) return;
 		this.announced = signature;
+		const searchHint = isToolSearchEnabled(this.host.env)
+			? " Call tool_search to activate deferred tools on demand."
+			: "";
 		this.host.notify(
 			withheld.length === 0
 				? `All MCP tools fit ${model}'s input budget again.`
-				: `MCP tool schemas exceed ${model}'s input budget (~${(budgetTokens / 1000).toFixed(1)}k tokens), so its requests withhold ${describeWithheldToolGroups(withheld)}. Switch to a larger-context model to restore them, or disable unused MCP servers.`,
+				: `MCP tool schemas exceed ${model}'s input budget (~${(budgetTokens / 1000).toFixed(1)}k tokens), so its requests withhold ${describeWithheldToolGroups(withheld)}. Switch to a larger-context model to restore them, or disable unused MCP servers.${searchHint}`,
 		);
 	}
 }
@@ -219,4 +230,13 @@ function pinnedGroupsOf(
 		if (group !== undefined) pinned.add(group);
 	}
 	return pinned;
+}
+
+function mergePinnedGroups(
+	base: ReadonlySet<string> | undefined,
+	extra: ReadonlySet<string> | undefined,
+): ReadonlySet<string> | undefined {
+	if (!extra || extra.size === 0) return base;
+	if (!base || base.size === 0) return extra;
+	return new Set([...base, ...extra]);
 }

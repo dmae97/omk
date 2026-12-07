@@ -7,6 +7,7 @@ import { formatDimensionNote, resizeImage } from "../../utils/image-resize.ts";
 import { detectSupportedImageMimeTypeFromFile } from "../../utils/mime.ts";
 import type { ToolDefinition } from "../extensions/types.ts";
 import { spillTruncatedOutput } from "./artifact-spill.ts";
+import { type FileReadLedger, resolveWriteStaleGuardMode } from "./file-read-ledger.ts";
 import { resolveReadPathAsync } from "./path-utils.ts";
 import { wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
@@ -49,6 +50,8 @@ export interface ReadToolOptions {
 	/** Custom operations for file reading. Default: local filesystem */
 	operations?: ReadOperations;
 	canReadPath?: (absolutePath: string) => boolean;
+	/** Spec 115: session-scoped read ledger for OMK_WRITE_STALE_GUARD. */
+	readLedger?: FileReadLedger;
 }
 
 function getNonVisionImageNote(model: Model<Api> | undefined): string | undefined {
@@ -196,6 +199,10 @@ export function createReadToolDefinition(
 							}
 
 							if (aborted) return;
+							if (!options?.operations && options?.readLedger && resolveWriteStaleGuardMode() !== "off") {
+								await options.readLedger.recordDiskFile(absolutePath);
+								if (aborted) return;
+							}
 							signal?.removeEventListener("abort", onAbort);
 							resolve({ content, details });
 						} catch (error: any) {

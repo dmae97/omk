@@ -7,11 +7,15 @@
  * - `enforce` — wraps the spawn with the real OS backend (macOS seatbelt /
  *   Linux bubblewrap) and fails closed when no backend is available.
  */
-import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import type { BashSandboxPreflight } from "../tools/bash.ts";
 import type { SandboxBackendStatus, SandboxMode, SandboxPolicy } from "./policy.ts";
+
+export const BASH_SANDBOX_PROTECT_PATHS_ENV = "OMK_BASH_SANDBOX_PROTECT_PATHS";
+const PROTECTED_WORKSPACE_DIRS = [".git", ".omk"] as const;
+const SENSITIVE_HOME_DIRS = [".ssh", ".aws", ".gnupg", ".kube", ".docker"] as const;
 
 export type BashSandboxMode = SandboxMode;
 
@@ -27,6 +31,16 @@ export function resolveBashSandboxMode(env?: Record<string, string | undefined>)
 	if (OFF_VALUES.has(raw)) return "off";
 	if (raw === "audit") return "audit";
 	return "enforce";
+}
+
+function pathsOverlap(a: string, b: string): boolean {
+	const ra = resolve(a);
+	const rb = resolve(b);
+	if (ra === rb) return true;
+	const relAB = relative(ra, rb);
+	if (relAB !== "" && !relAB.startsWith("..") && !isAbsolute(relAB)) return true;
+	const relBA = relative(rb, ra);
+	return relBA !== "" && !relBA.startsWith("..") && !isAbsolute(relBA);
 }
 
 /**
@@ -45,16 +59,58 @@ function protectedWorkspaceWritePaths(root: string): readonly string[] {
 	);
 }
 
-export function createWorkspaceSandboxPolicy(root: string, mode: Exclude<SandboxMode, "off">): SandboxPolicy {
+/**
+ * Opt-in protected paths (`OMK_BASH_SANDBOX_PROTECT_PATHS=1`):
+ * keeps full `.git` and `.omk` directories inside `root` read-only (`denyWrite`)
+ * and hides non-overlapping sensitive credential directories under `homeDir` (`readDeny`).
+ */
+export function resolveProtectedSandboxPaths(
+	root: string,
+	env: Record<string, string | undefined> = process.env,
+	homeDir: string = homedir(),
+): { readonly denyWrite: readonly string[]; readonly readDeny: readonly string[] } {
+	if (env[BASH_SANDBOX_PROTECT_PATHS_ENV]?.trim() !== "1") {
+		return { denyWrite: [], readDeny: [] };
+	}
+	const denyWrite: string[] = [];
+	for (const name of PROTECTED_WORKSPACE_DIRS) {
+		const candidate = join(root, name);
+		if (existsSync(candidate)) denyWrite.push(candidate);
+	}
+	const readDeny: string[] = [];
+	if (homeDir) {
+		for (const name of SENSITIVE_HOME_DIRS) {
+			const candidate = join(homeDir, name);
+			try {
+				if (statSync(candidate).isDirectory() && !pathsOverlap(candidate, root)) {
+					readDeny.push(candidate);
+				}
+			} catch {
+				// Absent directory does not need mounting.
+			}
+		}
+	}
+	return { denyWrite, readDeny };
+}
+
+export function createWorkspaceSandboxPolicy(
+	root: string,
+	mode: Exclude<SandboxMode, "off">,
+	env: Record<string, string | undefined> = process.env,
+	homeDir: string = homedir(),
+): SandboxPolicy {
+	const protectedPaths = resolveProtectedSandboxPaths(root, env, homeDir);
+	const denyWrite =
+		protectedPaths.denyWrite.length > 0 ? protectedPaths.denyWrite : protectedWorkspaceWritePaths(root);
 	return {
 		mode,
 		profile: "workspace-write",
 		filesystem: {
 			root,
 			readAllow: [root],
-			readDeny: [],
+			readDeny: protectedPaths.readDeny,
 			writeAllow: [root],
-			denyWrite: protectedWorkspaceWritePaths(root),
+			denyWrite,
 			tempWrite: [tmpdir()],
 			followSymlinks: false,
 		},

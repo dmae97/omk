@@ -654,7 +654,7 @@ function breakLongWord(word: string, width: number, tracker: AnsiCodeTracker): s
 
 		const graphemeWidth = visibleWidth(grapheme);
 
-		if (currentWidth + graphemeWidth > width) {
+		if (currentWidth > 0 && currentWidth + graphemeWidth > width) {
 			// Add specific reset for underline only (preserves background)
 			const lineEndReset = tracker.getLineEndReset();
 			if (lineEndReset) {
@@ -872,6 +872,7 @@ export function extractSegments(
 	afterStart: number,
 	afterLen: number,
 	strictAfter = false,
+	strictBefore = false,
 ): { before: string; beforeWidth: number; after: string; afterWidth: number } {
 	let before = "",
 		beforeWidth = 0,
@@ -908,13 +909,24 @@ export function extractSegments(
 		for (const { segment } of graphemeSegmenter.segment(line.slice(i, textEnd))) {
 			const w = graphemeWidth(segment);
 
-			if (currentCol < beforeEnd) {
+			if (strictBefore ? currentCol + w <= beforeEnd : currentCol < beforeEnd) {
 				if (pendingAnsiBefore) {
 					before += pendingAnsiBefore;
 					pendingAnsiBefore = "";
 				}
 				before += segment;
 				beforeWidth += w;
+			} else if (currentCol < afterStart && currentCol + w > afterStart && afterLen > 0) {
+				// Wide grapheme straddles afterStart: pad the exposed right half so "after" aligns cleanly.
+				const overlap = Math.min(afterEnd, currentCol + w) - afterStart;
+				if (overlap > 0) {
+					if (!afterStarted) {
+						after += pooledStyleTracker.getActiveCodes();
+						afterStarted = true;
+					}
+					after += " ".repeat(overlap);
+					afterWidth += overlap;
+				}
 			} else if (currentCol >= afterStart && currentCol < afterEnd) {
 				const fits = !strictAfter || currentCol + w <= afterEnd;
 				if (fits) {
@@ -937,4 +949,26 @@ export function extractSegments(
 	}
 
 	return { before, beforeWidth, after, afterWidth };
+}
+
+/** Return the widest single grapheme column width in `text` (at least 1, capped at 2). */
+export function maxGraphemeWidth(text: string): number {
+	let max = 1;
+	let i = 0;
+	while (i < text.length) {
+		const ansi = extractAnsiCode(text, i);
+		if (ansi) {
+			i += ansi.length;
+			continue;
+		}
+		let end = i;
+		while (end < text.length && !extractAnsiCode(text, end)) end++;
+		for (const { segment } of graphemeSegmenter.segment(text.slice(i, end))) {
+			const w = graphemeWidth(segment);
+			if (w >= 2) return 2;
+			if (w > max) max = w;
+		}
+		i = end;
+	}
+	return max;
 }
