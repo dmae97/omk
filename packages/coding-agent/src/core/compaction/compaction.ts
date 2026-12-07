@@ -7,6 +7,7 @@
 
 import type { AgentMessage, StreamFn, ThinkingLevel } from "omk-agent-core";
 import type { AssistantMessage, Model, RetryCallbacks, RetryPolicy, SimpleStreamOptions, Usage } from "omk-ai";
+import { applyCompactionStateSections } from "./compaction-candidates.ts";
 import type { CompactionSettings } from "./compaction-headroom.ts";
 import { type CompactFailoverOptions, withCompactionModelFailover } from "./model-failover.ts";
 import { completeSummarization } from "./summary-completion.ts";
@@ -543,7 +544,10 @@ export async function generateSummary(
 	);
 
 	// Use update prompt if we have a previous summary, otherwise initial prompt
-	let basePrompt = previousSummary ? UPDATE_SUMMARIZATION_PROMPT : SUMMARIZATION_PROMPT;
+	let basePrompt = applyCompactionStateSections(
+		previousSummary ? UPDATE_SUMMARIZATION_PROMPT : SUMMARIZATION_PROMPT,
+		Boolean(previousSummary),
+	);
 	if (customInstructions) {
 		basePrompt = `${basePrompt}\n\nAdditional focus: ${customInstructions}`;
 	}

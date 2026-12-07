@@ -16,6 +16,7 @@ import type { SessionRunBudget } from "./session-run-budget.ts";
 import { SessionTurnAdmission } from "./session-turn-admission.ts";
 import type { SettingsManager } from "./settings-manager.ts";
 import { mcpToolGroup } from "./tool-schema-budget.ts";
+import type { DeferredToolActivator } from "./tool-search.ts";
 
 /** The `AgentSession` members the admission host reads, all read lazily at call time. */
 export interface TurnAdmissionSession {
@@ -25,6 +26,7 @@ export interface TurnAdmissionSession {
 	readonly sessionManager: SessionManager;
 	readonly settingsManager: SettingsManager;
 	readonly _mcpToolNames: ReadonlySet<string>;
+	readonly _deferredToolActivator?: DeferredToolActivator;
 	readonly _runBudget: SessionRunBudget;
 	readonly _extensionRunner: ExtensionRunner;
 	readonly _resourceLoader: { getEventBus?(): EventBus };
@@ -73,6 +75,7 @@ export function installTurnAdmission(session: TurnAdmissionSession): SessionTurn
 		notify: (message) => session._extensionRunner.getUIContext().notify(message, "warning"),
 		// Spec 104: ignored unless OMK_REQUIRED_TOOLS is on (SessionTurnAdmission checks the flag first).
 		requiredTools: () => requiredToolSources.get(session)?.(),
+		activatedToolGroups: () => session._deferredToolActivator?.activeGroups(),
 		onRequiredCapabilityUnavailable: (error) =>
 			bus &&
 			reportRequiredCapability(bus, {

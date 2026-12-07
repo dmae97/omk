@@ -30,6 +30,16 @@ export {
 export { createExploreToolDefinition, type ExploreToolInput } from "./explore.ts";
 export { withFileMutationQueue } from "./file-mutation-queue.ts";
 export {
+	FILE_READ_LEDGER_CAP,
+	FileReadLedger,
+	type FileReadRecord,
+	resolveWriteStaleGuardMode,
+	WRITE_STALE_GUARD_ENV,
+	WRITE_STALE_GUARD_RUN_LOG,
+	type WriteStaleGuardMode,
+	type WriteStaleReason,
+} from "./file-read-ledger.ts";
+export {
 	createFindTool,
 	createFindToolDefinition,
 	type FindOperations,

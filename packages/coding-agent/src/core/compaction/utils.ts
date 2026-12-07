@@ -6,6 +6,7 @@ import type { AgentMessage } from "omk-agent-core";
 import type { Message } from "omk-ai";
 import { createBranchSummaryMessage, createCustomMessage } from "../messages.ts";
 import type { CompactionEntry, SessionEntry } from "../session-manager.ts";
+import { truncateToolResultForSummary } from "./compaction-candidates.ts";
 
 export function getMessageFromEntryForCompaction(entry: SessionEntry): AgentMessage | undefined {
 	if (entry.type === "compaction") return undefined;
@@ -199,7 +200,7 @@ export function serializeConversation(messages: Message[]): string {
 				.map((c) => c.text)
 				.join("");
 			if (content) {
-				parts.push(`[Tool result]: ${truncateForSummary(content, TOOL_RESULT_MAX_CHARS)}`);
+				parts.push(`[Tool result]: ${truncateToolResultForSummary(content, TOOL_RESULT_MAX_CHARS)}`);
 			}
 		}
 	}

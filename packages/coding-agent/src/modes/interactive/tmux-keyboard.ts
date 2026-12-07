@@ -8,6 +8,7 @@ async function runTmuxShow(option: string): Promise<string | undefined> {
 			proc.kill();
 			resolve(undefined);
 		}, 2000);
+		timer.unref();
 		proc.stdout?.on("data", (data) => {
 			stdout += data.toString();
 		});

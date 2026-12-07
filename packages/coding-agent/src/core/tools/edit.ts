@@ -23,7 +23,9 @@ import {
 } from "./edit-diff.ts";
 import { addEditFailureFeedback } from "./edit-failure-feedback.ts";
 import { editMatchObserver } from "./edit-match-observe.ts";
+import { isEditFuzzyMatchEnabled, StagedEditMatchError } from "./edit-stage-match.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
+import { type FileReadLedger, resolveWriteStaleGuardMode } from "./file-read-ledger.ts";
 import { resolveToCwd } from "./path-utils.ts";
 import { wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { assertWorkspaceWrite } from "./workspace-write-guard.ts";
@@ -95,6 +97,8 @@ export interface EditToolOptions {
 	operations?: EditOperations;
 	canWritePath?: (absolutePath: string) => boolean;
 	workspaceRoots?: readonly string[];
+	/** Spec 115: session-scoped read ledger refreshed after successful edits. */
+	readLedger?: FileReadLedger;
 }
 
 function prepareEditArguments(input: unknown): EditToolInput {
@@ -196,12 +200,29 @@ export function createEditToolDefinition(
 				const { bom, text: content } = stripBom(rawContent);
 				const originalEnding = detectLineEnding(content);
 				const normalizedContent = normalizeToLF(content);
+				const fuzzyStages = isEditFuzzyMatchEnabled();
 				let applied: ReturnType<typeof applyEditsToNormalizedContent>;
 				try {
-					applied = applyEditsToNormalizedContent(normalizedContent, edits, path);
+					applied = applyEditsToNormalizedContent(
+						normalizedContent,
+						edits,
+						path,
+						fuzzyStages ? { fuzzyStages: true } : undefined,
+					);
 				} catch (error) {
 					// Failure path only: the classifier never runs on a successful edit.
-					editMatchObserver.logFailure(absolutePath, normalizedContent, edits, ctx);
+					const failureObs =
+						error instanceof StagedEditMatchError
+							? {
+									fuzzyFlag: true,
+									reason: error.failureReason,
+									editIndex: error.editIndex,
+									stage: error.stage,
+								}
+							: fuzzyStages
+								? { fuzzyFlag: true }
+								: undefined;
+					editMatchObserver.logFailure(absolutePath, normalizedContent, edits, ctx, undefined, failureObs);
 					if (!(error instanceof Error)) throw error;
 					throw addEditFailureFeedback(error, normalizedContent, edits);
 				}
@@ -212,10 +233,20 @@ export function createEditToolDefinition(
 				await diag?.baseline();
 				throwIfAborted();
 				await ops.writeFile(absolutePath, finalContent);
+				if (options?.operations === undefined && options?.readLedger && resolveWriteStaleGuardMode() !== "off") {
+					options.readLedger.recordBytes(absolutePath, finalContent);
+				}
 				throwIfAborted();
 				await diag?.afterWrite();
 
-				editMatchObserver.logSuccess(absolutePath, normalizedContent, edits, ctx);
+				editMatchObserver.logSuccess(
+					absolutePath,
+					normalizedContent,
+					edits,
+					ctx,
+					undefined,
+					fuzzyStages ? { stages: applied.stages, fuzzyFlag: true } : undefined,
+				);
 
 				const diffResult = generateDiffString(baseContent, newContent);
 				const patch = generateUnifiedPatch(path, baseContent, newContent);

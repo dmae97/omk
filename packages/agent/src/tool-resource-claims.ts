@@ -12,6 +12,7 @@ import {
 } from "./builtin-tool-resource-claims.ts";
 import type { ToolParallelPolicy } from "./parallel-tool-batch.ts";
 import { NEVER_PARALLEL_TOOLS } from "./parallel-tool-batch.ts";
+import { isReadOnlyBashCommand } from "./readonly-bash-claim.ts";
 import type { AgentTool, ResourceAccess, ResourceKeyResolver, ToolResourceClaim } from "./types.ts";
 
 export { resolvePathClaimKey, resolveToolClaims } from "./builtin-tool-resource-claims.ts";
@@ -38,6 +39,7 @@ export interface ResolveToolClaimsOptions {
 	toolPolicies?: ReadonlyMap<string, ToolParallelPolicy>;
 	registeredTools?: readonly RegisteredToolClaimDefinition[];
 	strictExtensionClaims?: boolean;
+	allowReadOnlyBashClaims?: boolean;
 	resourceKeyResolver?: ResourceKeyResolver;
 }
 
@@ -82,12 +84,20 @@ export async function resolveToolClaimsForCall(
 	if (!registeredTool?.resourceClaims) {
 		if (
 			options.resourceKeyResolver &&
-			isBuiltinPathClaimTool(toolCall.name) &&
 			isPlainArguments(toolCall.arguments) &&
 			!NEVER_PARALLEL_TOOLS.has(toolCall.name) &&
 			resolveToolPolicy(toolCall.name, options) !== "sequential"
 		) {
-			return resolveBuiltinPathClaimWithIdentity(toolCall, options);
+			if (isBuiltinPathClaimTool(toolCall.name)) {
+				return resolveBuiltinPathClaimWithIdentity(toolCall, options);
+			}
+			if (
+				toolCall.name === "bash" &&
+				options.allowReadOnlyBashClaims &&
+				isReadOnlyBashCommand(toolCall.arguments.command)
+			) {
+				return resolvePathClaimWithIdentity(options.cwd, "read", options);
+			}
 		}
 		return resolveToolClaims(toolCall, options);
 	}

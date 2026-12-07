@@ -5,6 +5,7 @@ const DEFAULT_TOOL_SCHEDULER = "dag-v2";
 const DEFAULT_MAX_TOOL_CONCURRENCY = 4;
 const DEFAULT_TOOL_TIMEOUT_MS = 0;
 const MAX_TOOL_TIMEOUT_MS = 2_147_483_647;
+export const BASH_READONLY_CLAIMS_ENV = "OMK_BASH_READONLY_CLAIMS";
 
 /**
  * Built-in per-tool timeouts.
@@ -89,6 +90,7 @@ export interface ResolvedAgentToolSettings {
 	readonly toolScheduler: ToolScheduler;
 	readonly maxToolConcurrency: number | undefined;
 	readonly strictExtensionClaims: boolean;
+	readonly allowReadOnlyBashClaims: boolean;
 	readonly toolTimeoutMs: number;
 	readonly toolTimeouts: Record<string, number>;
 }
@@ -196,6 +198,7 @@ export function resolveAgentToolSettings(
 		toolScheduler: envScheduler ?? settingsScheduler ?? DEFAULT_TOOL_SCHEDULER,
 		maxToolConcurrency: parseConcurrency(settings.maxToolConcurrency),
 		strictExtensionClaims: true,
+		allowReadOnlyBashClaims: env[BASH_READONLY_CLAIMS_ENV]?.trim() === "1",
 		toolTimeoutMs: parseTimeout(settings.toolTimeoutMs, "agent.toolTimeoutMs", DEFAULT_TOOL_TIMEOUT_MS),
 		toolTimeouts: resolveToolTimeouts(globalSettings, projectSettings, settings),
 	};

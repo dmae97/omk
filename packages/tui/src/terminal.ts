@@ -2,6 +2,11 @@ import { createRequire } from "node:module";
 import * as path from "node:path";
 import type { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import {
+	type KeyboardProtocolNegotiationSequence,
+	KeyboardProtocolNegotiator,
+	parseKeyboardProtocolNegotiationSequence,
+} from "./keyboard-protocol-negotiation.ts";
 import { setKittyProtocolActive } from "./keys.ts";
 import { isNativeModifierPressed } from "./native-modifiers.ts";
 import { StdinBuffer } from "./stdin-buffer.ts";
@@ -13,31 +18,8 @@ const TERMINAL_PROGRESS_KEEPALIVE_MS = 1000;
 const TERMINAL_PROGRESS_ACTIVE_SEQUENCE = "\x1b]9;4;3\x07";
 const TERMINAL_PROGRESS_CLEAR_SEQUENCE = "\x1b]9;4;0;\x07";
 const APPLE_TERMINAL_SHIFT_ENTER_SEQUENCE = "\x1b[13;2u";
-const DESIRED_KITTY_KEYBOARD_PROTOCOL_FLAGS = 7;
-const KITTY_KEYBOARD_PROTOCOL_FALLBACK_TIMEOUT_MS = 150;
-const KEYBOARD_PROTOCOL_RESPONSE_FRAGMENT_TIMEOUT_MS = 150;
-const KITTY_KEYBOARD_PROTOCOL_QUERY = `\x1b[>${DESIRED_KITTY_KEYBOARD_PROTOCOL_FLAGS}u\x1b[?u\x1b[c`;
 
-export type KeyboardProtocolNegotiationSequence =
-	| { type: "kitty-flags"; flags: number }
-	| { type: "device-attributes" };
-
-export function parseKeyboardProtocolNegotiationSequence(
-	sequence: string,
-): KeyboardProtocolNegotiationSequence | undefined {
-	const kittyFlags = sequence.match(/^\x1b\[\?(\d+)u$/);
-	if (kittyFlags) {
-		return { type: "kitty-flags", flags: Number.parseInt(kittyFlags[1]!, 10) };
-	}
-	if (/^\x1b\[\?[\d;]*c$/.test(sequence)) {
-		return { type: "device-attributes" };
-	}
-	return undefined;
-}
-
-function isKeyboardProtocolNegotiationSequencePrefix(sequence: string, allowBareEscapePrefix: boolean): boolean {
-	return (allowBareEscapePrefix && sequence === "\x1b") || sequence === "\x1b[" || /^\x1b\[\?[\d;]*$/.test(sequence);
-}
+export { type KeyboardProtocolNegotiationSequence, parseKeyboardProtocolNegotiationSequence };
 
 export function isAppleTerminalSession(): boolean {
 	return process.platform === "darwin" && process.env.TERM_PROGRAM === "Apple_Terminal";
@@ -104,14 +86,8 @@ export class ProcessTerminal implements Terminal {
 	private wasRaw = false;
 	private inputHandler?: (data: string) => void;
 	private resizeHandler?: () => void;
-	private _kittyProtocolActive = false;
 	private _modifyOtherKeysActive = false;
-	private keyboardProtocolPushed = false;
-	private keyboardProtocolNegotiationPending = false;
-	private keyboardProtocolLateResponsePending = false;
-	private keyboardProtocolNegotiationBuffer = "";
-	private keyboardProtocolFallbackTimer?: ReturnType<typeof setTimeout>;
-	private keyboardProtocolBufferFlushTimer?: ReturnType<typeof setTimeout>;
+	private readonly keyboardNegotiator: KeyboardProtocolNegotiator;
 	private stdinBuffer?: StdinBuffer;
 	private stdinDataHandler?: (data: string) => void;
 	private progressInterval?: ReturnType<typeof setInterval>;
@@ -119,6 +95,12 @@ export class ProcessTerminal implements Terminal {
 
 	constructor(output: Writable = process.stdout) {
 		this.output = new TerminalOutput(output, process.env.OMK_TUI_WRITE_LOG || "");
+		this.keyboardNegotiator = new KeyboardProtocolNegotiator({
+			write: (data) => this.output.write(data),
+			onKittyActive: (active) => setKittyProtocolActive(active),
+			onFallback: () => this.enableModifyOtherKeys(),
+			onForwardInput: (sequence) => this.forwardInputSequence(sequence),
+		});
 	}
 
 	getOutputStats(): TerminalOutputStats {
@@ -126,7 +108,7 @@ export class ProcessTerminal implements Terminal {
 	}
 
 	get kittyProtocolActive(): boolean {
-		return this._kittyProtocolActive;
+		return this.keyboardNegotiator.isKittyActive;
 	}
 
 	start(onInput: (data: string) => void, onResize: () => void): void {
@@ -178,27 +160,7 @@ export class ProcessTerminal implements Terminal {
 
 		// Forward individual sequences to the input handler
 		this.stdinBuffer.on("data", (sequence) => {
-			if (this.keyboardProtocolNegotiationPending) {
-				const negotiationSequence = this.readKeyboardProtocolNegotiationSequence(sequence, true);
-				if (negotiationSequence === "pending") {
-					return; // Wait for the rest of a split negotiation response.
-				}
-				if (this.handleKeyboardProtocolNegotiationSequence(negotiationSequence)) {
-					return;
-				}
-			}
-
-			if (this.keyboardProtocolLateResponsePending) {
-				const negotiationSequence = this.readKeyboardProtocolNegotiationSequence(sequence, false);
-				if (negotiationSequence === "pending") {
-					this.scheduleKeyboardProtocolNegotiationBufferFlush();
-					return; // Wait for the rest of a split late negotiation response.
-				}
-				if (this.handleKeyboardProtocolNegotiationSequence(negotiationSequence)) {
-					return;
-				}
-			}
-
+			if (this.keyboardNegotiator.consume(sequence)) return;
 			this.forwardInputSequence(sequence);
 		});
 
@@ -232,104 +194,7 @@ export class ProcessTerminal implements Terminal {
 	private queryAndEnableKittyProtocol(): void {
 		this.setupStdinBuffer();
 		process.stdin.on("data", this.stdinDataHandler!);
-		this.keyboardProtocolPushed = true;
-		this.keyboardProtocolNegotiationPending = true;
-		this.keyboardProtocolLateResponsePending = false;
-		this.clearKeyboardProtocolNegotiationBuffer();
-		this.output.write(KITTY_KEYBOARD_PROTOCOL_QUERY);
-		this.keyboardProtocolFallbackTimer = setTimeout(() => {
-			this.keyboardProtocolFallbackTimer = undefined;
-			this.keyboardProtocolNegotiationPending = false;
-			this.keyboardProtocolLateResponsePending = true;
-			if (this.keyboardProtocolNegotiationBuffer === "\x1b") {
-				this.flushKeyboardProtocolNegotiationBufferAsInput();
-			} else {
-				this.scheduleKeyboardProtocolNegotiationBufferFlush();
-			}
-			this.enableModifyOtherKeys();
-		}, KITTY_KEYBOARD_PROTOCOL_FALLBACK_TIMEOUT_MS);
-	}
-
-	private handleKeyboardProtocolNegotiationSequence(
-		negotiationSequence: KeyboardProtocolNegotiationSequence | undefined,
-	): boolean {
-		if (!negotiationSequence) return false;
-		if (negotiationSequence.type === "kitty-flags") {
-			if (negotiationSequence.flags !== 0 && !this._kittyProtocolActive) {
-				this._kittyProtocolActive = true;
-				setKittyProtocolActive(true);
-				this.keyboardProtocolNegotiationPending = false;
-				this.keyboardProtocolLateResponsePending = true;
-				this.clearKeyboardProtocolNegotiationBuffer();
-				this.clearKeyboardProtocolFallbackTimer();
-			}
-			return true;
-		}
-
-		this.keyboardProtocolNegotiationPending = false;
-		this.keyboardProtocolLateResponsePending = true;
-		this.clearKeyboardProtocolNegotiationBuffer();
-		this.clearKeyboardProtocolFallbackTimer();
-		this.enableModifyOtherKeys();
-		return true;
-	}
-
-	private readKeyboardProtocolNegotiationSequence(
-		sequence: string,
-		allowBareEscapePrefix: boolean,
-	): KeyboardProtocolNegotiationSequence | "pending" | undefined {
-		if (this.keyboardProtocolNegotiationBuffer) {
-			const bufferedSequence = this.keyboardProtocolNegotiationBuffer + sequence;
-			const negotiationSequence = parseKeyboardProtocolNegotiationSequence(bufferedSequence);
-			if (negotiationSequence) {
-				this.clearKeyboardProtocolNegotiationBuffer();
-				return negotiationSequence;
-			}
-			if (isKeyboardProtocolNegotiationSequencePrefix(bufferedSequence, allowBareEscapePrefix)) {
-				this.setKeyboardProtocolNegotiationBuffer(bufferedSequence);
-				return "pending";
-			}
-			this.flushKeyboardProtocolNegotiationBufferAsInput();
-		}
-
-		const negotiationSequence = parseKeyboardProtocolNegotiationSequence(sequence);
-		if (negotiationSequence) return negotiationSequence;
-		if (isKeyboardProtocolNegotiationSequencePrefix(sequence, allowBareEscapePrefix)) {
-			this.setKeyboardProtocolNegotiationBuffer(sequence);
-			return "pending";
-		}
-		return undefined;
-	}
-
-	private setKeyboardProtocolNegotiationBuffer(sequence: string): void {
-		this.clearKeyboardProtocolNegotiationBufferFlushTimer();
-		this.keyboardProtocolNegotiationBuffer = sequence;
-	}
-
-	private clearKeyboardProtocolNegotiationBuffer(): void {
-		this.clearKeyboardProtocolNegotiationBufferFlushTimer();
-		this.keyboardProtocolNegotiationBuffer = "";
-	}
-
-	private flushKeyboardProtocolNegotiationBufferAsInput(): void {
-		if (!this.keyboardProtocolNegotiationBuffer) return;
-		const sequence = this.keyboardProtocolNegotiationBuffer;
-		this.clearKeyboardProtocolNegotiationBuffer();
-		this.forwardInputSequence(sequence);
-	}
-
-	private scheduleKeyboardProtocolNegotiationBufferFlush(): void {
-		if (!this.keyboardProtocolNegotiationBuffer || this.keyboardProtocolBufferFlushTimer) return;
-		this.keyboardProtocolBufferFlushTimer = setTimeout(() => {
-			this.keyboardProtocolBufferFlushTimer = undefined;
-			this.flushKeyboardProtocolNegotiationBufferAsInput();
-		}, KEYBOARD_PROTOCOL_RESPONSE_FRAGMENT_TIMEOUT_MS);
-	}
-
-	private clearKeyboardProtocolNegotiationBufferFlushTimer(): void {
-		if (!this.keyboardProtocolBufferFlushTimer) return;
-		clearTimeout(this.keyboardProtocolBufferFlushTimer);
-		this.keyboardProtocolBufferFlushTimer = undefined;
+		this.keyboardNegotiator.start();
 	}
 
 	private forwardInputSequence(sequence: string): void {
@@ -344,15 +209,9 @@ export class ProcessTerminal implements Terminal {
 	}
 
 	private enableModifyOtherKeys(): void {
-		if (this._kittyProtocolActive || this._modifyOtherKeysActive) return;
+		if (this.keyboardNegotiator.isKittyActive || this._modifyOtherKeysActive) return;
 		this.output.write("\x1b[>4;2m");
 		this._modifyOtherKeysActive = true;
-	}
-
-	private clearKeyboardProtocolFallbackTimer(): void {
-		if (!this.keyboardProtocolFallbackTimer) return;
-		clearTimeout(this.keyboardProtocolFallbackTimer);
-		this.keyboardProtocolFallbackTimer = undefined;
 	}
 
 	/**
@@ -392,20 +251,12 @@ export class ProcessTerminal implements Terminal {
 	}
 
 	async drainInput(maxMs = 1000, idleMs = 50): Promise<void> {
-		const shouldDisableKittyProtocol =
-			this.keyboardProtocolPushed || this._kittyProtocolActive || this.keyboardProtocolNegotiationPending;
-		this.keyboardProtocolLateResponsePending = false;
-		this.clearKeyboardProtocolNegotiationBuffer();
-		this.clearKeyboardProtocolFallbackTimer();
-		if (shouldDisableKittyProtocol) {
+		if (this.keyboardNegotiator.disable()) {
 			// Disable Kitty keyboard protocol first so any late key releases
 			// do not generate new Kitty escape sequences.
 			this.output.write("\x1b[<u");
-			this.keyboardProtocolPushed = false;
-			this._kittyProtocolActive = false;
 			setKittyProtocolActive(false);
 		}
-		this.keyboardProtocolNegotiationPending = false;
 		if (this._modifyOtherKeysActive) {
 			this.output.write("\x1b[>4;0m");
 			this._modifyOtherKeysActive = false;
@@ -444,20 +295,11 @@ export class ProcessTerminal implements Terminal {
 		// Disable bracketed paste mode
 		this.output.write("\x1b[?2004l");
 
-		const shouldDisableKittyProtocol =
-			this.keyboardProtocolPushed || this._kittyProtocolActive || this.keyboardProtocolNegotiationPending;
-		this.keyboardProtocolLateResponsePending = false;
-		this.clearKeyboardProtocolNegotiationBuffer();
-		this.clearKeyboardProtocolFallbackTimer();
-
 		// Disable Kitty keyboard protocol if not already done by drainInput()
-		if (shouldDisableKittyProtocol) {
+		if (this.keyboardNegotiator.disable()) {
 			this.output.write("\x1b[<u");
-			this.keyboardProtocolPushed = false;
-			this._kittyProtocolActive = false;
 			setKittyProtocolActive(false);
 		}
-		this.keyboardProtocolNegotiationPending = false;
 		if (this._modifyOtherKeysActive) {
 			this.output.write("\x1b[>4;0m");
 			this._modifyOtherKeysActive = false;
@@ -543,6 +385,7 @@ export class ProcessTerminal implements Terminal {
 				this.progressInterval = setInterval(() => {
 					this.output.write(TERMINAL_PROGRESS_ACTIVE_SEQUENCE);
 				}, TERMINAL_PROGRESS_KEEPALIVE_MS);
+				this.progressInterval.unref?.();
 			}
 		} else {
 			this.clearProgressInterval();

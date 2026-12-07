@@ -21,7 +21,7 @@ export function statusPaneLayout(lines: string[], width: number): string[] {
 	];
 	for (const line of lines.slice(1, -1)) {
 		const plain = stripAnsi(line);
-		const section = plain.match(/^│─ ([A-Z]+) /);
+		const section = plain.match(/^│─ (.+?) ─/);
 		if (section) {
 			const label = SECTION_NAMES[section[1]] ?? section[1];
 			const count = plain.match(/ (\d+(?:\/\d+)?)\s*│$/)?.[1];
@@ -33,7 +33,9 @@ export function statusPaneLayout(lines: string[], width: number): string[] {
 			);
 		} else if (!plain.includes(" unpin")) {
 			// Remove only the frame glyphs, not column slices that can reorder inherited SGR colors.
-			const body = line.slice(line.indexOf("│ ") + 2, line.lastIndexOf(" │"));
+			const start = line.indexOf("│ ");
+			const end = line.lastIndexOf(" │");
+			const body = start !== -1 && end > start + 1 ? line.slice(start + 2, end) : line;
 			const label = stripAnsi(body).match(/^(up|act|run|vrfy|cwd|git|sess|id|endp|think|ctx|cost)\s+/);
 			output.push(` ${label ? body.replace(label[0], label[1].padEnd(6)) : body}`);
 		}

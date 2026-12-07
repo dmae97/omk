@@ -326,6 +326,12 @@ export interface AgentLoopConfig extends SimpleStreamOptions {
 	 */
 	strictExtensionClaims?: boolean;
 
+	/**
+	 * dag-v2 only. Opt-in (`OMK_BASH_READONLY_CLAIMS=1`): classify proven workspace-scoped
+	 * read-only `bash` commands as non-exclusive `cwd` read claims instead of exclusive barriers.
+	 */
+	allowReadOnlyBashClaims?: boolean;
+
 	/** Working directory for path-scoped parallel tool batch checks (read/write/edit). */
 	cwd?: string;
 

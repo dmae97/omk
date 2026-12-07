@@ -102,7 +102,8 @@ export class ResizeResync {
 	/** Records a frame's rows before overlays are composited; returns them unchanged. Call once per render. */
 	track<T extends readonly string[]>(base: T): T {
 		this.previousBase = this.currentBase;
-		this.currentBase = base;
+		// Copy so subsequent in-place line-reset/cursor mutations cannot corrupt the baseline.
+		this.currentBase = base.slice();
 		return base;
 	}
 

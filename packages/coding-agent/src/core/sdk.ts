@@ -17,10 +17,13 @@ import { AgentSession, type SessionTranscriptRepair } from "./agent-session.ts";
 import { resolveAgentToolSettings } from "./agent-tool-settings.ts";
 import { formatNoModelsAvailableMessage } from "./auth-guidance.ts";
 import { AuthStorage } from "./auth-storage.ts";
+import { applySessionOutboundContext, ObservationMasker } from "./compaction/observation-masking.ts";
 import { DEFAULT_THINKING_LEVEL } from "./defaults.ts";
 import { tryDevinHarnessDispatch } from "./devin-harness-dispatch.ts";
 import { createDomainDispatchRuntimeSession, scopedDomainPolicy } from "./domain-dispatch.ts";
 import type { ExtensionRunner, LoadExtensionsResult, SessionStartEvent, ToolDefinition } from "./extensions/index.ts";
+import { createFileCheckpointsExtension } from "./file-checkpoint-extension.ts";
+import { isFileCheckpointsEnabled } from "./file-checkpoint-types.ts";
 import { tryGrokHarnessDispatch } from "./grok-harness-dispatch.ts";
 import type { LoadoutAccessPolicy } from "./loadout-access-policy.ts";
 import type { ScopeHints } from "./loadout-compose.ts";
@@ -368,7 +371,8 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 	}
 
 	if (!resourceLoader) {
-		resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager });
+		const extra = isFileCheckpointsEnabled() ? { extensionFactories: [createFileCheckpointsExtension()] } : undefined;
+		resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, ...extra });
 		await resourceLoader.reload();
 		time("resourceLoader.reload");
 	}
@@ -491,6 +495,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 	};
 
 	const extensionRunnerRef: { current?: ExtensionRunner } = {};
+	const observationMasker = new ObservationMasker();
 
 	agent = new Agent({
 		initialState: {
@@ -534,20 +539,15 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 		},
 		sessionId: sessionManager.getSessionId(),
 		transformContext: async (messages) => {
-			const runner = extensionRunnerRef.current;
-			if (!runner) return messages;
-			return runner.emitContext(messages);
+			const next = extensionRunnerRef.current ? await extensionRunnerRef.current.emitContext(messages) : messages;
+			return applySessionOutboundContext(observationMasker, next, sessionManager, agent.state.model);
 		},
 		steeringMode: settingsManager.getSteeringMode(),
 		followUpMode: settingsManager.getFollowUpMode(),
 		transport: settingsManager.getTransport(),
 		thinkingBudgets: settingsManager.getThinkingBudgets(),
 		maxRetryDelayMs: settingsManager.getProviderRetrySettings().maxRetryDelayMs,
-		toolTimeoutMs: agentToolSettings.toolTimeoutMs,
-		toolTimeouts: agentToolSettings.toolTimeouts,
-		toolScheduler: agentToolSettings.toolScheduler,
-		maxToolConcurrency: agentToolSettings.maxToolConcurrency,
-		strictExtensionClaims: agentToolSettings.strictExtensionClaims,
+		...agentToolSettings,
 		cwd,
 		// §5.5 Node identity resolver: symlink/hardlink/drive/UNC path aliases
 		// conflict in the dag-v2 scheduler instead of racing (ALG002-A).

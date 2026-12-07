@@ -1127,7 +1127,7 @@ export class TUI extends Container {
 
 		// Single pass through baseLine extracts both before and after segments
 		const afterStart = startCol + overlayWidth;
-		const base = extractSegments(baseLine, startCol, afterStart, totalWidth - afterStart, true);
+		const base = extractSegments(baseLine, startCol, afterStart, totalWidth - afterStart, true, true);
 
 		// Extract overlay with width tracking (strict=true to exclude wide chars at boundary)
 		const overlay = sliceWithWidth(overlayLine, 0, overlayWidth, true);
@@ -1175,23 +1175,20 @@ export class TUI extends Container {
 	 * @returns Cursor position { row, col } or null if no marker found
 	 */
 	private extractCursorPosition(lines: string[], height: number): { row: number; col: number } | null {
-		// Only scan the bottom `height` lines (visible viewport)
+		// Record bottom-most in-viewport cursor, and strip CURSOR_MARKER from every line so none leaks to stdout/tmux.
 		const viewportTop = Math.max(0, lines.length - height);
-		for (let row = lines.length - 1; row >= viewportTop; row--) {
+		let found: { row: number; col: number } | null = null;
+		for (let row = lines.length - 1; row >= 0; row--) {
 			const line = lines[row];
 			const markerIndex = line.indexOf(CURSOR_MARKER);
 			if (markerIndex !== -1) {
-				// Calculate visual column (width of text before marker)
-				const beforeMarker = line.slice(0, markerIndex);
-				const col = visibleWidth(beforeMarker);
-
-				// Strip marker from the line
-				lines[row] = line.slice(0, markerIndex) + line.slice(markerIndex + CURSOR_MARKER.length);
-
-				return { row, col };
+				if (found === null && row >= viewportTop) {
+					found = { row, col: visibleWidth(line.slice(0, markerIndex)) };
+				}
+				lines[row] = line.replaceAll(CURSOR_MARKER, "");
 			}
 		}
-		return null;
+		return found;
 	}
 
 	private doRender(finalLines?: string[]): void {
@@ -1390,8 +1387,8 @@ export class TUI extends Container {
 				else if (lineDiff < 0) buffer += `\x1b[${-lineDiff}A`;
 				buffer += "\r";
 				if (newLines.length === 0) buffer += "\x1b[2K";
-				// Clear extra lines without scrolling
-				const extraLines = this.previousLines.length - newLines.length;
+				// Clear extra lines without scrolling (row 0 was already cleared when newLines is empty)
+				const extraLines = this.previousLines.length - Math.max(1, newLines.length);
 				if (extraLines > height) {
 					logRedraw(`extraLines > height (${extraLines} > ${height})`);
 					fullRender(true);

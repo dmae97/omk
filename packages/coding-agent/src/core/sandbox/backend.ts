@@ -31,6 +31,7 @@ export interface SandboxInvocation {
 	readonly filesystem: {
 		readonly root: string;
 		readonly readAllow: readonly string[];
+		readonly readDeny?: readonly string[];
 		readonly writeAllow: readonly string[];
 		readonly tempWrite: readonly string[];
 		readonly denyWrite: readonly string[];
@@ -134,6 +135,9 @@ function seatbeltProfile(invocation: SandboxInvocation): string {
 	for (const path of invocation.filesystem.denyWrite) {
 		lines.push(`(deny file-write* (subpath ${seatbeltLiteral(path)}))`);
 	}
+	for (const path of invocation.filesystem.readDeny ?? []) {
+		lines.push(`(deny file-read* (subpath ${seatbeltLiteral(path)}))`);
+	}
 
 	if (invocation.network.mode === "none") {
 		lines.push("(deny network*)");
@@ -186,6 +190,9 @@ export function buildBubblewrapArgv(invocation: SandboxInvocation): readonly str
 	}
 	for (const path of invocation.filesystem.denyWrite) {
 		argv.push("--ro-bind", path, path);
+	}
+	for (const path of invocation.filesystem.readDeny ?? []) {
+		argv.push("--tmpfs", path);
 	}
 
 	if (invocation.network.mode === "none") {

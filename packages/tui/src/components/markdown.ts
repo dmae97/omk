@@ -1,7 +1,7 @@
 import { Marked, type Token, type Tokens } from "marked";
 import { nextRenderGeneration } from "../render-generation.ts";
 import type { Component } from "../tui.ts";
-import { applyBackgroundToLine, visibleWidth, wrapTextWithAnsi } from "../utils.ts";
+import { applyBackgroundToLine, maxGraphemeWidth, visibleWidth, wrapTextWithAnsi } from "../utils.ts";
 import { type MarkdownLinkTheme, renderMarkdownCodeLink, renderMarkdownLink } from "./markdown-links.ts";
 import { finishMarkdownLines, MarkdownStreamCache } from "./markdown-stream-cache.ts";
 import { StrictStrikethroughTokenizer, trimPartialClosingFences } from "./markdown-tokenizer.ts";
@@ -624,24 +624,15 @@ export class Markdown implements Component {
 		// = 2 + (n-1) * 3 + 2 = 3n + 1
 		const borderOverhead = 3 * numCols + 1;
 		const availableForCells = availableWidth - borderOverhead;
-		if (availableForCells < numCols) {
-			// Too narrow to render a stable table. Fall back to raw markdown.
-			const fallbackLines = token.raw ? wrapTextWithAnsi(token.raw, availableWidth) : [];
-			if (nextTokenType && nextTokenType !== "space") {
-				fallbackLines.push("");
-			}
-			return fallbackLines;
-		}
-
 		const maxUnbrokenWordWidth = 30;
-
-		// Calculate natural column widths (what each column needs without constraints)
 		const naturalWidths: number[] = [];
 		const minWordWidths: number[] = [];
+		const minFloors = new Array<number>(numCols).fill(1);
 		for (let i = 0; i < numCols; i++) {
 			const headerText = this.renderInlineTokens(token.header[i].tokens || [], styleContext);
 			naturalWidths[i] = visibleWidth(headerText);
 			minWordWidths[i] = Math.max(1, this.getLongestWordWidth(headerText, maxUnbrokenWordWidth));
+			minFloors[i] = Math.max(minFloors[i], maxGraphemeWidth(headerText));
 		}
 		for (const row of token.rows) {
 			for (let i = 0; i < row.length; i++) {
@@ -651,20 +642,31 @@ export class Markdown implements Component {
 					minWordWidths[i] || 1,
 					this.getLongestWordWidth(cellText, maxUnbrokenWordWidth),
 				);
+				minFloors[i] = Math.max(minFloors[i] || 1, maxGraphemeWidth(cellText));
 			}
+		}
+
+		const minFloorSum = minFloors.reduce((a, b) => a + b, 0);
+		if (availableForCells < minFloorSum) {
+			const fallbackLines = token.raw ? wrapTextWithAnsi(token.raw, availableWidth) : [];
+			if (nextTokenType && nextTokenType !== "space") fallbackLines.push("");
+			return fallbackLines;
 		}
 
 		let minColumnWidths = minWordWidths;
 		let minCellsWidth = minColumnWidths.reduce((a, b) => a + b, 0);
 
 		if (minCellsWidth > availableForCells) {
-			minColumnWidths = new Array(numCols).fill(1);
-			const remaining = availableForCells - numCols;
+			minColumnWidths = [...minFloors];
+			const remaining = availableForCells - minFloorSum;
 
 			if (remaining > 0) {
-				const totalWeight = minWordWidths.reduce((total, width) => total + Math.max(0, width - 1), 0);
-				const growth = minWordWidths.map((width) => {
-					const weight = Math.max(0, width - 1);
+				const totalWeight = minWordWidths.reduce(
+					(total, width, idx) => total + Math.max(0, width - minFloors[idx]),
+					0,
+				);
+				const growth = minWordWidths.map((width, idx) => {
+					const weight = Math.max(0, width - minFloors[idx]);
 					return totalWeight > 0 ? Math.floor((weight / totalWeight) * remaining) : 0;
 				});
 

@@ -9,6 +9,10 @@ import { getAgentDir as getDefaultAgentDir, getSessionsDir } from "../config.ts"
 import { normalizePath, resolvePath } from "../utils/paths.ts";
 import { atomicRewriteFileSync } from "./atomic-session-file.ts";
 import {
+	isCompactionKeepUserMessagesEnabled,
+	selectKeptUserMessagesBeforeCut,
+} from "./compaction/compaction-candidates.ts";
+import {
 	type CompactionEnvelope,
 	createSessionRevisionToken,
 	type SessionRevisionToken,
@@ -381,11 +385,16 @@ export function buildSessionContext(
 	};
 
 	if (compaction) {
-		// Emit summary first
-		messages.push(createCompactionSummaryMessage(compaction.summary, compaction.tokensBefore, compaction.timestamp));
-
 		// Find compaction index in path
 		const compactionIdx = path.findIndex((e) => e.type === "compaction" && e.id === compaction.id);
+
+		// Spec 116 C3: optionally retain recent user messages before the cut point verbatim.
+		if (isCompactionKeepUserMessagesEnabled()) {
+			messages.push(...selectKeptUserMessagesBeforeCut(path, compactionIdx, compaction.firstKeptEntryId));
+		}
+
+		// Emit summary first
+		messages.push(createCompactionSummaryMessage(compaction.summary, compaction.tokensBefore, compaction.timestamp));
 
 		// Emit kept messages (before compaction, starting from firstKeptEntryId)
 		let foundFirstKept = false;

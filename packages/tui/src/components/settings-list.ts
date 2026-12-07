@@ -1,6 +1,6 @@
 import { fuzzyFilter } from "../fuzzy.ts";
 import { getKeybindings } from "../keybindings.ts";
-import type { Component } from "../tui.ts";
+import type { Component, Focusable } from "../tui.ts";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "../utils.ts";
 import { Input } from "./input.ts";
 
@@ -31,7 +31,7 @@ export interface SettingsListOptions {
 	enableSearch?: boolean;
 }
 
-export class SettingsList implements Component {
+export class SettingsList implements Component, Focusable {
 	private items: SettingItem[];
 	private filteredItems: SettingItem[];
 	private theme: SettingsListTheme;
@@ -41,6 +41,7 @@ export class SettingsList implements Component {
 	private onCancel: () => void;
 	private searchInput?: Input;
 	private searchEnabled: boolean;
+	private _focused = false;
 
 	// Submenu state
 	private submenuComponent: Component | null = null;
@@ -64,6 +65,15 @@ export class SettingsList implements Component {
 		if (this.searchEnabled) {
 			this.searchInput = new Input();
 		}
+	}
+
+	get focused(): boolean {
+		return this._focused;
+	}
+
+	set focused(value: boolean) {
+		this._focused = value;
+		if (this.searchInput) this.searchInput.focused = value;
 	}
 
 	/** Update an item's currentValue */
@@ -96,7 +106,7 @@ export class SettingsList implements Component {
 		}
 
 		if (this.items.length === 0) {
-			lines.push(this.theme.hint("  No settings available"));
+			lines.push(truncateToWidth(this.theme.hint("  No settings available"), width, ""));
 			if (this.searchEnabled) {
 				this.addHintLine(lines, width);
 			}
@@ -153,9 +163,9 @@ export class SettingsList implements Component {
 		const selectedItem = displayItems[this.selectedIndex];
 		if (selectedItem?.description) {
 			lines.push("");
-			const wrappedDesc = wrapTextWithAnsi(selectedItem.description, width - 4);
+			const wrappedDesc = wrapTextWithAnsi(selectedItem.description, Math.max(1, width - 4));
 			for (const line of wrappedDesc) {
-				lines.push(this.theme.description(`  ${line}`));
+				lines.push(truncateToWidth(this.theme.description(`  ${line}`), width, ""));
 			}
 		}
 

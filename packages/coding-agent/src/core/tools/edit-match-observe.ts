@@ -140,16 +140,18 @@ export const editMatchObserver = {
 		edits: readonly EditLike[],
 		ctx?: EditCtx,
 		env: NodeJS.ProcessEnv = process.env,
+		options?: { readonly stages?: readonly number[]; readonly fuzzyFlag?: boolean },
 	): void {
 		if (!runLogOn(env)) return;
 		try {
-			const matchStages = editMatchObserver.stages(content, edits);
+			const matchStages = options?.stages ? [...options.stages] : editMatchObserver.stages(content, edits);
 			write(env, editSessionId(ctx), {
 				ok: true,
 				pathHash: editPathHash(path),
 				edits: matchStages.length,
 				edit_match_stage: Math.max(...matchStages),
 				matchStages,
+				...(options?.fuzzyFlag ? { fuzzyFlag: true } : {}),
 			});
 		} catch {
 			// Observation must never change the tool outcome.
@@ -161,17 +163,30 @@ export const editMatchObserver = {
 		edits: readonly EditLike[],
 		ctx?: EditCtx,
 		env: NodeJS.ProcessEnv = process.env,
+		options?: {
+			readonly fuzzyFlag?: boolean;
+			readonly reason?: EditMatchFailureReason;
+			readonly editIndex?: number | null;
+			readonly stage?: number;
+		},
 	): void {
 		if (!runLogOn(env)) return;
 		try {
 			const list = Array.isArray(edits) ? edits : [];
-			const { reason, editIndex } = editMatchObserver.classify(content, list);
+			const classified =
+				options?.reason !== undefined
+					? { reason: options.reason, editIndex: options.editIndex ?? null }
+					: editMatchObserver.classify(content, list);
 			write(env, editSessionId(ctx), {
 				ok: false,
 				pathHash: editPathHash(path),
 				edits: list.length,
-				reason,
-				editIndex,
+				reason: classified.reason,
+				editIndex: classified.editIndex,
+				...(options?.fuzzyFlag ? { fuzzyFlag: true } : {}),
+				...(options?.stage !== undefined && classified.reason === "multiple_matches"
+					? { stage: options.stage }
+					: {}),
 			});
 		} catch {
 			// Observation must never change the tool outcome.

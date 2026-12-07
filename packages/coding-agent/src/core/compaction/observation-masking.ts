@@ -1,0 +1,247 @@
+/**
+ * Spec 116 C1: `OMK_COMPACT_MASK_STALE_TOOL_OUTPUT` cache-stable observation masking.
+ *
+ * Replaces tool results older than the newest `keepRecent` results with a compact placeholder
+ * on outbound provider requests only (never mutating the session file or stored history).
+ * Masking advances in discrete `pollingStep` increments so the prompt prefix stays cache-stable
+ * across intermediate turns.
+ */
+
+import type { AgentMessage } from "omk-agent-core";
+import type { ToolResultMessage } from "omk-ai";
+import { FrontierHarnessEngine, type FrontierModelRef, isFrontierHarnessEnabled } from "../frontier-harness/index.ts";
+import { appendRunLog, RUN_LOG_DIR_ENV } from "../run-log.ts";
+import { isOverflowEmergencyShedEnabled, shedOversizedToolResults } from "./emergency-shed.ts";
+
+export const COMPACT_MASK_STALE_ENV = "OMK_COMPACT_MASK_STALE_TOOL_OUTPUT";
+export const COMPACTION_MASK_RUN_LOG = "compaction-mask";
+export const DEFAULT_MASK_KEEP_RECENT = 5;
+export const DEFAULT_MASK_POLLING_STEP = 5;
+
+export interface ObservationMaskingPolicy {
+	readonly keepRecent?: number;
+	readonly pollingStep?: number;
+}
+
+export interface ObservationMaskStats {
+	readonly maskedCount: number;
+	readonly maskedBytes: number;
+	readonly watermark: number;
+}
+
+export interface ObservationMaskProjection {
+	readonly messages: AgentMessage[];
+	readonly stats: ObservationMaskStats;
+}
+
+export function isObservationMaskingEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+	return env[COMPACT_MASK_STALE_ENV]?.trim() === "1";
+}
+
+function measureTextContent(message: ToolResultMessage): { readonly bytes: number; readonly lines: number } {
+	let bytes = 0;
+	let lines = 0;
+	let hasText = false;
+	for (const block of message.content) {
+		if (block.type !== "text") continue;
+		hasText = true;
+		bytes += Buffer.byteLength(block.text, "utf8");
+		lines += block.text.length === 0 ? 0 : block.text.split("\n").length;
+	}
+	return { bytes, lines: hasText ? Math.max(1, lines) : 0 };
+}
+
+function maskPlaceholder(lines: number, bytes: number): string {
+	return `[old tool output: ${lines} lines, ${bytes} bytes omitted; re-run to see]`;
+}
+
+function maskToolResultMessage(message: ToolResultMessage): {
+	readonly message: ToolResultMessage;
+	readonly savedBytes: number;
+} {
+	const { bytes, lines } = measureTextContent(message);
+	if (bytes === 0) return { message, savedBytes: 0 };
+	const placeholder = maskPlaceholder(lines, bytes);
+	const placeholderBytes = Buffer.byteLength(placeholder, "utf8");
+	if (bytes <= placeholderBytes) return { message, savedBytes: 0 };
+	const nonText = message.content.filter((block) => block.type !== "text");
+	const masked: ToolResultMessage = {
+		...message,
+		content: [{ type: "text", text: placeholder }, ...nonText],
+	};
+	return { message: masked, savedBytes: bytes };
+}
+
+/**
+ * Pure cache-stable observation masking engine.
+ * Caches masked copies per original message reference via WeakMap to avoid churn.
+ */
+export class ObservationMasker {
+	private readonly maskedCache = new WeakMap<
+		ToolResultMessage,
+		{ readonly message: ToolResultMessage; readonly savedBytes: number }
+	>();
+
+	project(
+		messages: AgentMessage[],
+		options: {
+			readonly policy?: ObservationMaskingPolicy;
+			readonly protectedToolCallIds?: ReadonlySet<string>;
+			readonly sessionId?: string | null;
+			readonly env?: NodeJS.ProcessEnv;
+		} = {},
+	): ObservationMaskProjection {
+		const env = options.env ?? process.env;
+		if (!isObservationMaskingEnabled(env)) {
+			return { messages, stats: { maskedCount: 0, maskedBytes: 0, watermark: 0 } };
+		}
+
+		const keepRecent = Math.max(1, Math.trunc(options.policy?.keepRecent ?? DEFAULT_MASK_KEEP_RECENT));
+		const pollingStep = Math.max(1, Math.trunc(options.policy?.pollingStep ?? DEFAULT_MASK_POLLING_STEP));
+
+		const toolResultIndices: number[] = [];
+		for (let i = 0; i < messages.length; i++) {
+			if (messages[i].role === "toolResult") toolResultIndices.push(i);
+		}
+
+		const excess = Math.max(0, toolResultIndices.length - keepRecent);
+		// Quantize the masking frontier to multiples of pollingStep so the prefix stays cache-stable.
+		const watermark = Math.floor(excess / pollingStep) * pollingStep;
+		if (watermark === 0) {
+			return { messages, stats: { maskedCount: 0, maskedBytes: 0, watermark: 0 } };
+		}
+
+		const protectedIds = options.protectedToolCallIds;
+		const targetIndices = new Set(toolResultIndices.slice(0, watermark));
+		let changed = false;
+		let maskedCount = 0;
+		let maskedBytes = 0;
+
+		const projected = messages.map((msg, index) => {
+			if (!targetIndices.has(index) || msg.role !== "toolResult") return msg;
+			const toolMsg = msg as ToolResultMessage;
+			if (toolMsg.isError) return msg;
+			if (protectedIds?.has(toolMsg.toolCallId)) return msg;
+
+			let entry = this.maskedCache.get(toolMsg);
+			if (!entry) {
+				entry = maskToolResultMessage(toolMsg);
+				this.maskedCache.set(toolMsg, entry);
+			}
+			if (entry.message === toolMsg) return msg;
+			changed = true;
+			maskedCount += 1;
+			maskedBytes += entry.savedBytes;
+			return entry.message;
+		});
+
+		const stats: ObservationMaskStats = { maskedCount, maskedBytes, watermark };
+		if (maskedCount > 0 && env[RUN_LOG_DIR_ENV]?.trim()) {
+			try {
+				appendRunLog(
+					COMPACTION_MASK_RUN_LOG,
+					{
+						event: "compaction_mask",
+						ts: new Date().toISOString(),
+						sessionId: options.sessionId ?? null,
+						maskedCount,
+						maskedBytes,
+						watermark,
+					},
+					{ env },
+				);
+			} catch {
+				// Run-log errors must never affect request assembly.
+			}
+		}
+
+		return { messages: changed ? projected : messages, stats };
+	}
+}
+
+export interface SessionBranchReader {
+	getBranch(): readonly {
+		readonly type: string;
+		readonly id: string;
+		readonly firstKeptEntryId?: string;
+		readonly message?: { readonly role?: string; readonly toolCallId?: string };
+	}[];
+	getSessionId(): string;
+}
+
+/** Collect toolCallIds inside the latest compaction's kept tail so C1 never masks them. */
+export function collectKeptTailToolCallIds(
+	branch: ReturnType<SessionBranchReader["getBranch"]>,
+): ReadonlySet<string> | undefined {
+	let compactionIdx = -1;
+	for (let i = branch.length - 1; i >= 0; i--) {
+		if (branch[i].type === "compaction") {
+			compactionIdx = i;
+			break;
+		}
+	}
+	if (compactionIdx < 0) return undefined;
+	const firstKeptId = branch[compactionIdx].firstKeptEntryId;
+	if (!firstKeptId) return undefined;
+	const ids = new Set<string>();
+	let inKept = false;
+	for (let i = 0; i < compactionIdx; i++) {
+		const entry = branch[i];
+		if (entry.id === firstKeptId) inKept = true;
+		if (inKept && entry.type === "message" && entry.message?.role === "toolResult" && entry.message.toolCallId) {
+			ids.add(entry.message.toolCallId);
+		}
+	}
+	return ids.size > 0 ? ids : undefined;
+}
+
+/** Apply Spec 116 C1 observation masking and opt-in emergency overflow shedding on outbound context; no-op when flags are off. */
+export function applySessionObservationMasking(
+	masker: ObservationMasker,
+	messages: AgentMessage[],
+	sessionManager: SessionBranchReader,
+	env: NodeJS.ProcessEnv = process.env,
+	contextWindow?: number,
+): AgentMessage[] {
+	let current = messages;
+	if (isObservationMaskingEnabled(env)) {
+		const protectedToolCallIds = collectKeptTailToolCallIds(sessionManager.getBranch());
+		current = masker.project(current, {
+			protectedToolCallIds,
+			sessionId: sessionManager.getSessionId(),
+			env,
+		}).messages;
+	}
+	if (contextWindow && contextWindow > 0 && isOverflowEmergencyShedEnabled(env)) {
+		current = shedOversizedToolResults(current, contextWindow, { env }).messages;
+	}
+	return current;
+}
+
+const frontierEngines = new WeakMap<ObservationMasker, FrontierHarnessEngine>();
+
+/** Convenience wrapper for sdk.ts outbound context assembly (C1 masking + opt-in frontier pruning + emergency shed). */
+export function applySessionOutboundContext(
+	masker: ObservationMasker,
+	messages: AgentMessage[],
+	sessionManager: SessionBranchReader,
+	model?: FrontierModelRef,
+	env: NodeJS.ProcessEnv = process.env,
+): AgentMessage[] {
+	let current = applySessionObservationMasking(masker, messages, sessionManager, env);
+	if (model && isFrontierHarnessEnabled(env)) {
+		let engine = frontierEngines.get(masker);
+		if (!engine) {
+			engine = new FrontierHarnessEngine();
+			frontierEngines.set(masker, engine);
+		}
+		current = engine.projectContext(current, model, {
+			sessionId: sessionManager.getSessionId(),
+			env,
+		}).messages;
+	}
+	if (model?.contextWindow && model.contextWindow > 0 && isOverflowEmergencyShedEnabled(env)) {
+		current = shedOversizedToolResults(current, model.contextWindow, { env }).messages;
+	}
+	return current;
+}

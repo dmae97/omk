@@ -13,6 +13,7 @@ import {
 	type NewDiagnosticsDetails,
 } from "./edit-diagnostics.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
+import { checkWriteStaleGuard, type FileReadLedger, resolveWriteStaleGuardMode } from "./file-read-ledger.ts";
 import { resolveToCwd } from "./path-utils.ts";
 import { wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { assertWorkspaceWrite } from "./workspace-write-guard.ts";
@@ -55,6 +56,8 @@ export interface WriteToolOptions {
 	 * unrestricted behaviour for SDK callers; agent sessions always set it.
 	 */
 	workspaceRoots?: readonly string[];
+	/** Spec 115: session-scoped read ledger for OMK_WRITE_STALE_GUARD. */
+	readLedger?: FileReadLedger;
 }
 
 export function createWriteToolDefinition(
@@ -84,6 +87,11 @@ export function createWriteToolDefinition(
 			if (options?.canWritePath && !options.canWritePath(absolutePath)) {
 				throw new Error(`Write blocked by active loadout policy: ${path}`);
 			}
+			const guardLedger = options?.operations === undefined ? options?.readLedger : undefined;
+			if (guardLedger && resolveWriteStaleGuardMode() !== "off") {
+				await checkWriteStaleGuard(guardLedger, absolutePath, path, ctx);
+				if (signal?.aborted) throw new ToolTerminalError("aborted", "Operation aborted");
+			}
 			const dir = dirname(absolutePath);
 			const diag =
 				// Custom operations (e.g. SSH) edit a remote file; the checker only sees local paths.
@@ -111,6 +119,9 @@ export function createWriteToolDefinition(
 
 				// Write the file contents.
 				await ops.writeFile(absolutePath, content);
+				if (guardLedger && resolveWriteStaleGuardMode() !== "off") {
+					guardLedger.recordBytes(absolutePath, content);
+				}
 				throwIfAborted();
 				await diag?.afterWrite();
 

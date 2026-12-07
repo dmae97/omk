@@ -20,6 +20,7 @@ export class TmuxStatusRail {
 	private disposed = false;
 	private startedAt = 0;
 	private previousFrame = "";
+	private lastResizeAttemptColumns: number | undefined;
 
 	constructor(render: (columns: number, rows: number) => string[], options: RailOptions) {
 		this.render = render;
@@ -47,8 +48,12 @@ export class TmuxStatusRail {
 			this.directory = mkdtempSync(join(tmpdir(), "omk-status-rail-"));
 			const suffix = import.meta.url.endsWith(".ts") ? ".ts" : ".js";
 			const viewer = fileURLToPath(new URL(`./status-pane-viewer${suffix}`, import.meta.url));
-			const argv = [process.execPath, ...process.execArgv, viewer, this.directory, String(process.pid)];
-			const command = `exec ${argv.map((arg) => `'${arg.replace(/'/g, `'\\''`)}'`).join(" ")}`;
+			// Drop inspector/debug port flags so the viewer child does not collide on the parent's debug port.
+			const safeExecArgv = process.execArgv.filter(
+				(arg) => !/^--(?:inspect|debug)(?:-brk|-wait|-port)?(?:=|$)/.test(arg),
+			);
+			const argv = [process.execPath, ...safeExecArgv, viewer, this.directory, String(process.pid)];
+			// Pass argv directly after `--` so non-POSIX tmux default-shells (fish/csh/nushell) never parse quotes.
 			const pane = this.run([
 				"split-window",
 				"-d",
@@ -60,7 +65,8 @@ export class TmuxStatusRail {
 				"-P",
 				"-F",
 				"#{pane_id}",
-				command,
+				"--",
+				...argv,
 			]).trim();
 			if (!/^%\d+$/.test(pane) || pane === this.options.pane) throw new Error("Invalid status pane");
 			this.pane = pane;
@@ -100,7 +106,16 @@ export class TmuxStatusRail {
 				this.stop();
 				return;
 			}
-			if (columns < 33 && this.pane) this.run(["resize-pane", "-t", this.pane, "-x", "40"]);
+			if (columns >= 33) {
+				this.lastResizeAttemptColumns = undefined;
+			} else if (this.pane && this.lastResizeAttemptColumns !== columns) {
+				this.lastResizeAttemptColumns = columns;
+				try {
+					this.run(["resize-pane", "-t", this.pane, "-x", "40"]);
+				} catch {
+					// A refused resize should not tear down a working status pane.
+				}
+			}
 			const frame = JSON.stringify({ lines: this.render(columns, rows), columns });
 			if (frame === this.previousFrame) return;
 			writeFileSync(join(this.directory, "frame.next"), frame, { mode: 0o600 });
@@ -126,6 +141,7 @@ export class TmuxStatusRail {
 		if (this.directory) rmSync(this.directory, { recursive: true, force: true });
 		this.directory = undefined;
 		this.previousFrame = "";
+		this.lastResizeAttemptColumns = undefined;
 		if (pane) this.options.onClose?.();
 	}
 

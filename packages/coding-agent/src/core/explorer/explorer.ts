@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { tokenizeForRelevance } from "../context-budget-relevance.ts";
@@ -35,6 +35,7 @@ const EXTENSIONS = new Set([
 ]);
 const MAX_TERMS = 8;
 const RANGES_PER_FILE = 2;
+const RG_CONCURRENCY = 4;
 
 interface ScannedFile {
 	readonly absolute: string;
@@ -46,42 +47,64 @@ interface ScannedFile {
 }
 
 /** ripgrep covers the whole workspace fast and honors .gitignore; the Node walk is the fallback. */
-let rgSupported: boolean | undefined;
+let rgSupportedPromise: Promise<boolean> | undefined;
 
-function rgAvailable(): boolean {
-	if (rgSupported === undefined) rgSupported = spawnSync("rg", ["--version"], { stdio: "ignore" }).status === 0;
-	return rgSupported;
+function rgAvailableAsync(): Promise<boolean> {
+	rgSupportedPromise ??= new Promise((resolveDone) => {
+		execFile("rg", ["--version"], { windowsHide: true }, (error) => resolveDone(error === null));
+	});
+	return rgSupportedPromise;
 }
 
-function rgMatchedFiles(root: string, term: string): readonly string[] {
-	const result = spawnSync(
-		"rg",
-		[
-			"--files-with-matches",
-			"--fixed-strings",
-			"--ignore-case",
-			"--no-messages",
-			"--glob",
-			"!**/node_modules/**",
-			"--glob",
-			"!**/dist/**",
-			"--glob",
-			"!**/vendor/**",
-			"--glob",
-			"!**/coverage/**",
-			"--glob",
-			"!**/.omk/**",
-			"--",
-			term,
-			root,
-		],
-		{ encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+function rgMatchedFilesAsync(root: string, term: string): Promise<readonly string[]> {
+	const args = [
+		"--files-with-matches",
+		"--fixed-strings",
+		"--ignore-case",
+		"--no-messages",
+		"--glob",
+		"!**/node_modules/**",
+		"--glob",
+		"!**/dist/**",
+		"--glob",
+		"!**/vendor/**",
+		"--glob",
+		"!**/coverage/**",
+		"--glob",
+		"!**/.omk/**",
+		"--",
+		term,
+		root,
+	];
+	return new Promise((resolveDone) => {
+		execFile("rg", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
+			if (error && (error as { code?: unknown }).code !== 1) {
+				resolveDone([]);
+				return;
+			}
+			resolveDone(
+				stdout
+					.split("\n")
+					.filter((line) => line.length > 0)
+					.map((line) => resolve(root, line)),
+			);
+		});
+	});
+}
+
+async function rgMatchedFilesForTerms(root: string, terms: readonly string[]): Promise<string[]> {
+	const seen = new Set<string>();
+	let next = 0;
+	const workerCount = Math.min(RG_CONCURRENCY, terms.length);
+	await Promise.all(
+		Array.from({ length: workerCount }, async () => {
+			while (next < terms.length) {
+				const term = terms[next++];
+				for (const file of await rgMatchedFilesAsync(root, term)) seen.add(file);
+			}
+		}),
 	);
-	if (result.status !== 0 && result.status !== 1) return [];
-	return result.stdout
-		.split("\n")
-		.filter((line) => line.length > 0)
-		.map((line) => resolve(root, line));
+	return [...seen].sort();
 }
 
 function listCandidates(root: string, budget: ExplorerBudget): { files: string[]; capped: boolean } {
@@ -188,10 +211,8 @@ export async function exploreCodebase(options: ExploreOptions): Promise<Explorer
 	const candidates: string[] = [];
 	let capped = false;
 	let searchCapped = false;
-	if (rgAvailable()) {
-		const seen = new Set<string>();
-		for (const term of terms) for (const file of rgMatchedFiles(root, term)) seen.add(file);
-		candidates.push(...[...seen].sort());
+	if (await rgAvailableAsync()) {
+		candidates.push(...(await rgMatchedFilesForTerms(root, terms)));
 	} else {
 		const walked = listCandidates(root, budget);
 		candidates.push(...walked.files);

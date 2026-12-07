@@ -3901,20 +3901,20 @@ export class InteractiveMode {
 			process.exit(1);
 		}
 		this.isShuttingDown = true;
-		try {
-			this.unregisterSignalHandlers();
-		} catch (cleanupError) {
-			void cleanupError;
-		}
-		try {
-			killTrackedDetachedChildren();
-		} catch (cleanupError) {
-			void cleanupError;
-		}
-		try {
-			this.ui.stop();
-		} catch (cleanupError) {
-			void cleanupError;
+		for (const step of [
+			() => this.unregisterSignalHandlers(),
+			() => killTrackedDetachedChildren(),
+			() => this.tmuxStatusRail?.dispose(),
+			() => this.hybridStatusPanel?.dispose(),
+			() => this.hybridControlPane?.dispose(),
+			() => this.hybridFooter?.dispose(),
+			() => this.ui.stop(),
+		]) {
+			try {
+				step();
+			} catch (cleanupError) {
+				void cleanupError;
+			}
 		}
 		console.error("OMK exiting due to uncaughtException:");
 		console.error(error);

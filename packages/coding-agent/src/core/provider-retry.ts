@@ -87,6 +87,27 @@ export function computeRetryDelayMs(baseDelayMs: number, attempt: number, failov
 }
 
 /**
+ * Bounded symmetric jitter around `computeRetryDelayMs` to prevent thundering-herd retry bursts
+ * across concurrent sessions or subagents while preserving `[0, MAX_TIMER_DELAY_MS]` timer bounds.
+ */
+export function computeJitteredRetryDelayMs(
+	baseDelayMs: number,
+	attempt: number,
+	failoverOccurred: boolean,
+	random: () => number = Math.random,
+	jitterRatio = 0.2,
+): number {
+	const deterministic = computeRetryDelayMs(baseDelayMs, attempt, failoverOccurred);
+	if (deterministic === 0) return 0;
+	const ratio = Number.isFinite(jitterRatio) ? Math.min(0.5, Math.max(0, jitterRatio)) : 0.2;
+	if (ratio === 0) return deterministic;
+	const sample = Number(random());
+	const unit = Number.isFinite(sample) ? Math.min(1, Math.max(0, sample)) : 0.5;
+	const jittered = Math.round(deterministic * (1 + (2 * unit - 1) * ratio));
+	return Math.min(MAX_TIMER_DELAY_MS, Math.max(0, jittered));
+}
+
+/**
  * Errors that justify an immediate model switch instead of a same-model retry:
  * safety-stop false positives and billing/quota exhaustion. Both mean the
  * current model cannot finish this turn.
