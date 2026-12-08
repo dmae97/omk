@@ -632,7 +632,7 @@ material that is not published with the repository.
 - [Containerization](packages/coding-agent/docs/containerization.md)
 - [Public skill catalog](SKILLS.md)
 - [Changelog](packages/coding-agent/CHANGELOG.md)
-- [Release notes for v3.0.6](.github/RELEASE_NOTES_v3.0.6.md)
+- [Release notes for v3.0.7](.github/RELEASE_NOTES_v3.0.7.md)
 - Latest public release: [GitHub Releases](https://github.com/dmae97/omk/releases/latest). The source-version notes linked above can describe a candidate until its tag workflow completes.
 
 ## Development
@@ -781,6 +781,30 @@ This status note was checked on 2026-12-07; it does not retag or republish 2.0.0
 
 <!-- releases:start -->
 
+## Release v3.0.7
+
+### Added
+
+- Native macOS Seatbelt functional probe (`macos-probe.ts`): zero-shell `/usr/bin/sandbox-exec` discovery, startup apply probe for nested-sandbox `EPERM` diagnostics, `/var`·`/tmp`·`/etc` <-> `/private/*` canonical alias expansion, standard macOS char device allowances (`/dev/zero`, `/dev/random`, `/dev/urandom`, `/dev/dtracehelper`), and valid SBPL loopback rules (`(remote ip "localhost:*")`, `(remote ip "127.0.0.1:*")`, `(remote ip "[::1]:*")`, `(local ip "localhost:*")`).
+- Native Windows command-safety rules in `command-safety-exfil.ts` and `command-safety-normalize.ts` blocking destructive drive-root commands (`rd`/`rmdir`/`del`/`erase` `/s`, `format`, `diskpart`, `Remove-Item -Recurse`), PowerShell download-to-exec pipes (`iwr`/`irm` | `iex`), `-EncodedCommand`, and Windows CLR startup-hook env prefixes, alongside Unix path-prefix, grouping, wrapper, and loader-injection hardening.
+- `/goal resume --ack` explicit acknowledgment flow (`goal-resume-ack.ts`), subagent worker `/goal` opt-out (`isSubagentWorkerEnv`), `omk:goal:settled-outcome` settlement coordination with `finishCheck`, read-only subagent lane role inference (`examples/extensions/subagent/lane-role.ts`), G0-clean opt-in `activeHarnessFlags` turn metrics (`harness-flag-snapshot.ts`), and `npm run check:harness-corpus`.
+
+### Changed
+
+- `utils/shell.ts` caches default shell resolution across calls, expands native Windows bash discovery (per-user Git Bash, Scoop, MSYS2), prefers native bash over `Windows\System32\bash.exe` (WSL shim), deduplicates Windows `PATH` case-insensitively, and unrefs detached `taskkill` cleanup processes.
+- `sandbox/env.ts` strips macOS `DYLD_*`, Windows CLR startup hooks (`COR_PROFILER*`, `CORECLR_PROFILER*`, `DOTNET_STARTUP_HOOKS`, `COMPLUS_STARTUP_HOOKS`), interpreter hooks, and DB secrets case-insensitively.
+- `utils/clipboard.ts`, `utils/open-browser.ts`, and `utils/tools-manager.ts` add `windowsHide: true`, bounded tool probe timeouts, and UTF-8-safe PowerShell `Set-Clipboard` fallback on Windows.
+- `tools/rtk-output.ts` caches missing `rtk` binaries (`ENOENT`/`EACCES`) per executable and `PATH`.
+- `phase-classifier.ts`, `progress-stall.ts`, and `prompt-preset.ts` expand `verify` command classification, detect 3+ recurring normalized errors on non-bash tools, and match user language in the `grok` preset.
+
+### Fixed
+
+- `sandbox/policy-paths.ts`, `sandbox/path-resolver.ts`, and `tools/workspace-write-guard.ts` strip Windows `\\?\` / `\\?\UNC\` extended prefixes, normalize macOS APFS NFD/NFC paths, perform case-insensitive containment and `.git`/`.omk` protection on Windows/macOS, and eliminate false `cwd.symlink` / `path.symlink` denials from Windows drive casing and macOS `/var` -> `/private/var` aliases.
+- `host-resource-snapshot.ts` prefers `process.availableMemory()` (bounded by `constrainedMemoryBytes`) over untouched-page `os.freemem()` on `darwin` to prevent false critical memory-pressure throttling on healthy Macs.
+- `tool-pair-repair.ts` enforces strict 1-to-1 contiguous tool-call/tool-result pairing while preserving valid reused IDs across separate turns.
+
+Release notes live in [RELEASE_NOTES_v3.0.7.md](.github/RELEASE_NOTES_v3.0.7.md).
+
 ## Release v3.0.6
 
 ### Added
@@ -827,19 +851,6 @@ Release notes live in [RELEASE_NOTES_v3.0.6.md](.github/RELEASE_NOTES_v3.0.6.md)
 - `tool-pair-repair.ts` excludes tool results that precede any matching tool call from repair pairing.
 
 Release notes live in [RELEASE_NOTES_v3.0.5.md](.github/RELEASE_NOTES_v3.0.5.md).
-
-## Release v3.0.4
-
-### Changed
-
-- `OMK_PROJECT_CONTEXT_BOOTSTRAP` is now off by default. A bare `omk` launch in an otherwise empty Git repository root creates the project context documents only when it is `1`, `true` or `on`; `omk init --project` still sets them up on request.
-- `cross-spawn` moves to 7.1.2 and `glob` to 14.0.6.
-
-### Fixed
-
-- Running `dist/cli.js` directly no longer fails at startup with `Theme not found: dark`. Built-in assets fall back to the package root when the resolved package directory is `dist` and the asset is not under `dist/`.
-
-Release notes live in [RELEASE_NOTES_v3.0.4.md](.github/RELEASE_NOTES_v3.0.4.md).
 
 <!-- releases:end -->
 
