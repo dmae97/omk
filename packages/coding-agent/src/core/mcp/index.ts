@@ -36,11 +36,23 @@ export {
 	trustProjectMcpConfig,
 } from "./config.ts";
 export {
+	DEFAULT_MAX_HTTP_RESPONSE_BYTES,
+	type HttpTransportOptions,
+	isHttpTransportOptions,
+	McpHttpTransport,
+	type McpTransport,
+	type McpTransportOptions,
+	sanitizeMcpHttpUrlForDisplay,
+	validateMcpHttpUrl,
+} from "./http-transport.ts";
+export {
+	type McpHttpServerConfig,
 	McpManager,
 	type McpManagerOptions,
 	type McpServerConfig,
 	type McpServerState,
 	type McpServerStatus,
+	type McpStdioServerConfig,
 } from "./manager.ts";
 export {
 	createLineDecoder,

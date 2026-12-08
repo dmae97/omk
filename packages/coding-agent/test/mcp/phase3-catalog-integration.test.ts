@@ -113,14 +113,13 @@ describe("native nonempty MCP catalog and retirement", () => {
 	});
 
 	it("retires a health-failed client with an in-flight call and never reuses its tool handle", async () => {
-		const { manager, clients, cleanup } = fixture(
-			"health-bad",
-			(options, index) =>
-				new McpClient({
-					...options,
-					transport: { ...options.transport, args: [server, index === 0 ? "health-bad" : "good"] },
-				}),
-		);
+		const { manager, clients, cleanup } = fixture("health-bad", (options, index) => {
+			if (options.transport.command === undefined) throw new Error("expected stdio transport");
+			return new McpClient({
+				...options,
+				transport: { ...options.transport, args: [server, index === 0 ? "health-bad" : "good"] },
+			});
+		});
 		try {
 			const [oldTool] = await manager.listToolDefinitions();
 			const pending = oldTool.execute("old", { message: "held" }, undefined, undefined, {} as never);

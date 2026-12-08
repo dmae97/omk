@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { sanitizeMcpHttpUrlForDisplay } from "./mcp/http-framing.ts";
 import {
 	decideMcpAuth,
 	decideMcpCapabilities,
@@ -42,6 +43,7 @@ export interface McpServerEntry {
 	source: string;
 	commandSummary: string;
 	envKeys: string[];
+	headerKeys?: string[];
 	argsCount: number;
 	autoApproveCount: number;
 	networkDecision: McpInventoryNetworkDecision;
@@ -87,6 +89,8 @@ export interface McpInventory {
 
 interface RawServer {
 	command?: unknown;
+	url?: unknown;
+	headers?: unknown;
 	args?: unknown;
 	env?: unknown;
 	autoApprove?: unknown;
@@ -113,7 +117,9 @@ function readJsonSafe(filePath: string): { value: unknown; error?: string } {
 
 function summarizeCommand(server: RawServer): string {
 	if (typeof server.command !== "string" || !server.command) {
-		return "<unknown>";
+		return typeof server.url === "string" && server.url.trim()
+			? sanitizeMcpHttpUrlForDisplay(server.url.trim())
+			: "<unknown>";
 	}
 	const base = path.basename(server.command);
 	if (Array.isArray(server.args) && server.args.length > 0) {
@@ -197,6 +203,10 @@ function toEntry(name: string, server: RawServer, source: string): McpServerEntr
 		server.env && typeof server.env === "object" && !Array.isArray(server.env)
 			? Object.keys(server.env as Record<string, unknown>)
 			: [];
+	const headerKeys =
+		server.headers && typeof server.headers === "object" && !Array.isArray(server.headers)
+			? Object.keys(server.headers as Record<string, unknown>)
+			: [];
 	const argsCount = Array.isArray(server.args) ? server.args.length : 0;
 	const autoApproveCount = Array.isArray(server.autoApprove) ? server.autoApprove.length : 0;
 	const startupTimeoutSec = typeof server.startup_timeout_sec === "number" ? server.startup_timeout_sec : undefined;
@@ -206,6 +216,7 @@ function toEntry(name: string, server: RawServer, source: string): McpServerEntr
 		source,
 		commandSummary: summarizeCommand(server),
 		envKeys,
+		...(headerKeys.length > 0 ? { headerKeys } : {}),
 		argsCount,
 		autoApproveCount,
 		networkDecision: decideMcpInventoryNetwork(server.network),

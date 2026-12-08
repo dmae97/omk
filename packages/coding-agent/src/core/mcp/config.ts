@@ -24,6 +24,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { expandEnvVars, parseHttpServerConfig } from "./http-framing.ts";
 import type { McpServerConfig } from "./manager.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -63,11 +64,7 @@ function expandConfigPath(value: string, expandEnv = true): string {
 	if (value === "~" || value.startsWith("~/")) {
 		value = path.join(os.homedir(), value.slice(2));
 	}
-	if (!expandEnv) return value;
-	return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (match, braced, bare) => {
-		const key = braced ?? bare;
-		return process.env[key] ?? match;
-	});
+	return expandEnv ? expandEnvVars(value) : value;
 }
 
 export type McpConfigSource = "user" | "project";
@@ -113,14 +110,16 @@ export function projectMcpEnv(
 
 function toServerConfig(name: string, raw: unknown, source: McpConfigSource = "user"): McpServerConfig | undefined {
 	if (!isRecord(raw)) return undefined;
-	const command = raw.command;
-	// Only stdio servers are supported; an entry with a `url` is a different transport.
-	if (typeof command !== "string" || command.length === 0) return undefined;
-	const args = Array.isArray(raw.args) ? raw.args.filter((arg): arg is string => typeof arg === "string") : undefined;
 	const startupTimeoutSec = typeof raw.startup_timeout_sec === "number" ? raw.startup_timeout_sec : undefined;
+	const handshakeTimeoutMs = startupTimeoutSec !== undefined ? Math.max(1, startupTimeoutSec) * 1000 : undefined;
 	const toolTimeoutMs = secondsToTimeoutMs(raw.tool_timeout_sec) ?? defaultToolTimeoutMs();
 	const isProject = source === "project";
 	const expandEnv = !isProject;
+	const command = raw.command;
+	if (typeof command !== "string" || command.length === 0) {
+		return parseHttpServerConfig(name, raw, expandEnv, { handshakeTimeoutMs, requestTimeoutMs: toolTimeoutMs });
+	}
+	const args = Array.isArray(raw.args) ? raw.args.filter((arg): arg is string => typeof arg === "string") : undefined;
 	const declaredEnv = toStringRecord(raw.env);
 	return {
 		name,
@@ -130,7 +129,7 @@ function toServerConfig(name: string, raw: unknown, source: McpConfigSource = "u
 		...(isProject ? { inheritEnv: false } : {}),
 		cwd: typeof raw.cwd === "string" ? expandConfigPath(raw.cwd, expandEnv) : undefined,
 		disabled: raw.disabled === true || raw.enabled === false,
-		handshakeTimeoutMs: startupTimeoutSec !== undefined ? Math.max(1, startupTimeoutSec) * 1000 : undefined,
+		handshakeTimeoutMs,
 		...(toolTimeoutMs !== undefined ? { requestTimeoutMs: toolTimeoutMs } : {}),
 	};
 }

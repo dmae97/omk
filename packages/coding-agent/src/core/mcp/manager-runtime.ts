@@ -2,25 +2,35 @@ import type { TSchema } from "typebox";
 import type { ToolDefinition } from "../extensions/types.ts";
 import { detectMcpDescriptorPromptInjection, MCP_QUARANTINE_PATTERN_SIGNAL_THRESHOLD } from "../mcp-public-presets.ts";
 import { McpClient, type McpClientOptions } from "./client.ts";
+import type { McpHttpServerConfig } from "./http-framing.ts";
 import { mcpPublicDiagnostic } from "./public-diagnostic.ts";
 import { createMcpToolDefinition, type McpToolDetails } from "./tools.ts";
 import { retireMcpClient } from "./transport-retirement.ts";
 
 export type McpServerState = "idle" | "queued" | "connecting" | "ready" | "failed";
 
-export interface McpServerConfig {
+interface McpServerConfigBase {
 	readonly name: string;
+	/** Skip this server without removing it from configuration. */
+	readonly disabled?: boolean;
+	readonly requestTimeoutMs?: number;
+	readonly handshakeTimeoutMs?: number;
+}
+
+export interface McpStdioServerConfig extends McpServerConfigBase {
 	readonly command: string;
 	readonly args?: readonly string[];
 	readonly env?: Readonly<Record<string, string>>;
 	readonly cwd?: string;
 	/** Explicit environment inheritance policy. Omitted preserves the transport default. */
 	readonly inheritEnv?: boolean;
-	/** Skip this server without removing it from configuration. */
-	readonly disabled?: boolean;
-	readonly requestTimeoutMs?: number;
-	readonly handshakeTimeoutMs?: number;
+	readonly url?: undefined;
+	readonly headers?: undefined;
 }
+
+export type { McpHttpServerConfig } from "./http-framing.ts";
+
+export type McpServerConfig = McpStdioServerConfig | McpHttpServerConfig;
 
 export interface McpServerStatus {
 	readonly name: string;
@@ -85,13 +95,16 @@ export async function connectMcpRuntime(
 			clientInfo: options.clientInfo,
 			requestTimeoutMs: runtime.config.requestTimeoutMs,
 			handshakeTimeoutMs: runtime.config.handshakeTimeoutMs,
-			transport: {
-				command: runtime.config.command,
-				args: runtime.config.args,
-				env: runtime.config.env,
-				inheritEnv: runtime.config.inheritEnv,
-				cwd: runtime.config.cwd ?? options.cwd,
-			},
+			transport:
+				typeof runtime.config.url === "string"
+					? { url: runtime.config.url, headers: runtime.config.headers }
+					: {
+							command: runtime.config.command,
+							args: runtime.config.args,
+							env: runtime.config.env,
+							inheritEnv: runtime.config.inheritEnv,
+							cwd: runtime.config.cwd ?? options.cwd,
+						},
 		};
 		const ownedClient = options.createClient?.(clientOptions) ?? new McpClient(clientOptions);
 		client = ownedClient;
