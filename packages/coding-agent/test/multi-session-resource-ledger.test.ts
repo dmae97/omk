@@ -108,6 +108,48 @@ describe("P1-1: MultiSessionResourceLedger & unified RAM/CPU/token quota", () =>
 		expect(denied.reasons).toContain("fleet.tokens.exhausted");
 	});
 
+	it("subtracts peers' unspent token reservations and counts caller's spent tokens on self-renewal", () => {
+		const ledger = new MultiSessionResourceLedger(leaseDir, { ttlMs: 60_000 });
+		ledger.heartbeat({
+			sessionId: "sess-a",
+			pid: 2001,
+			rssBytes: 64 * 1024 * 1024,
+			cpuSlots: 1,
+			tokensUsed: 30,
+			tokenBudgetCap: 40,
+			updatedAtMs: 10_000,
+		});
+		ledger.heartbeat({
+			sessionId: "sess-b",
+			pid: 2002,
+			rssBytes: 64 * 1024 * 1024,
+			cpuSlots: 1,
+			tokensUsed: 10,
+			tokenBudgetCap: 20,
+			updatedAtMs: 10_000,
+		});
+		const summary = ledger.snapshot(15_000, () => true);
+		const limits = { maxTotalRssBytes: 1024 * 1024 * 1024, maxTotalCpuSlots: 4, maxTotalTokens: 100 };
+
+		const newcomer = computeUnifiedSessionQuota(summary, limits, {
+			sessionId: "sess-c",
+			requestedCpuSlots: 1,
+			requestedTokens: 10,
+		});
+		expect(newcomer.status).toBe("deny_budget");
+		expect(newcomer.remainingTokens).toBe(0);
+		expect(newcomer.reasons).toContain("fleet.tokens.exhausted");
+
+		const renewal = computeUnifiedSessionQuota(summary, limits, {
+			sessionId: "sess-a",
+			requestedCpuSlots: 1,
+			requestedTokens: 50,
+		});
+		expect(renewal.status).toBe("throttle");
+		expect(renewal.remainingTokens).toBe(40);
+		expect(renewal.allocatedTokenCap).toBe(40);
+	});
+
 	it("rejects unsafe session IDs containing path traversal characters", () => {
 		const ledger = new MultiSessionResourceLedger(leaseDir);
 		expect(() =>
