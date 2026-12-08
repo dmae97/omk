@@ -14,6 +14,7 @@ export interface SessionResourceLeaseInput {
 	readonly rssBytes: number;
 	readonly cpuSlots: number;
 	readonly tokensUsed: number;
+	/** Outstanding grant in addition to tokensUsed, cleared on stream settlement or lease release. */
 	readonly tokenBudgetCap?: number;
 	readonly updatedAtMs: number;
 }
@@ -192,8 +193,8 @@ export class MultiSessionResourceLedger {
 }
 
 /**
- * Compute unified RAM/CPU/token admission for one session against all active peers.
- * Peer usage excludes the caller's own previous lease entry so self-renewals never double-count.
+ * Compute unified RAM/CPU/token admission against active sessions.
+ * Self-renewal replaces the caller's own reservation while counting all spent tokens.
  */
 export function computeUnifiedSessionQuota(
 	summary: FleetResourceSummary,
@@ -203,11 +204,11 @@ export function computeUnifiedSessionQuota(
 	const peers = summary.sessions.filter((s) => s.sessionId !== request.sessionId);
 	const peerRss = peers.reduce((sum, s) => sum + s.rssBytes, 0);
 	const peerCpu = peers.reduce((sum, s) => sum + s.cpuSlots, 0);
-	const peerTokens = peers.reduce((sum, s) => sum + s.tokensUsed, 0);
+	const peerReservations = peers.reduce((sum, s) => sum + (s.tokenBudgetCap ?? 0), 0);
 
 	const remainingRssBytes = Math.max(0, limits.maxTotalRssBytes - peerRss);
 	const remainingCpuSlots = Math.max(0, limits.maxTotalCpuSlots - peerCpu);
-	const remainingTokens = Math.max(0, limits.maxTotalTokens - peerTokens);
+	const remainingTokens = Math.max(0, limits.maxTotalTokens - summary.totalTokensUsed - peerReservations);
 
 	const reasons: FleetQuotaReason[] = [];
 	if (remainingRssBytes === 0) reasons.push("fleet.ram.exceeded");

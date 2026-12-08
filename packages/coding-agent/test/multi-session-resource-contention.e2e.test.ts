@@ -145,4 +145,28 @@ describe("P0-3: multi-session live cross-process resource contention", () => {
 		expect(outcome.code).toBe("fleet_budget_denied");
 		expect(outcome.message).toContain("fleet.tokens.exhausted");
 	}, 15000);
+
+	it("prevents two concurrent processes from double-reserving OMK_FLEET_MAX_TOKENS and admits after release", async () => {
+		const limits = { OMK_FLEET_MAX_TOKENS: "10", OMK_FLEET_MAX_CPU_SLOTS: "2", WORKER_TOKENS: "10" };
+		const w1 = spawnWorker(leaseDir, "reserve-a", limits, 4000);
+		const w2 = spawnWorker(leaseDir, "reserve-b", limits, 4000);
+		children.push(w1.child, w2.child);
+		const outcomes = await Promise.all([w1.firstLine, w2.firstLine]);
+		const admitted = outcomes.filter((o) => o.status === "admitted");
+		const denied = outcomes.filter((o) => o.status === "denied");
+
+		expect(admitted).toHaveLength(1);
+		expect(denied).toHaveLength(1);
+		expect(denied[0]?.message).toContain("fleet.tokens.exhausted");
+
+		const holder = admitted[0]?.sid === "reserve-a" ? w1 : w2;
+		const exited = new Promise<void>((resolve) => holder.child.once("exit", () => resolve()));
+		holder.child.kill("SIGKILL");
+		await exited;
+
+		const retry = spawnWorker(leaseDir, denied[0]!.sid, limits, 500);
+		children.push(retry.child);
+		const retryOutcome = await retry.firstLine;
+		expect(retryOutcome.status).toBe("admitted");
+	}, 20000);
 });

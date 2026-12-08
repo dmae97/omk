@@ -146,8 +146,9 @@ export class SessionFleetCoordinator {
 						: {}),
 					updatedAtMs: nowMs,
 				});
-			} catch {
-				// Fail-open on unwritable lease dir unless explicit fleet limits denied admission above.
+			} catch (error) {
+				// With active limits, an unrecorded reservation would allow another session to claim the same capacity.
+				if (limits) throw error;
 			}
 			return decision;
 		};
