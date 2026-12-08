@@ -1,6 +1,6 @@
 {
 	"name": "omk-speak-like-you-eat",
-	"version": "3.0.6",
+	"version": "3.0.7",
 	"description": "Optional OMK extension for plain-language companion rewrites",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -55,9 +55,9 @@
 	},
 	"devDependencies": {
 		"@types/node": "24.12.4",
-		"omk-ai": "^3.0.6",
-		"omk-tui": "^3.0.6",
-		"open-multi-agent-kit": "^3.0.6",
+		"omk-ai": "^3.0.7",
+		"omk-tui": "^3.0.7",
+		"open-multi-agent-kit": "^3.0.7",
 		"typescript": "5.9.3",
 		"vitest": "4.1.11"
 	},
