@@ -160,6 +160,7 @@ import { FooterComponent } from "./components/footer.ts";
 import { abortHeadroomVersionProbe, repaintWhenHeadroomVersionResolves } from "./components/headroom-version-probe.ts";
 import { InputReadinessComponent } from "./components/input-readiness.ts";
 import { formatKeyText, keyDisplayText, keyHint, keyText, rawKeyHint } from "./components/keybinding-hints.ts";
+import { unwrapMaterializedChild } from "./components/lazy-chat-component.ts";
 import { LoginDialogComponent } from "./components/login-dialog.ts";
 import { ModelSelectorComponent } from "./components/model-selector.ts";
 import { OAuthAccountSelectorComponent } from "./components/oauth-account-selector.ts";
@@ -185,6 +186,7 @@ import { type FooterPanelModel, type HybridStatusPanel, hybridControlPane, hybri
 import { formatResourceDescription, getAutocompleteSourceTag } from "./resource-description.ts";
 import { handleRNodeInput } from "./rnode/rnode-command.ts";
 import { RNodeController } from "./rnode/rnode-controller.ts";
+import { hydrateSessionContextToChat } from "./session-context-hydration.ts";
 import { createSkillPickerForDraft } from "./skill-picker-draft.ts";
 import { StatusPanelActivity } from "./status-panel-activity.ts";
 import { setupStatusSidebar, toggleStatusSidebarState } from "./status-sidebar-setup.ts";
@@ -2045,8 +2047,9 @@ export class InteractiveMode {
 	private setHiddenThinkingLabel(label?: string): void {
 		this.hiddenThinkingLabel = label ?? this.defaultHiddenThinkingLabel;
 		for (const child of this.chatContainer.children) {
-			if (child instanceof AssistantMessageComponent) {
-				child.setHiddenThinkingLabel(this.hiddenThinkingLabel);
+			const target = unwrapMaterializedChild(child);
+			if (target instanceof AssistantMessageComponent) {
+				target.setHiddenThinkingLabel(this.hiddenThinkingLabel);
 			}
 		}
 		if (this.streamingComponent) {
@@ -3698,77 +3701,37 @@ export class InteractiveMode {
 		sessionContext: SessionContext,
 		options: { updateFooter?: boolean; populateHistory?: boolean } = {},
 	): void {
-		this.pendingTools.clear();
-		const renderedPendingTools = new Map<string, ToolExecutionComponent>();
-
-		if (options.updateFooter) {
-			this.footer.invalidate();
-			this.updateEditorBorderColor();
-		}
-
-		for (const message of sessionContext.messages) {
-			// Assistant messages need special handling for tool calls
-			if (message.role === "assistant") {
-				this.addMessageToChat(message);
-				// Render tool call components
-				for (const content of message.content) {
-					if (content.type === "toolCall") {
-						const component = new ToolExecutionComponent(
-							content.name,
-							content.id,
-							content.arguments,
-							{
-								showImages: this.settingsManager.getShowImages(),
-								imageWidthCells: this.settingsManager.getImageWidthCells(),
-							},
-							this.getRegisteredToolDefinition(content.name),
-							this.ui,
-							this.sessionManager.getCwd(),
-						);
-						component.setExpanded(this.toolOutputExpanded);
-						this.chatContainer.addChild(component);
-
-						if (message.stopReason === "aborted" || message.stopReason === "error") {
-							let errorMessage: string;
-							if (message.stopReason === "aborted") {
-								const retryAttempt = this.session.retryAttempt;
-								errorMessage =
-									retryAttempt > 0
-										? `Aborted after ${retryAttempt} retry attempt${retryAttempt > 1 ? "s" : ""}`
-										: "Operation aborted";
-							} else {
-								errorMessage = message.errorMessage || "Error";
-							}
-							component.updateResult({ content: [{ type: "text", text: errorMessage }], isError: true });
-						} else {
-							renderedPendingTools.set(content.id, component);
-						}
-					}
-				}
-			} else if (message.role === "toolResult") {
-				// Match tool results to pending tool components
-				const component = renderedPendingTools.get(message.toolCallId);
-				if (component) {
-					component.updateResult(message);
-					renderedPendingTools.delete(message.toolCallId);
-				}
-			} else {
-				// All other messages use standard rendering
-				this.addMessageToChat(message, options);
-			}
-		}
-
-		for (const entry of this.sessionManager.getBranch()) {
-			if (entry.type === "custom") this.addCustomEntryToChat(entry);
-		}
-
-		for (const [toolCallId, component] of renderedPendingTools) {
-			this.pendingTools.set(toolCallId, component);
-		}
-		// History is finished (startup, --continue, /resume, rebuilds): settle what is
-		// still open (e.g. orphaned tool calls) so it can freeze. A live run settles on agent_end.
-		if (!this.session.isStreaming) this.chatContainer.settleAll();
-		this.ui.requestRender();
+		hydrateSessionContextToChat(
+			{
+				chatContainer: this.chatContainer,
+				pendingTools: this.pendingTools,
+				ui: this.ui,
+				cwd: this.sessionManager.getCwd(),
+				getMarkdownTheme: () =>
+					typeof this.getMarkdownThemeWithSettings === "function"
+						? this.getMarkdownThemeWithSettings()
+						: getMarkdownTheme(),
+				getHideThinkingBlock: () => this.hideThinkingBlock,
+				getHiddenThinkingLabel: () => this.hiddenThinkingLabel,
+				getToolOutputExpanded: () => this.toolOutputExpanded,
+				getShowImages: () => this.settingsManager.getShowImages(),
+				getImageWidthCells: () => this.settingsManager.getImageWidthCells(),
+				getRetryAttempt: () => this.session.retryAttempt,
+				isStreaming: () => this.session.isStreaming,
+				getUserMessageText: (message) => this.getUserMessageText(message),
+				getRegisteredToolDefinition: (name) => this.getRegisteredToolDefinition(name),
+				getMessageRenderer: (type) => this.session.extensionRunner?.getMessageRenderer(type),
+				getEntryRenderer: (type) => this.session.extensionRunner?.getEntryRenderer(type),
+				getBranchEntries: () => this.sessionManager.getBranch(),
+				addEditorHistory: (text) => this.editor?.addToHistory?.(text),
+				updateFooter: () => {
+					this.footer.invalidate();
+					this.updateEditorBorderColor();
+				},
+			},
+			sessionContext,
+			options,
+		);
 	}
 
 	renderInitialMessages(): void {
@@ -4538,16 +4501,18 @@ export class InteractiveMode {
 					onShowImagesChange: (enabled) => {
 						this.settingsManager.setShowImages(enabled);
 						for (const child of this.chatContainer.children) {
-							if (child instanceof ToolExecutionComponent) {
-								child.setShowImages(enabled);
+							const target = unwrapMaterializedChild(child);
+							if (target instanceof ToolExecutionComponent) {
+								target.setShowImages(enabled);
 							}
 						}
 					},
 					onImageWidthCellsChange: (width) => {
 						this.settingsManager.setImageWidthCells(width);
 						for (const child of this.chatContainer.children) {
-							if (child instanceof ToolExecutionComponent) {
-								child.setImageWidthCells(width);
+							const target = unwrapMaterializedChild(child);
+							if (target instanceof ToolExecutionComponent) {
+								target.setImageWidthCells(width);
 							}
 						}
 					},
@@ -4598,8 +4563,9 @@ export class InteractiveMode {
 						this.hideThinkingBlock = hidden;
 						this.settingsManager.setHideThinkingBlock(hidden);
 						for (const child of this.chatContainer.children) {
-							if (child instanceof AssistantMessageComponent) {
-								child.setHideThinkingBlock(hidden);
+							const target = unwrapMaterializedChild(child);
+							if (target instanceof AssistantMessageComponent) {
+								target.setHideThinkingBlock(hidden);
 							}
 						}
 						this.chatContainer.clear();
