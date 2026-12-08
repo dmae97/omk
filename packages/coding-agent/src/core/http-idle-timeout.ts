@@ -33,3 +33,10 @@ export function formatHttpIdleTimeoutMs(timeoutMs: number): string {
 	}
 	return `${timeoutMs / 1000} sec`;
 }
+
+export function parseTimeoutSetting(value: unknown, settingName: string): number | undefined {
+	const timeoutMs = parseHttpIdleTimeoutMs(value);
+	if (timeoutMs !== undefined) return timeoutMs;
+	if (value !== undefined) throw new Error(`Invalid ${settingName} setting: ${String(value)}`);
+	return undefined;
+}

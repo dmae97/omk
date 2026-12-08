@@ -167,6 +167,35 @@ A corpus is admitted only on the same terms `scripts/check-openwiki.mjs` applies
 
 A corpus over 200 pages or 4 MiB is refused rather than truncated, so the runtime and the gate always agree on the digest of the same directory. Symlinked pages are skipped. Source code and tests stay authoritative over every page; the pages are leads to verify, not claims to repeat.
 
+### Opt-in Harness Flags
+
+| Setting | Type | Default | Env variable |
+| --- | --- | --- | --- |
+| `harnessFlags.editFuzzyMatch` | boolean | `false` | `OMK_EDIT_FUZZY_MATCH` |
+| `harnessFlags.writeStaleGuard` | `false \| "shadow" \| "enforce"` | `false` | `OMK_WRITE_STALE_GUARD` |
+| `harnessFlags.compactMaskStaleToolOutput` | boolean | `false` | `OMK_COMPACT_MASK_STALE_TOOL_OUTPUT` |
+| `harnessFlags.compactStateSections` | boolean | `false` | `OMK_COMPACT_STATE_SECTIONS` |
+| `harnessFlags.compactKeepUserMessages` | boolean | `false` | `OMK_COMPACT_KEEP_USER_MESSAGES` |
+| `harnessFlags.overflowEmergencyShed` | boolean | `false` | `OMK_OVERFLOW_EMERGENCY_SHED` |
+| `harnessFlags.fileCheckpoints` | boolean | `false` | `OMK_FILE_CHECKPOINTS` |
+| `harnessFlags.toolSearch` | boolean | `false` | `OMK_TOOL_SEARCH` |
+| `harnessFlags.bashSandboxProtectPaths` | boolean | `false` | `OMK_BASH_SANDBOX_PROTECT_PATHS` |
+| `harnessFlags.bashReadonlyClaims` | boolean | `false` | `OMK_BASH_READONLY_CLAIMS` |
+| `harnessFlags.frontierHarness` | boolean | `false` | `OMK_FRONTIER_HARNESS` |
+
+```json
+{
+  "harnessFlags": {
+    "fileCheckpoints": true,
+    "toolSearch": true,
+    "frontierHarness": true,
+    "writeStaleGuard": "shadow"
+  }
+}
+```
+
+All `harnessFlags` entries are global-only (`~/.omk/agent/settings.json`). Values in a project `.omk/settings.json` are ignored so a cloned repository cannot alter harness or sandbox behavior. Precedence is explicit environment variable > global `settings.json` > default off, so `OMK_FRONTIER_HARNESS=0 omk` overrides `"frontierHarness": true` for a single run while keeping G0 flag-off defaults unchanged when unset.
+
 ### Agent Tool Execution
 
 | Setting | Type | Default | Description |
