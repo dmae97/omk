@@ -170,8 +170,8 @@ describe("AgentSession MCP integration", () => {
 		expect(s.getAllTools().map((tool) => tool.name)).toContain("bash");
 	});
 
-	it("ignores non-stdio entries instead of failing the whole load", async () => {
-		writeMcpConfig({ remote: { url: "https://example.invalid/mcp" }, demo: stdioServer("ok") });
+	it("ignores unsupported transport entries instead of failing the whole load", async () => {
+		writeMcpConfig({ unsupported: { url: "ws://example.invalid/mcp" }, demo: stdioServer("ok") });
 		const s = await newSession();
 		const status = await s.attachMcpServers();
 		expect(status.map((entry) => entry.name)).toEqual(["demo"]);

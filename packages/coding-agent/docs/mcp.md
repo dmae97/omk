@@ -49,8 +49,9 @@ it as untrusted:
 - Even trusted project servers **do not inherit your environment**. They get a
   small allowlist (`PATH`, `HOME`, `USER`, `LANG`, `TERM`, `TMPDIR`, `SHELL`
   and their Windows equivalents) plus the literal `env` they declare.
-- `$VAR` / `${VAR}` in a project config's `command`, `args` and `cwd` are
-  **not** expanded from your environment; only a leading `~` is.
+- `$VAR` / `${VAR}` in a project config's `command`, `args`, `cwd`, `url` and
+  `headers` are **not** expanded from your environment; only a leading `~` is
+  expanded on stdio path fields.
 - User configs (`~/.kimi/mcp.json`, `~/.omk/mcp.json`) are unaffected.
 
 Trust programmatically with `trustProjectMcpConfig(cwd)` (pass the reviewed
@@ -61,7 +62,9 @@ project servers that were skipped at the last attach.
 
 | Field | Meaning |
 | --- | --- |
-| `command`, `args` | Executable to spawn. **Required** — entries with only a `url` are skipped, since stdio is the supported transport. |
+| `command`, `args` | Executable to spawn for a local stdio server. Required unless `url` is set. |
+| `url` | Remote Streamable HTTP (`http://` or `https://`) MCP endpoint. Accepts `application/json` and `text/event-stream` responses, propagates `Mcp-Session-Id`, sends `DELETE` on close, refuses redirects and embedded URL credentials, and strips query parameters from UI inventory summaries. |
+| `headers` | Optional HTTP request headers for a `url` server (for example `Authorization: Bearer ${TOKEN}`). User configs expand `$VAR` / `${VAR}`; project configs keep literal strings. Values are runtime-only and never rendered or logged. |
 | `env` | Extra environment for the child. For user configs it is merged over the parent environment; for project configs it is merged over the small allowlist only. Values are runtime-only and are never rendered or logged. |
 | `cwd` | Working directory. Defaults to the session's cwd. |
 | `disabled` / `enabled: false` | Skip without deleting the entry. |

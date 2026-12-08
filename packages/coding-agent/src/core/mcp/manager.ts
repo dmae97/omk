@@ -14,10 +14,12 @@ import { retireMcpClient } from "./transport-retirement.ts";
 
 export type {
 	McpAttachOptions,
+	McpHttpServerConfig,
 	McpManagerOptions,
 	McpServerConfig,
 	McpServerState,
 	McpServerStatus,
+	McpStdioServerConfig,
 } from "./manager-runtime.ts";
 
 export class McpManager {

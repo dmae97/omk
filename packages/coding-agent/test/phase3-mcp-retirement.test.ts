@@ -11,6 +11,7 @@ it("waits for physical transport closure before a same-server reconnect", async 
 		servers: [{ name: "fixture", command: process.execPath, args: [fixture], inheritEnv: false }],
 		createClient: (options) => {
 			if (clients.length > 0) expect(firstClosed).toBe(true);
+			if (options.transport.command === undefined) throw new Error("expected stdio transport");
 			const client = new McpClient({ ...options, transport: { ...options.transport, killGraceMs: 40 } });
 			clients.push(client);
 			if (clients.length === 1)

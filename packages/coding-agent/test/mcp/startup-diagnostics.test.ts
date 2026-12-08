@@ -2,15 +2,15 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { mcpAttachDiagnostics } from "../../src/cli/mcp-attach.ts";
 import { McpFailure, mcpExitFailure } from "../../src/core/mcp/failure.ts";
-import { McpManager, type McpServerConfig } from "../../src/core/mcp/manager.ts";
+import { McpManager, type McpStdioServerConfig } from "../../src/core/mcp/manager.ts";
 import { mcpPublicDiagnostic } from "../../src/core/mcp/public-diagnostic.ts";
 
 const server = fileURLToPath(new URL("./startup-diagnostic-server.mjs", import.meta.url));
-function config(mode: string): McpServerConfig {
+function config(mode: string): McpStdioServerConfig {
 	return { name: "browser", command: process.execPath, args: [server, mode], inheritEnv: false };
 }
 
-async function connectFailure(overrides: Partial<McpServerConfig>, pattern: RegExp) {
+async function connectFailure(overrides: Partial<McpStdioServerConfig>, pattern: RegExp) {
 	const manager = new McpManager({
 		servers: [
 			{ ...config("ok"), ...overrides },

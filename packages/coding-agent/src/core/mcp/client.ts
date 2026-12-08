@@ -14,6 +14,7 @@
 
 import { validateMcpTimeoutMs } from "./deadline-policy.ts";
 import { type McpFailure, mcpExitFailure, mcpTimeoutFailure } from "./failure.ts";
+import { createMcpTransport, type McpTransport, type McpTransportOptions } from "./http-transport.ts";
 import { MCP_PROTOCOL_VERSION, parseMcpInitializeResult, SUPPORTED_PROTOCOL_VERSIONS } from "./initialize-contract.ts";
 import {
 	formatJsonRpcError,
@@ -24,7 +25,7 @@ import {
 } from "./protocol.ts";
 import { cancelPendingRequest, withAbortListener } from "./request-cancel.ts";
 import { validateMcpCallResult } from "./result-contract.ts";
-import { McpStdioTransport, type StdioTransportExit, type StdioTransportOptions } from "./stdio-transport.ts";
+import type { StdioTransportExit } from "./stdio-transport.ts";
 
 /** Protocol revisions live beside the handshake validator; re-exported for existing importers. */
 export { MCP_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from "./initialize-contract.ts";
@@ -72,7 +73,7 @@ export interface McpServerInfo {
 export interface McpClientOptions {
 	/** Server label used in error messages. */
 	readonly name: string;
-	readonly transport: StdioTransportOptions;
+	readonly transport: McpTransportOptions;
 	readonly requestTimeoutMs?: number;
 	readonly handshakeTimeoutMs?: number;
 	/** Client identity reported during the handshake. */
@@ -92,7 +93,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export class McpClient {
-	private readonly transport: McpStdioTransport;
+	private readonly transport: McpTransport;
 	private readonly pending = new Map<JsonRpcId, PendingRequest>();
 	private readonly requestTimeoutMs: number;
 	private readonly handshakeTimeoutMs: number;
@@ -108,7 +109,7 @@ export class McpClient {
 		this.options = options;
 		this.requestTimeoutMs = validateMcpTimeoutMs(options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
 		this.handshakeTimeoutMs = validateMcpTimeoutMs(options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS);
-		this.transport = new McpStdioTransport(options.transport, {
+		this.transport = createMcpTransport(options.transport, {
 			onMessage: (message) => this.handleMessage(message),
 			onDecodeError: (reason) => {
 				this.lastProtocolErrorReason = reason;
