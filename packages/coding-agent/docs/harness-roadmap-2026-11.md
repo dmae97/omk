@@ -17,8 +17,9 @@ Budget V2와 lane runtime을 재사용한다. 새 오케스트레이터/메모�
 | K0/T012 | 승인된 G0/I1 corpus, legacy marker 호환, fresh contract gate | 로컬 완료. `verify-k0.sh` 통과. 신규 fixture의 macOS/Windows 실행은 미수행 |
 | H1 | generation이 지난 checkpoint evidence의 명시적 재검증 표시 | 소스 구현, 12개 SDK/컨트롤러 회귀 테스트 통과. 설치된 TUI에는 미적용 |
 | H2 | 기존 TB 감사 위의 반복 시행 CLI | 소스 구현, 합성 CLI/기존 감사 테스트로 검증. 모델 해결률 실험은 없음 |
-| H3a/H7a | 고정 복구 20개, 공격/정상 7쌍과 누락/skip 거절 게이트 | [회귀 corpus](harness-corpus.md) 구현. Linux 34개 사례, 검증기 23개 테스트와 저장소 검사 통과. preflight와 플랫폼 확장은 미구현 |
-| H3/H7 후속, H4–H6/H8 | resume preflight, 플랫폼 확장, 컨텍스트/위임/평가 실험 | 계획. corpus 통과를 런타임 기능/모델 성능 향상으로 표시하지 않음 |
+| H3a/H7a | 고정 복구 20개, 공격/정상 7쌍과 누락/skip 거절 게이트 | [회귀 corpus](harness-corpus.md) 구현. Linux 34개 사례, 검증기 23개 테스트와 저장소 검사 통과. 플랫폼 확장은 미수행 |
+| H3 | opt-in resume preflight (`OMK_GOAL_RESUME_PREFLIGHT=1`), `/goal resume --ack`, live detached child-process 차단 | 소스 구현(`goal-resume-preflight.ts`, `GoalResumePreflightSession`, `goal-controller.ts`의 `getActiveChildCount` live detached child-process counter hook 연결 및 통합). 크로스 플랫폼 process-kill 실행은 미수행 |
+| H3/H7 플랫폼 확장, H4–H6/H8 | 크로스 플랫폼 process-kill/권한 검증, 컨텍스트/위임/평가 실험 | 계획. corpus 통과나 소스 구현을 플랫폼 완료/모델 성능 향상으로 표시하지 않음 |
 | K1–K8 | 기존 Rust 단계 | 기존 승인/의존성/플랫폼 게이트 유지 |
 
 ## A. 현재 Node 하네스 강화
@@ -172,7 +173,7 @@ Rust/TS 검사→`npm run check`→문서/증거→다음 단위. 큰 포팅을 
 ## 다음 실행 순서
 
 1. K0/I1와 H1/H2를 각각 독립 diff로 검토한다. commit/push/PR은 별도 요청 때만.
-2. [K1 B1 검토](../../../specs/120-rust-core/k1-dependency-review.md)는 J1 승인 범위에서 임시 해석과 전이 그래프 검토를 완료했다. 최종 B1 승인과 빌드/편입 승인은 남아 있다. H3a/H7a corpus는 작성됐으며 H3 resume preflight와 H7 플랫폼 확장도 남아 있다.
+2. [K1 B1 검토](../../../specs/120-rust-core/k1-dependency-review.md)는 J1 승인 범위에서 임시 해석과 전이 그래프 검토를 완료했다. 최종 B1 승인과 빌드/편입 승인은 남아 있다. H3a/H7a corpus와 H3 opt-in resume preflight(`goal-controller.ts`의 `getActiveChildCount` live detached child-process counter hook 연결 및 `GoalResumePreflightSession` 통합 포함)는 소스에 구현됐으며, H3 크로스 플랫폼 process-kill 실행과 H7 플랫폼 확장은 남아 있다.
 3. bundle 승인 후 K1 provider 한 종류를 recorder와 replay로 분리 구현한다.
 4. H2로 baseline 반복 증거를 수집할 모델/과제/달러 cap을 고정한다.
 5. H4/H5/H6 중 관측된 최대 실패 원인 하나만 선택해 비교한다. 근거가 없으면

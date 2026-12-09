@@ -10,6 +10,21 @@ export function goalAutonomyEnabled(): boolean {
 /** Spec 119: the autonomy round cap; the model cannot raise it. */
 export const GOAL_AUTONOMY_MAX_ROUNDS = 8;
 
+/** Consecutive text-only rounds (no tool call) before goal auto-continue stops, including the initial turn. */
+export const GOAL_NO_PROGRESS_ROUNDS = 3;
+
+// Any assistant tool call counts as progress; refine if text-only work needs credit.
+export function settledRunHasToolCall(messages: readonly unknown[]): boolean {
+	return messages.some((raw) => {
+		const message = raw as { role?: unknown; content?: unknown } | null;
+		return (
+			message?.role === "assistant" &&
+			Array.isArray(message.content) &&
+			message.content.some((part) => (part as { type?: unknown } | null)?.type === "toolCall")
+		);
+	});
+}
+
 /** Spec 119: user-set via `/goal budget` only. */
 export interface GoalAutonomyBudget {
 	readonly maxCostUsd?: number;
@@ -23,6 +38,8 @@ export interface GoalAutonomyInput {
 	readonly spentUsd: number | undefined;
 	readonly lastSideEffect: "ok" | "unknown";
 	readonly scopeChanged: boolean;
+	/** Consecutive settled runs of this goal without a tool call; `undefined` = not tracked. */
+	readonly idleRounds?: number;
 	readonly nowMs: number;
 }
 
@@ -34,7 +51,13 @@ export interface GoalContinuationInput {
 	readonly autonomy?: GoalAutonomyInput;
 }
 
-export const GOAL_AUTONOMY_STOP_REASONS = ["budget-limit", "deadline", "outcome-unknown", "scope-changed"] as const;
+export const GOAL_AUTONOMY_STOP_REASONS = [
+	"budget-limit",
+	"deadline",
+	"outcome-unknown",
+	"scope-changed",
+	"no-progress",
+] as const;
 export type GoalAutonomyStopReason = (typeof GOAL_AUTONOMY_STOP_REASONS)[number];
 
 export interface GoalContinuationDecision {
@@ -49,6 +72,7 @@ export function decideGoalContinuation(input: GoalContinuationInput): GoalContin
 	if (autonomy !== undefined) {
 		if (autonomy.lastSideEffect !== "ok") return { continue: false, reason: "outcome-unknown" };
 		if (autonomy.scopeChanged) return { continue: false, reason: "scope-changed" };
+		if ((autonomy.idleRounds ?? 0) >= GOAL_NO_PROGRESS_ROUNDS) return { continue: false, reason: "no-progress" };
 		const max = autonomy.budget?.maxCostUsd;
 		if (max !== undefined) {
 			const spent = autonomy.spentUsd;

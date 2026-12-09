@@ -40,8 +40,8 @@ function nextSeq(sessionId: string | null): number {
 }
 
 export function resolveWriteStaleGuardMode(env: NodeJS.ProcessEnv = process.env): WriteStaleGuardMode {
-	const raw = env[WRITE_STALE_GUARD_ENV]?.trim();
-	if (raw === "1") return "enforce";
+	const raw = env[WRITE_STALE_GUARD_ENV]?.trim().toLowerCase();
+	if (raw === "1" || raw === "enforce") return "enforce";
 	if (raw === "shadow") return "shadow";
 	return "off";
 }

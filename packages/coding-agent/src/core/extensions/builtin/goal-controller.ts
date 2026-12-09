@@ -1,3 +1,4 @@
+import { getTrackedDetachedChildCount } from "../../../utils/shell.ts";
 import { DurableGoalError, type DurableGoalSnapshot, nextDurableGoalTimestamp } from "../../durable-goal.ts";
 import { DurableGoalStore } from "../../durable-goal-store.ts";
 import { evidenceLifecycleDeleteEnabled } from "../../evidence-lifecycle.ts";
@@ -32,13 +33,17 @@ export interface GoalControllerOptions {
 	readonly createVerifier?: GoalVerifierFactory;
 	/** Spec 100 test-only ordering seams; never set by the built-in registration. */
 	readonly testHooks?: GoalAcceptanceTestHooks;
+	/** Test seam for active detached child processes checked by H3 resume preflight. */
+	readonly getActiveChildCount?: () => number;
 }
 
 export default function goalController(omk: ExtensionAPI, options: GoalControllerOptions = {}): void {
 	if (isSubagentWorkerEnv()) return;
 	const trustedCheckpointDigests = new Set<string>();
 	const acceptance = new GoalAcceptance(options.createVerifier);
-	const resumePreflight = new GoalResumePreflightSession();
+	const resumePreflight = new GoalResumePreflightSession({
+		getActiveChildCount: options.getActiveChildCount ?? getTrackedDetachedChildCount,
+	});
 	const flow = new GoalAcceptanceFlow(omk, acceptance, continueGoal, options.testHooks);
 	// Spec 104 (`OMK_REQUIRED_TOOLS` only): publishes the active goal's declared required tools.
 	const requiredTools = new GoalRequiredTools(omk, acceptance);
@@ -50,6 +55,7 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 		registerGoalCostAccounting(omk, autonomy);
 		// AU2: an explicit user steer (not an extension message, not a command) revokes the loop.
 		omk.on("input", async (event, ctx) => {
+			if (event.source !== "extension" && event.streamingBehavior !== "steer") autonomy.freshAudit();
 			if (event.streamingBehavior !== "steer" || event.source === "extension") return { action: "continue" };
 			if (event.text.trimStart().startsWith("/")) return { action: "continue" };
 			try {
@@ -230,6 +236,14 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 			}
 			if (current.status === "active" && acceptance.approvedCommand(current) !== undefined) {
 				await flow.settle(store, current, decision, ctx);
+				return;
+			}
+			// Keep the goal active after no progress so the next prompt or /goal resume continues.
+			if (decision.reason === "no-progress") {
+				ctx.ui.notify(
+					"goal auto-continue stopped: 3 rounds in a row made no tool call; send a prompt to continue",
+					"info",
+				);
 				return;
 			}
 			if (!decision.continue) return;

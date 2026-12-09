@@ -353,6 +353,38 @@ describe("identical-loop built-in factory", () => {
 			harness.messages.some((message) => (message as { customType?: string }).customType === "progress-stall"),
 		).toBe(true);
 	});
+
+	it("steers on tool_result when non-bash normalized errors recur 3+ times across varying args", () => {
+		setProgressStallSteerSuppressed(false);
+		const harness = createFactoryHarness();
+		identicalLoop(harness.omk, { remainingBudgetFraction: () => 0.5 });
+
+		for (let i = 1; i <= 3; i += 1) {
+			const call = {
+				type: "tool_call",
+				toolCallId: `edit-${i}`,
+				toolName: "edit",
+				input: { path: `src/file-${i}.ts`, edits: [{ oldText: `a${i}`, newText: `b${i}` }] },
+			};
+			expect(harness.fire("tool_call", call)[0]).toBeUndefined();
+			harness.fire("tool_result", {
+				type: "tool_result",
+				toolCallId: `edit-${i}`,
+				toolName: "edit",
+				input: call.input,
+				content: [{ type: "text", text: `Could not find match near line ${i * 10} in /tmp/work-${i}/x.ts` }],
+				isError: true,
+				details: undefined,
+			});
+		}
+
+		const stalls = harness.messages.filter((m) => (m as { customType?: string }).customType === "progress-stall");
+		expect(stalls).toHaveLength(1);
+		expect(stalls[0]).toMatchObject({
+			customType: "progress-stall",
+			details: expect.objectContaining({ toolName: "edit", similarCount: 3 }),
+		});
+	});
 });
 
 describe("prompt-preset built-in factory", () => {
@@ -388,6 +420,13 @@ describe("prompt-preset built-in factory", () => {
 			model: { provider: "anthropic", id: "fable-5" },
 		} as unknown as ExtensionContext);
 		expect(claude[0]).toMatchObject({ systemPrompt: expect.stringContaining('<model_preset id="claude">') });
+
+		const firstPrompt = (claude[0] as { systemPrompt: string }).systemPrompt;
+		expect(
+			harness.fire("before_agent_start", { ...event, systemPrompt: firstPrompt }, {
+				model: { provider: "anthropic", id: "fable-5" },
+			} as unknown as ExtensionContext),
+		).toEqual([undefined]);
 	});
 });
 

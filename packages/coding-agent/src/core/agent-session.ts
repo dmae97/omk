@@ -732,6 +732,8 @@ export class AgentSession {
 	private readonly _metaRuntime: MetaRuntimeController;
 	private _userAbortRequested = false;
 	private readonly _replayLedger: ReplayLedgerManager | undefined;
+	/** What before_agent_start appended for the current run; a tool-set rebuild keeps it. */
+	private _extensionSystemPromptSuffix = "";
 	private readonly _replayGoalId: string | undefined;
 	private readonly _replayLaneId: string | undefined;
 	private readonly _bashRuntime: SessionBashRuntime;
@@ -1858,7 +1860,8 @@ export class AgentSession {
 
 		// Rebuild base system prompt with new tool set
 		this._baseSystemPrompt = this._rebuildSystemPrompt(validToolNames);
-		this.agent.state.systemPrompt = this._baseSystemPrompt;
+		// MCP republishing its tools mid-run lands here; follow-up runs skip before_agent_start, so keep its overlay.
+		this.agent.state.systemPrompt = this._baseSystemPrompt + this._extensionSystemPromptSuffix;
 		this.agent.state.systemPromptCacheBoundary = this._baseSystemPromptCacheBoundary;
 		this.agent.state.systemPromptCacheBoundaryBypass = false;
 		this._recordPromptCachePlan("tool-set");
@@ -2121,6 +2124,7 @@ export class AgentSession {
 				);
 				messages = [...(Array.isArray(messages) ? messages : [messages]), ...pending, ...prepared.messages];
 				Object.assign(this.agent.state, prepared.promptState);
+				this._extensionSystemPromptSuffix = prepared.extensionSuffix;
 				this._recordPromptCachePlan(prepared.modified ? "extension-override" : "turn-plan");
 				this._runBudget.assertActive();
 			}
@@ -2693,6 +2697,7 @@ export class AgentSession {
 			);
 			messages.push(...prepared.messages);
 			Object.assign(this.agent.state, prepared.promptState);
+			this._extensionSystemPromptSuffix = prepared.extensionSuffix;
 			this._recordPromptCachePlan(prepared.modified ? "extension-override" : "turn-plan");
 			await this._promptSkillFreeze.skillSearch.logSession(this.agent.state);
 
@@ -2710,9 +2715,7 @@ export class AgentSession {
 			throw error;
 		}
 
-		if (!messages) {
-			return;
-		}
+		if (!messages) return;
 
 		preflightResult?.(true);
 		await this._runAgentPrompt(messages);

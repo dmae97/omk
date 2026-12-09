@@ -11,7 +11,7 @@ export default function promptPreset(omk: ExtensionAPI): void {
 		const model = ctx.model;
 		const preset = resolvePromptPreset(model ? `${model.provider}/${model.id}` : undefined);
 		let systemPrompt = event.systemPrompt;
-		if (preset) {
+		if (preset && !systemPrompt.includes(`<model_preset id="${preset.id}">`)) {
 			systemPrompt = `${systemPrompt}\n\n<model_preset id="${preset.id}">\n${preset.guidelines.map((line) => `- ${line}`).join("\n")}\n</model_preset>`;
 		}
 		if (isFrontierHarnessEnabled()) {

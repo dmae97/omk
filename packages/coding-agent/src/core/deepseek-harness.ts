@@ -14,11 +14,15 @@ const HEAD = 4096;
 const TAIL = 1024;
 const MARKER = "\n\n[deepseek_harness: tool result middle omitted; original retained in session history]\n\n";
 
+const BEDROCK_REGION_PREFIX = /^(?:us-gov|us|eu|au|jp|in|apac|global)\./i;
+
 export function isDeepSeekHarnessModel(model: { readonly provider: string; readonly id: string } | undefined): boolean {
 	if (!model) return false;
 	if (model.provider === "deepseek") return true;
-	const id = model.id.split("/").at(-1) ?? "";
-	return /^deepseek[-_.](?:v\d|r\d|(?:chat|reasoner|flash|pro|coder)(?:$|[-_.:]))/i.test(id);
+	const raw = (model.id.split("/").at(-1) ?? "").trim().replace(/^~+/, "");
+	const colon = raw.indexOf(":");
+	const base = (colon === -1 ? raw : raw.slice(0, colon)).replace(BEDROCK_REGION_PREFIX, "");
+	return /^deepseek[-_.](?:v\d|r\d|(?:chat|reasoner|flash|pro|coder)(?:$|[-_.:]))/i.test(base);
 }
 
 interface Projection {

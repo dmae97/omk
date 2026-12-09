@@ -49,5 +49,7 @@ export async function prepareMessageStart(
 			systemPromptCacheBoundaryBypass: cache.bypass,
 		},
 		modified: result?.systemPrompt !== undefined,
+		// Only an appended extension overlay can be re-attached when the base prompt is rebuilt later.
+		extensionSuffix: systemPrompt.startsWith(plan.prompt) ? systemPrompt.slice(plan.prompt.length) : "",
 	};
 }

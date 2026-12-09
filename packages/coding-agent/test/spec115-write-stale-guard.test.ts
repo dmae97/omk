@@ -269,4 +269,15 @@ describe("Spec 115: OMK_WRITE_STALE_GUARD", () => {
 		await s1.write.execute("w2", { path: "shared.txt", content: "from-s1" });
 		expect(readFileSync(target, "utf-8")).toBe("from-s1");
 	});
+
+	it("15. OMK_WRITE_STALE_GUARD=enforce activates enforce mode identically to 1", async () => {
+		process.env[WRITE_STALE_GUARD_ENV] = "enforce";
+		const target = join(dir, "enforce-word.txt");
+		writeFileSync(target, "original");
+		const { read, write } = createSessionTools(dir);
+		await expect(write.execute("w1", { path: "enforce-word.txt", content: "clobber" })).rejects.toThrow(/not read/);
+		await read.execute("r1", { path: "enforce-word.txt" });
+		await write.execute("w2", { path: "enforce-word.txt", content: "updated" });
+		expect(readFileSync(target, "utf-8")).toBe("updated");
+	});
 });

@@ -200,12 +200,13 @@ describe("spec 119 through a live AgentSession", () => {
 		} finally {
 			unsubscribe();
 		}
-		expect(getUserTexts(h)).toHaveLength(11);
+		// Text-only rounds are no progress: the resumed audit stops auto-continuing on the third one.
 		expect(getUserTexts(h).slice(2)).toEqual([
 			"Continue the active goal (0/8): Write the report",
-			...Array.from({ length: 8 }, (_, i) => `Continue the active goal (${i + 1}/8): Write the report`),
+			"Continue the active goal (1/8): Write the report",
+			"Continue the active goal (2/8): Write the report",
 		]);
-		expect((await store(h).current())?.completedRounds).toBe(8);
+		expect(await store(h).current()).toMatchObject({ status: "active", completedRounds: 2 });
 	});
 
 	it("AU2: an RPC steer() pauses the goal through the input hook; no late continuation of the revoked round", async () => {

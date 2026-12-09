@@ -44,6 +44,11 @@ export interface GoalResumePreflightSessionHooks {
 	readonly getUnknownSideEffectIds?: (goal: DurableGoalSnapshot) => readonly string[];
 }
 
+export interface GoalResumePreflightLifecycleOptions {
+	readonly acknowledged?: boolean;
+	readonly receiptMatches?: (receiptId: string, digest: string) => boolean;
+}
+
 interface PersistedPreflightPayload {
 	readonly goalKey?: unknown;
 	readonly cleared?: unknown;
@@ -123,6 +128,7 @@ export class GoalResumePreflightSession {
 		omk: PreflightOmk,
 		acceptance: PreflightAcceptance,
 		autonomy: PreflightAutonomy,
+		options?: GoalResumePreflightLifecycleOptions,
 	): string | undefined {
 		const key = goalKeyOf(goal);
 		if (kind === "clear") {
@@ -168,6 +174,8 @@ export class GoalResumePreflightSession {
 			activeModelId: ctx.model?.id,
 			activeChildCount,
 			unknownSideEffectIds,
+			receiptMatches: options?.receiptMatches,
+			acknowledged: options?.acknowledged,
 		});
 		if (report) {
 			this.snapshots.delete(key);

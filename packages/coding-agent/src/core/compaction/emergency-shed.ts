@@ -9,13 +9,18 @@
 
 import type { AgentMessage } from "omk-agent-core";
 import type { ToolResultMessage } from "omk-ai";
+import { countCodePoints, pruneToolResultByCodePoints } from "../frontier-harness/codepoint-prune.ts";
 
 export const OVERFLOW_EMERGENCY_SHED_ENV = "OMK_OVERFLOW_EMERGENCY_SHED";
+export const DEFAULT_HEAD_CHARS = 1024;
+export const DEFAULT_TAIL_CHARS = 1024;
 const DEFAULT_TARGET_RATIO = 0.75;
-const DEFAULT_HEAD_CHARS = 1024;
-const DEFAULT_TAIL_CHARS = 1024;
+const RECENT_TOOL_RESULT_COUNT = 2;
 const CHARS_PER_TOKEN = 4;
 const IMAGE_TOKEN_ESTIMATE = 1200;
+
+/** 0 = older non-error, 1 = older error, 2 = newest two tool results (last resort). */
+export type ShedPriorityTier = 0 | 1 | 2;
 
 export interface EmergencyShedOptions {
 	readonly targetRatio?: number;
@@ -28,6 +33,12 @@ export interface EmergencyShedResult {
 	readonly messages: AgentMessage[];
 	readonly shedCount: number;
 	readonly savedChars: number;
+}
+
+interface ShedCandidate {
+	readonly index: number;
+	readonly tier: ShedPriorityTier;
+	readonly length: number;
 }
 
 export function isOverflowEmergencyShedEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -62,32 +73,37 @@ function estimateMessagesTokens(messages: readonly AgentMessage[]): number {
 	return Math.ceil(chars / CHARS_PER_TOKEN);
 }
 
-function collectToolResultText(message: ToolResultMessage): string {
-	const parts: string[] = [];
+function countToolResultCodePoints(message: ToolResultMessage): number {
+	let total = 0;
 	for (const block of message.content) {
-		if (block.type === "text") parts.push(block.text);
+		if (block.type === "text") total += countCodePoints(block.text);
 	}
-	return parts.join("\n");
+	return total;
 }
 
 function trimToolResultMessage(
 	message: ToolResultMessage,
+	totalCodePoints: number,
 	headChars: number,
 	tailChars: number,
 ): { readonly message: ToolResultMessage; readonly savedChars: number } {
-	const fullText = collectToolResultText(message);
 	const keepChars = headChars + tailChars;
-	if (fullText.length <= keepChars + 128) return { message, savedChars: 0 };
-	const omitted = fullText.length - keepChars;
+	const minCodePoints = keepChars + 128;
+	if (totalCodePoints <= minCodePoints) return { message, savedChars: 0 };
+	const omitted = totalCodePoints - keepChars;
 	const marker = `\n\n[emergency overflow shed: omitted ${omitted} chars; original retained in session]\n\n`;
-	const trimmed = `${fullText.slice(0, headChars)}${marker}${fullText.slice(fullText.length - tailChars)}`;
-	const savedChars = Math.max(0, fullText.length - trimmed.length);
-	if (savedChars === 0) return { message, savedChars: 0 };
-	const nonText = message.content.filter((block) => block.type !== "text");
-	return {
-		message: { ...message, content: [{ type: "text", text: trimmed }, ...nonText] },
-		savedChars,
-	};
+	const pruned = pruneToolResultByCodePoints(message, {
+		minCodePoints,
+		headCodePoints: headChars,
+		tailCodePoints: tailChars,
+		marker,
+	});
+	if (pruned.message === message || pruned.savedCodePoints === 0) return { message, savedChars: 0 };
+	const savedChars = Math.max(
+		pruned.savedCodePoints,
+		estimateContentChars(message.content) - estimateContentChars(pruned.message.content),
+	);
+	return { message: pruned.message, savedChars };
 }
 
 /**
@@ -113,19 +129,29 @@ export function shedOversizedToolResults(
 	const targetTokens = Math.max(1, Math.floor(contextWindow * Math.min(0.95, Math.max(0.25, ratio))));
 	const headChars = Math.max(128, Math.trunc(options.headChars ?? DEFAULT_HEAD_CHARS));
 	const tailChars = Math.max(128, Math.trunc(options.tailChars ?? DEFAULT_TAIL_CHARS));
+	const minCodePoints = headChars + tailChars + 128;
 
-	const candidates: Array<{ readonly index: number; readonly length: number }> = [];
+	const toolResultIndices: number[] = [];
 	for (let i = 0; i < messages.length; i++) {
-		const msg = messages[i];
-		if (msg.role !== "toolResult") continue;
-		const len = collectToolResultText(msg as ToolResultMessage).length;
-		if (len > headChars + tailChars + 128) candidates.push({ index: i, length: len });
+		if (messages[i].role === "toolResult") toolResultIndices.push(i);
+	}
+	const recentIndices = new Set(
+		toolResultIndices.slice(Math.max(0, toolResultIndices.length - RECENT_TOOL_RESULT_COUNT)),
+	);
+
+	const candidates: ShedCandidate[] = [];
+	for (const index of toolResultIndices) {
+		const msg = messages[index] as ToolResultMessage;
+		const length = countToolResultCodePoints(msg);
+		if (length <= minCodePoints) continue;
+		const tier: ShedPriorityTier = recentIndices.has(index) ? 2 : msg.isError ? 1 : 0;
+		candidates.push({ index, tier, length });
 	}
 	if (candidates.length === 0) {
 		return { messages, shedCount: 0, savedChars: 0 };
 	}
 
-	candidates.sort((a, b) => b.length - a.length || a.index - b.index);
+	candidates.sort((a, b) => a.tier - b.tier || b.length - a.length || a.index - b.index);
 	const out = [...messages];
 	let shedCount = 0;
 	let savedChars = 0;
@@ -133,7 +159,7 @@ export function shedOversizedToolResults(
 	for (const candidate of candidates) {
 		if (estimatedTokens <= targetTokens) break;
 		const original = out[candidate.index] as ToolResultMessage;
-		const result = trimToolResultMessage(original, headChars, tailChars);
+		const result = trimToolResultMessage(original, candidate.length, headChars, tailChars);
 		if (result.savedChars === 0) continue;
 		out[candidate.index] = result.message;
 		shedCount += 1;

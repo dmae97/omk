@@ -5,9 +5,9 @@ import { getAgentDir } from "../config.ts";
 import { resolvePath } from "../utils/paths.ts";
 import { AuthStorage } from "./auth-storage.ts";
 import type { SessionStartEvent, ToolDefinition } from "./extensions/index.ts";
-import { createFileCheckpointsExtension } from "./file-checkpoint-extension.ts";
-import { isFileCheckpointsEnabled } from "./file-checkpoint-types.ts";
+import { applyExtendedGlobalHarnessFlagsToEnv } from "./harness-flag-extended.ts";
 import { ModelRegistry } from "./model-registry.ts";
+import { collectOptInHarnessExtensions } from "./opt-in-harness-extensions.ts";
 import { DefaultResourceLoader, type DefaultResourceLoaderOptions, type ResourceLoader } from "./resource-loader.ts";
 import { type CreateAgentSessionOptions, type CreateAgentSessionResult, createAgentSession } from "./sdk.ts";
 import type { SessionManager } from "./session-manager.ts";
@@ -145,11 +145,14 @@ export async function createAgentSessionServices(
 	const agentDir = options.agentDir ? resolvePath(options.agentDir) : getAgentDir();
 	const authStorage = options.authStorage ?? AuthStorage.create(join(agentDir, "auth.json"));
 	const settingsManager = options.settingsManager ?? SettingsManager.create(cwd, agentDir);
+	applyExtendedGlobalHarnessFlagsToEnv(settingsManager.getGlobalSettings().harnessFlags);
 	const modelRegistry = options.modelRegistry ?? ModelRegistry.create(authStorage, join(agentDir, "models.json"));
 	const baseFactories = options.resourceLoaderOptions?.extensionFactories ?? [];
-	const extensionFactories = isFileCheckpointsEnabled()
-		? [...baseFactories, createFileCheckpointsExtension()]
-		: options.resourceLoaderOptions?.extensionFactories;
+	const optInExtensions = collectOptInHarnessExtensions();
+	const extensionFactories =
+		optInExtensions.length > 0
+			? [...baseFactories, ...optInExtensions]
+			: options.resourceLoaderOptions?.extensionFactories;
 	const resourceLoader = new DefaultResourceLoader({
 		...(options.resourceLoaderOptions ?? {}),
 		...(extensionFactories ? { extensionFactories } : {}),

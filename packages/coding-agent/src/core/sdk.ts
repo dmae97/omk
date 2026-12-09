@@ -22,14 +22,13 @@ import { DEFAULT_THINKING_LEVEL } from "./defaults.ts";
 import { tryDevinHarnessDispatch } from "./devin-harness-dispatch.ts";
 import { createDomainDispatchRuntimeSession, scopedDomainPolicy } from "./domain-dispatch.ts";
 import type { ExtensionRunner, LoadExtensionsResult, SessionStartEvent, ToolDefinition } from "./extensions/index.ts";
-import { createFileCheckpointsExtension } from "./file-checkpoint-extension.ts";
-import { isFileCheckpointsEnabled } from "./file-checkpoint-types.ts";
 import { tryGrokHarnessDispatch } from "./grok-harness-dispatch.ts";
 import type { LoadoutAccessPolicy } from "./loadout-access-policy.ts";
 import type { ScopeHints } from "./loadout-compose.ts";
 import { convertToLlm } from "./messages.ts";
 import { ModelRegistry } from "./model-registry.ts";
 import { findInitialModel } from "./model-resolver.ts";
+import { collectOptInHarnessExtensions } from "./opt-in-harness-extensions.ts";
 import { recordClaudePassiveUsage, recordCodexPassiveUsage } from "./provider-usage.ts";
 import type { ResourceLoader } from "./resource-loader.ts";
 import { DefaultResourceLoader } from "./resource-loader.ts";
@@ -371,7 +370,8 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 	}
 
 	if (!resourceLoader) {
-		const extra = isFileCheckpointsEnabled() ? { extensionFactories: [createFileCheckpointsExtension()] } : undefined;
+		const optInExtensions = collectOptInHarnessExtensions();
+		const extra = optInExtensions.length > 0 ? { extensionFactories: optInExtensions } : undefined;
 		resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, ...extra });
 		await resourceLoader.reload();
 		time("resourceLoader.reload");

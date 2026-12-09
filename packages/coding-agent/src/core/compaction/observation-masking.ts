@@ -11,6 +11,7 @@ import type { AgentMessage } from "omk-agent-core";
 import type { ToolResultMessage } from "omk-ai";
 import { FrontierHarnessEngine, type FrontierModelRef, isFrontierHarnessEnabled } from "../frontier-harness/index.ts";
 import { appendRunLog, RUN_LOG_DIR_ENV } from "../run-log.ts";
+import { invalidateSessionReadDedupByToolCallIds, isReadDedupEnabled } from "../tools/read-dedup.ts";
 import { isOverflowEmergencyShedEnabled, shedOversizedToolResults } from "./emergency-shed.ts";
 
 export const COMPACT_MASK_STALE_ENV = "OMK_COMPACT_MASK_STALE_TOOL_OUTPUT";
@@ -195,6 +196,26 @@ export function collectKeptTailToolCallIds(
 	return ids.size > 0 ? ids : undefined;
 }
 
+function syncEvictedReadsWithDedup(
+	original: readonly AgentMessage[],
+	projected: readonly AgentMessage[],
+	sessionManager: SessionBranchReader,
+	env: NodeJS.ProcessEnv,
+): void {
+	if (projected === original || !isReadDedupEnabled(env)) return;
+	const evictedIds = new Set<string>();
+	const len = Math.min(original.length, projected.length);
+	for (let i = 0; i < len; i++) {
+		const before = original[i];
+		if (before === projected[i] || before.role !== "toolResult") continue;
+		const toolMsg = before as ToolResultMessage;
+		if (toolMsg.toolName === "read" && toolMsg.toolCallId) {
+			evictedIds.add(toolMsg.toolCallId);
+		}
+	}
+	if (evictedIds.size > 0) invalidateSessionReadDedupByToolCallIds(sessionManager, evictedIds);
+}
+
 /** Apply Spec 116 C1 observation masking and opt-in emergency overflow shedding on outbound context; no-op when flags are off. */
 export function applySessionObservationMasking(
 	masker: ObservationMasker,
@@ -215,6 +236,7 @@ export function applySessionObservationMasking(
 	if (contextWindow && contextWindow > 0 && isOverflowEmergencyShedEnabled(env)) {
 		current = shedOversizedToolResults(current, contextWindow, { env }).messages;
 	}
+	syncEvictedReadsWithDedup(messages, current, sessionManager, env);
 	return current;
 }
 
@@ -228,14 +250,26 @@ export function applySessionOutboundContext(
 	model?: FrontierModelRef,
 	env: NodeJS.ProcessEnv = process.env,
 ): AgentMessage[] {
-	let current = applySessionObservationMasking(masker, messages, sessionManager, env);
-	if (model && isFrontierHarnessEnabled(env)) {
+	const maskEnabled = isObservationMaskingEnabled(env);
+	const frontierEnabled = Boolean(model && isFrontierHarnessEnabled(env));
+	const protectedToolCallIds =
+		maskEnabled || frontierEnabled ? collectKeptTailToolCallIds(sessionManager.getBranch()) : undefined;
+	let current = messages;
+	if (maskEnabled) {
+		current = masker.project(current, {
+			protectedToolCallIds,
+			sessionId: sessionManager.getSessionId(),
+			env,
+		}).messages;
+	}
+	if (frontierEnabled && model) {
 		let engine = frontierEngines.get(masker);
 		if (!engine) {
 			engine = new FrontierHarnessEngine();
 			frontierEngines.set(masker, engine);
 		}
 		current = engine.projectContext(current, model, {
+			protectedToolCallIds,
 			sessionId: sessionManager.getSessionId(),
 			env,
 		}).messages;
@@ -243,5 +277,6 @@ export function applySessionOutboundContext(
 	if (model?.contextWindow && model.contextWindow > 0 && isOverflowEmergencyShedEnabled(env)) {
 		current = shedOversizedToolResults(current, model.contextWindow, { env }).messages;
 	}
+	syncEvictedReadsWithDedup(messages, current, sessionManager, env);
 	return current;
 }

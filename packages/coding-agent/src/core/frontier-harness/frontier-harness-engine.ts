@@ -15,21 +15,29 @@ import type { ToolResultMessage } from "omk-ai";
 import { getAgentDir } from "../../config.ts";
 import { appendRunLog, RUN_LOG_DIR_ENV } from "../run-log.ts";
 import { pruneToolResultByCodePoints } from "./codepoint-prune.ts";
-import { isFrontierHarnessEnabled, resolveFrontierHarness } from "./frontier-harness-resolver.ts";
+import {
+	isFrontierHarnessEnabled,
+	resolveEffectiveFrontierPruning,
+	resolveFrontierHarness,
+	resolveFrontierModelTier,
+} from "./frontier-harness-resolver.ts";
 import {
 	FRONTIER_HARNESS_RUN_LOG,
 	FRONTIER_PLAYBOOK_MAX_APPEND_CHARS,
 	type FrontierFamilyId,
 	type FrontierHarnessProfile,
 	type FrontierModelRef,
+	type FrontierModelTier,
 	type FrontierProjectionStats,
 } from "./frontier-harness-types.ts";
 
 interface CachedProjection {
 	readonly family: FrontierFamilyId;
+	readonly tier: FrontierModelTier;
 	readonly texts: readonly string[];
 	readonly blockCount: number;
 	readonly message: ToolResultMessage;
+	readonly savedCodePoints: number;
 }
 
 function collectTextRefs(message: ToolResultMessage): readonly string[] {
@@ -124,6 +132,7 @@ export class FrontierHarnessEngine {
 		model: FrontierModelRef | undefined,
 		options: {
 			readonly pressurePercent?: number | null;
+			readonly protectedToolCallIds?: ReadonlySet<string>;
 			readonly sessionId?: string | null;
 			readonly env?: NodeJS.ProcessEnv | Readonly<Record<string, string | undefined>>;
 		} = {},
@@ -137,6 +146,8 @@ export class FrontierHarnessEngine {
 			return { messages, stats: { family: null, prunedCount: 0, savedCodePoints: 0 } };
 		}
 
+		const tier = resolveFrontierModelTier(model);
+		const pruning = resolveEffectiveFrontierPruning(profile, model);
 		const explicitPressure = options.pressurePercent;
 		const pressure =
 			typeof explicitPressure === "number" && Number.isFinite(explicitPressure)
@@ -145,17 +156,16 @@ export class FrontierHarnessEngine {
 					? estimateContextPressurePercent(messages, model.contextWindow)
 					: undefined;
 		const underPressure =
-			typeof pressure === "number" &&
-			Number.isFinite(pressure) &&
-			pressure >= profile.pruning.pressureThresholdPercent;
+			typeof pressure === "number" && Number.isFinite(pressure) && pressure >= pruning.pressureThresholdPercent;
 
 		const toolResultIndices: number[] = [];
 		for (let i = 0; i < messages.length; i++) {
 			if (messages[i].role === "toolResult") toolResultIndices.push(i);
 		}
-		const protectedTailStart = Math.max(0, toolResultIndices.length - profile.pruning.keepRecentToolResults);
+		const protectedTailStart = Math.max(0, toolResultIndices.length - pruning.keepRecentToolResults);
 		const eligibleIndices = new Set(toolResultIndices.slice(0, protectedTailStart));
 
+		const protectedIds = options.protectedToolCallIds;
 		const marker = `\n\n[frontier_harness:${profile.id}: older tool result middle omitted; original retained in session history]\n\n`;
 		let changed = false;
 		let prunedCount = 0;
@@ -165,33 +175,38 @@ export class FrontierHarnessEngine {
 			if (!eligibleIndices.has(index) || msg.role !== "toolResult") return msg;
 			const toolMsg = msg as ToolResultMessage;
 			if (toolMsg.isError) return msg;
+			if (protectedIds?.has(toolMsg.toolCallId)) return msg;
 
 			const cached = this.projections.get(toolMsg);
 			const texts = collectTextRefs(toolMsg);
 			if (
 				cached &&
 				cached.family === profile.id &&
+				cached.tier === tier &&
 				cached.blockCount === toolMsg.content.length &&
 				sameTextRefs(cached.texts, texts)
 			) {
 				changed = true;
 				prunedCount += 1;
+				savedCodePoints += cached.savedCodePoints;
 				return cached.message;
 			}
 			if (!underPressure) return msg;
 
 			const pruned = pruneToolResultByCodePoints(toolMsg, {
-				minCodePoints: profile.pruning.minCodePoints,
-				headCodePoints: profile.pruning.headCodePoints,
-				tailCodePoints: profile.pruning.tailCodePoints,
+				minCodePoints: pruning.minCodePoints,
+				headCodePoints: pruning.headCodePoints,
+				tailCodePoints: pruning.tailCodePoints,
 				marker,
 			});
 			if (pruned.message === toolMsg) return msg;
 			this.projections.set(toolMsg, {
 				family: profile.id,
+				tier,
 				texts,
 				blockCount: toolMsg.content.length,
 				message: pruned.message,
+				savedCodePoints: pruned.savedCodePoints,
 			});
 			changed = true;
 			prunedCount += 1;
@@ -199,7 +214,7 @@ export class FrontierHarnessEngine {
 			return pruned.message;
 		});
 
-		const stats: FrontierProjectionStats = { family: profile.id, prunedCount, savedCodePoints };
+		const stats: FrontierProjectionStats = { family: profile.id, tier, prunedCount, savedCodePoints };
 		if (prunedCount > 0 && env[RUN_LOG_DIR_ENV]?.trim()) {
 			try {
 				appendRunLog(
@@ -209,6 +224,7 @@ export class FrontierHarnessEngine {
 						ts: new Date().toISOString(),
 						sessionId: options.sessionId ?? null,
 						family: profile.id,
+						tier,
 						prunedCount,
 						savedCodePoints,
 					},
