@@ -645,7 +645,7 @@ material that is not published with the repository.
 - [Containerization](packages/coding-agent/docs/containerization.md)
 - [Public skill catalog](SKILLS.md)
 - [Changelog](packages/coding-agent/CHANGELOG.md)
-- [Release notes for v3.0.7](.github/RELEASE_NOTES_v3.0.7.md)
+- [Release notes for v3.1.0](.github/RELEASE_NOTES_v3.1.0.md)
 - Latest public release: [GitHub Releases](https://github.com/dmae97/omk/releases/latest). The source-version notes linked above can describe a candidate until its tag workflow completes.
 
 ## Development
@@ -794,6 +794,28 @@ This status note was checked on 2026-12-07; it does not retag or republish 2.0.0
 
 <!-- releases:start -->
 
+## Release v3.1.0
+
+### Added
+
+- Remote Streamable HTTP MCP transport (`McpHttpTransport`, `http-framing.ts`) using Node built-in `fetch` with `url`/`headers` support in `mcp.json`, JSON and SSE responses, `Mcp-Session-Id` propagation, best-effort `DELETE` teardown, redirect/embedded-credential/CRLF rejection, 16 MiB response cap, and inventory redaction (#610).
+- Global-only declarative `harnessFlags` settings (`harness-flag-settings.ts`, `harness-flag-extended.ts`, `SettingsManager.getHarnessFlags()` / `setHarnessFlags()`) applied at CLI boot with precedence `explicit env > global ~/.omk/agent/settings.json > default off`, leaving G0 defaults untouched (#612, #615).
+- Opt-in live React Flow progress diagram (`OMK_PROGRESS_DIAGRAM=1|compact`, `/diagram`, `progress-diagram*.ts`) with `ProgressDiagramSurface` owning Working visibility while active, width-aware automatic compact fallback under 50 columns, `esc interrupt` footer cue, compact edit hunk diff cards, and `/plan` boxed stage flow (#615).
+- Optimistic left repo sidebar drag-resize, text drag selection, and cross-border file drop UX (`files-sidebar-drag.ts`) plus non-blocking WSL2 OSC 52 + PowerShell clipboard path (#615).
+- Opt-in harness extensions and diagnostics: `OMK_READ_DEDUP` (`read-dedup.ts`), `OMK_EDIT_OSCILLATION_GUARD` (`edit-oscillation-guard.ts`), `OMK_TOOL_CIRCUIT_BREAKER` (`tool-circuit-breaker.ts`), `OMK_TOOL_RESULT_BUDGET` (`tool-result-budget.ts`), expanded frontier/prompt-preset profiles, and `omk doctor harness` CLI (#615).
+
+### Changed
+
+- Large-session lazy first-frame hydration (`hydrateSessionContextToChat`, `LazyChatComponent`) defers off-screen historical transcript components while keeping pending tools eager and `renderAll()` byte-identical (#611).
+- `README.md` TUI screenshots updated to live React Flow progress canvas, repo drag sidebar, and `/plan` + preview drawer captures (#615).
+
+### Fixed
+
+- Multi-session fleet token reservation (`computeUnifiedSessionQuota`, `SessionFleetCoordinator`) subtracts both spent tokens and peers' active reservations under the existing lock and rethrows lease-write failures when limits are active (#609).
+- Eliminated visual tangling between the progress diagram widget and the built-in `Working` loader, preserved active compaction/retry loaders in `InteractiveMode.setWorkingVisible(false)`, preserved same-placement widget order in `setExtensionWidget`, and kept scrolled-off `OmkStatusHeaderComponent` lines frozen on `invalidate()` to prevent scrollback duplication (#615).
+
+Release notes live in [RELEASE_NOTES_v3.1.0.md](.github/RELEASE_NOTES_v3.1.0.md).
+
 ## Release v3.0.7
 
 ### Added
@@ -844,26 +866,6 @@ Release notes live in [RELEASE_NOTES_v3.0.7.md](.github/RELEASE_NOTES_v3.0.7.md)
 - `tmux-keyboard.ts` unrefs its probe timeout timer; `status-pane-layout.ts` guards lines missing frame delimiters; `SettingsSelectorComponent` forwards `Focusable` to its search input; `InteractiveMode.uncaughtCrash` disposes tmux and hybrid panels safely.
 
 Release notes live in [RELEASE_NOTES_v3.0.6.md](.github/RELEASE_NOTES_v3.0.6.md).
-
-## Release v3.0.5
-
-### Added
-
-- Normalized recurring-error stall detection (`detectRecurringErrorStall`) in `progress-stall.ts`, wired into the built-in `identical-loop` extension so repeated tool failures with varying arguments trigger early stall recovery when normalized errors match.
-- Built-in command-safety floor rules (`command-safety-exfil.ts`) blocking remote pipe-to-shell downloads (`shell.pipe_to_shell`), destructive block-device/filesystem commands (`fs.block_device_destroy`), and HTTP secret/credential exfiltration (`secret.exfiltration`).
-- Dedicated `gemini` prompt preset in `prompt-preset.ts` for `google*` providers and Gemini models.
-- Unit test coverage for `parseGoalBudget`, `parseNativePhaseDeadline`, `filterSandboxEnv`, `normalizeToolNames`/`toolNameSetsEqual`, and verified-run work budget handling.
-
-### Changed
-
-- Updated root `README.md` with a 6×4 featured merged PR contributor grid, 3.0.x capabilities, `omk-speak-like-you-eat` package listing, and expanded FAQ/comparison guidance; cleaned up `SECURITY.md` upstream contact and sandbox wording.
-- Measured true first-frame rendering in `chat-windowing-bench.test.ts` and added repository `check:explicit-any` and `check:open-core` guards.
-
-### Fixed
-
-- `tool-pair-repair.ts` excludes tool results that precede any matching tool call from repair pairing.
-
-Release notes live in [RELEASE_NOTES_v3.0.5.md](.github/RELEASE_NOTES_v3.0.5.md).
 
 <!-- releases:end -->
 
