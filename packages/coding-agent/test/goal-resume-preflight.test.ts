@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { computeDurableGoalGeneration, createDurableGoal } from "../src/core/durable-goal.ts";
 import { createDurableGoalCheckpoint } from "../src/core/durable-goal-checkpoint.ts";
 import { DurableGoalStore } from "../src/core/durable-goal-store.ts";
-import goalController from "../src/core/extensions/builtin/goal-controller.ts";
+import goalController, { type GoalControllerOptions } from "../src/core/extensions/builtin/goal-controller.ts";
 import type { ExtensionAPI, ExtensionCommandContext, RegisteredCommand } from "../src/core/extensions/types.ts";
 import {
 	assertGoalResumePreflight,
@@ -16,6 +16,7 @@ import {
 } from "../src/core/goal-resume-preflight.ts";
 import type { GoalWorkspaceState } from "../src/core/goal-verification.ts";
 import { goalStateDirectory } from "../src/core/goal-verification.ts";
+import { getTrackedDetachedChildCount, trackDetachedChildPid, untrackDetachedChildPid } from "../src/utils/shell.ts";
 
 const NOW = "2026-11-29T00:00:00.000Z";
 const SHA_A = "a".repeat(64);
@@ -240,7 +241,7 @@ describe("goalController /goal pause -> /goal resume preflight integration", () 
 		return cwd;
 	}
 
-	function setupController() {
+	function setupController(options?: GoalControllerOptions) {
 		const commands = new Map<string, RegisteredCommand>();
 		const omk = {
 			registerCommand: (name: string, cmd: RegisteredCommand) => commands.set(name, cmd),
@@ -249,7 +250,7 @@ describe("goalController /goal pause -> /goal resume preflight integration", () 
 			sendUserMessage: () => {},
 			getActiveTools: () => ["read", "bash"],
 		} as unknown as ExtensionAPI;
-		goalController(omk);
+		goalController(omk, options);
 		const command = commands.get("goal");
 		if (!command) throw new Error("goal command missing");
 		return command;
@@ -309,6 +310,120 @@ describe("goalController /goal pause -> /goal resume preflight integration", () 
 		await goalCommand.handler("pause", ctx);
 		await writeFile(join(cwd, "README.md"), "mutated while paused\n");
 		await goalCommand.handler("resume", ctx);
+		const store = new DurableGoalStore(join(goalStateDirectory(cwd), "current.json"));
+		expect((await store.current())?.status).toBe("active");
+	});
+
+	it("hard-blocks /goal resume and /goal resume --ack via getActiveChildCount seam while children linger", async () => {
+		vi.stubEnv("OMK_GOAL_AUTONOMY", "0");
+		vi.stubEnv("OMK_GOAL_RESUME_PREFLIGHT", "1");
+		const cwd = await gitRepo();
+		let activeChildren = 2;
+		const goalCommand = setupController({ getActiveChildCount: () => activeChildren });
+		const notifications: Array<{ message: string; level: string }> = [];
+		const ctx = {
+			cwd,
+			model: { id: "claude-opus-5-5" },
+			isIdle: () => true,
+			hasPendingMessages: () => false,
+			sessionManager: { getEntries: () => [] },
+			ui: { notify: (message: string, level = "info") => notifications.push({ message, level }) },
+		} as unknown as ExtensionCommandContext;
+
+		await goalCommand.handler("guard lingering children", ctx);
+		await goalCommand.handler("pause", ctx);
+		const store = new DurableGoalStore(join(goalStateDirectory(cwd), "current.json"));
+
+		for (const cmd of ["resume", "resume --ack"]) {
+			notifications.length = 0;
+			await goalCommand.handler(cmd, ctx);
+			expect(notifications.at(-1)?.level).toBe("error");
+			expect(notifications.at(-1)?.message).toContain("lingering-child-process");
+			expect((await store.current())?.status).toBe("paused");
+		}
+
+		activeChildren = 0;
+		notifications.length = 0;
+		await goalCommand.handler("resume", ctx);
+		expect(notifications.at(-1)?.level).toBe("info");
+		expect((await store.current())?.status).toBe("active");
+	});
+
+	it("tracks live detached child PIDs by default and stays inert when OMK_GOAL_RESUME_PREFLIGHT is off", async () => {
+		vi.stubEnv("OMK_GOAL_AUTONOMY", "0");
+		const cwd = await gitRepo();
+		const fakePid = 999_991;
+		const baselineCount = getTrackedDetachedChildCount();
+		trackDetachedChildPid(fakePid);
+		try {
+			expect(getTrackedDetachedChildCount()).toBe(baselineCount + 1);
+			const notifications: Array<{ message: string; level: string }> = [];
+			const ctx = {
+				cwd,
+				model: { id: "claude-opus-5-5" },
+				isIdle: () => true,
+				hasPendingMessages: () => false,
+				sessionManager: { getEntries: () => [] },
+				ui: { notify: (message: string, level = "info") => notifications.push({ message, level }) },
+			} as unknown as ExtensionCommandContext;
+
+			vi.stubEnv("OMK_GOAL_RESUME_PREFLIGHT", "1");
+			const goalCommand = setupController();
+			await goalCommand.handler("guard detached pid", ctx);
+			await goalCommand.handler("pause", ctx);
+			const store = new DurableGoalStore(join(goalStateDirectory(cwd), "current.json"));
+
+			for (const cmd of ["resume", "resume --ack"]) {
+				notifications.length = 0;
+				await goalCommand.handler(cmd, ctx);
+				expect(notifications.at(-1)?.level).toBe("error");
+				expect(notifications.at(-1)?.message).toContain("lingering-child-process");
+				expect((await store.current())?.status).toBe("paused");
+			}
+
+			// Flag off keeps G0 resume behavior even with a tracked detached child.
+			vi.stubEnv("OMK_GOAL_RESUME_PREFLIGHT", "0");
+			await goalCommand.handler("resume", ctx);
+			expect((await store.current())?.status).toBe("active");
+
+			// Re-enable flag, pause again, untrack child, and verify clean resume.
+			vi.stubEnv("OMK_GOAL_RESUME_PREFLIGHT", "1");
+			await goalCommand.handler("pause", ctx);
+			untrackDetachedChildPid(fakePid);
+			expect(getTrackedDetachedChildCount()).toBe(baselineCount);
+			await goalCommand.handler("resume", ctx);
+			expect((await store.current())?.status).toBe("active");
+		} finally {
+			untrackDetachedChildPid(fakePid);
+		}
+	});
+
+	it("allows /goal resume --ack for workspace drift while preserving unified session snapshots", async () => {
+		vi.stubEnv("OMK_GOAL_AUTONOMY", "0");
+		vi.stubEnv("OMK_GOAL_RESUME_PREFLIGHT", "1");
+		const cwd = await gitRepo();
+		const goalCommand = setupController({ getActiveChildCount: () => 0 });
+		const notifications: Array<{ message: string; level: string }> = [];
+		const ctx = {
+			cwd,
+			model: { id: "claude-opus-5-5" },
+			isIdle: () => true,
+			hasPendingMessages: () => false,
+			sessionManager: { getEntries: () => [] },
+			ui: { notify: (message: string, level = "info") => notifications.push({ message, level }) },
+		} as unknown as ExtensionCommandContext;
+
+		await goalCommand.handler("ack drift", ctx);
+		await goalCommand.handler("pause", ctx);
+		await writeFile(join(cwd, "README.md"), "drifted\n");
+
+		await goalCommand.handler("resume", ctx);
+		expect(notifications.at(-1)?.level).toBe("error");
+		expect(notifications.at(-1)?.message).toContain("workspace-drifted");
+
+		await goalCommand.handler("resume --ack", ctx);
+		expect(notifications.at(-1)?.level).toBe("info");
+		expect(notifications.at(-1)?.message).toContain("[advisory] workspace-drifted");
 		const store = new DurableGoalStore(join(goalStateDirectory(cwd), "current.json"));
 		expect((await store.current())?.status).toBe("active");
 	});

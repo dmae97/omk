@@ -243,4 +243,153 @@ describe("OMK TUI mouse drag text selection", () => {
 		expect(ctrl.model.getPreview()).toBeNull();
 		ui.stop();
 	});
+
+	it("supports border drag-resize, text drag-copy inside local repo sidebar, file drag-drop into editor, and plain click", async () => {
+		writeFileSync(join(root, "README.md"), "# Local Repo\n");
+		const term = new VirtualTerminal(120, 24);
+		const ui = new TUI(term);
+		const editor = new FakeEditor();
+		const copied: string[] = [];
+		const settings = SettingsManager.inMemory({ showFilesSidebar: true });
+
+		ui.addChild(new Text("workspace line", 0, 0));
+		ui.addChild(editor);
+
+		const ctrl = setupFilesSidebar({
+			ui,
+			settingsManager: settings,
+			getCwd: () => root,
+			getEditor: () => editor,
+			insertTextIntoEditor: (t) => editor.setText(`${editor.getText()}${t}`),
+			onCopySelection: (text) => {
+				copied.push(text);
+			},
+		});
+		ui.setFocus(editor);
+		ui.start();
+		const flushUi = async () => {
+			await new Promise((r) => setTimeout(r, 20));
+			await term.flush();
+		};
+		await flushUi();
+
+		// 1) Drag sidebar vertical border (col 28 -> col 36) shows live optimistic width & grip border, then settles.
+		expect(ctrl.model.getWidth()).toBe(28);
+		term.sendInput("\x1b[<0;28;10M");
+		term.sendInput("\x1b[<32;36;10M");
+		await flushUi();
+		const duringResize = term
+			.getViewport()
+			.map((l) => stripVTControlCharacters(l))
+			.join("\n");
+		expect(duringResize).toContain("↔ Width 36 cols");
+		expect(duringResize).toContain("┃");
+		term.sendInput("\x1b[<0;36;10m");
+		await flushUi();
+		expect(ctrl.model.getWidth()).toBe(36);
+
+		// 2) Drag-select text INSIDE the local repo sidebar copies filename and shows optimistic 0ms copy toast.
+		const vp = term.getViewport().map((l) => stripVTControlCharacters(l));
+		const readmeRowIdx = vp.findIndex((l) => l.includes("README.md"));
+		expect(readmeRowIdx).toBeGreaterThanOrEqual(4);
+		const readmeRow = readmeRowIdx + 1;
+		const readmeStart = vp[readmeRowIdx]!.indexOf("README.md") + 1;
+		term.sendInput(`\x1b[<0;${readmeStart};${readmeRow}M`);
+		term.sendInput(`\x1b[<32;${readmeStart + 8};${readmeRow}M`);
+		term.sendInput(`\x1b[<0;${readmeStart + 8};${readmeRow}m`);
+		await flushUi();
+		expect(copied).toEqual(["README.md"]);
+		expect(
+			term
+				.getViewport()
+				.map((l) => stripVTControlCharacters(l))
+				.join("\n"),
+		).toContain('✓ Copied "README.md"');
+
+		// 3) Drag a file row across border shows live optimistic dropzone indicator (`⇒`, `↦ Drop`), then inserts with toast.
+		term.sendInput(`\x1b[<0;${readmeStart};${readmeRow}M`);
+		term.sendInput(`\x1b[<32;${readmeStart + 6};${readmeRow}M`);
+		term.sendInput(`\x1b[<32;50;${readmeRow}M`);
+		await flushUi();
+		const duringDrop = term
+			.getViewport()
+			.map((l) => stripVTControlCharacters(l))
+			.join("\n");
+		expect(duringDrop).toContain("↦ Drop README.md → prompt");
+		expect(duringDrop).toContain("⇒");
+		term.sendInput(`\x1b[<0;50;${readmeRow}m`);
+		await flushUi();
+		expect(editor.getText()).toBe("README.md ");
+		expect(
+			term
+				.getViewport()
+				.map((l) => stripVTControlCharacters(l))
+				.join("\n"),
+		).toContain("✓ Inserted README.md");
+
+		// 4) Plain click (press + release at same cell) on `src` dir row still expands the folder normally.
+		const srcRowIdx = vp.findIndex((l) => l.includes("src"));
+		const srcRow = srcRowIdx + 1;
+		term.sendInput(`\x1b[<0;6;${srcRow}M`);
+		term.sendInput(`\x1b[<0;6;${srcRow}m`);
+		await flushUi();
+		expect(ctrl.model.getVisibleRows().some((r) => r.entry.path === "src/demo.ts")).toBe(true);
+
+		ui.stop();
+	});
+
+	it("shows optimistic copy toast immediately and rolls back to error toast if async clipboard fails", async () => {
+		writeFileSync(join(root, "README.md"), "# Async Rollback\n");
+		const term = new VirtualTerminal(120, 24);
+		const ui = new TUI(term);
+		const editor = new FakeEditor();
+		let rejectCopy!: (err: Error) => void;
+		const settings = SettingsManager.inMemory({ showFilesSidebar: true });
+
+		ui.addChild(new Text("workspace line", 0, 0));
+		ui.addChild(editor);
+		setupFilesSidebar({
+			ui,
+			settingsManager: settings,
+			getCwd: () => root,
+			getEditor: () => editor,
+			insertTextIntoEditor: () => {},
+			onCopySelection: () =>
+				new Promise<void>((_resolve, reject) => {
+					rejectCopy = reject;
+				}),
+		});
+		ui.setFocus(editor);
+		ui.start();
+		const flushUi = async () => {
+			await new Promise((r) => setTimeout(r, 20));
+			await term.flush();
+		};
+		await flushUi();
+
+		const vp = term.getViewport().map((l) => stripVTControlCharacters(l));
+		const readmeRowIdx = vp.findIndex((l) => l.includes("README.md"));
+		const readmeRow = readmeRowIdx + 1;
+		const readmeStart = vp[readmeRowIdx]!.indexOf("README.md") + 1;
+		term.sendInput(`\x1b[<0;${readmeStart};${readmeRow}M`);
+		term.sendInput(`\x1b[<32;${readmeStart + 8};${readmeRow}M`);
+		term.sendInput(`\x1b[<0;${readmeStart + 8};${readmeRow}m`);
+		await flushUi();
+		expect(
+			term
+				.getViewport()
+				.map((l) => stripVTControlCharacters(l))
+				.join("\n"),
+		).toContain('✓ Copied "README.md"');
+
+		rejectCopy(new Error("clipboard unavailable"));
+		await flushUi();
+		expect(
+			term
+				.getViewport()
+				.map((l) => stripVTControlCharacters(l))
+				.join("\n"),
+		).toContain("! Copy failed");
+		ui.stop();
+	});
 });

@@ -93,12 +93,25 @@
 <p align="center">
   <img
     src="readmeasset/omk-ide-tui.png"
-    alt="OMK 3.0.x open-source terminal IDE workspace showing the left repository Files sidebar, Paper Academic status header, read-only /plan mode, and line-numbered code preview drawer"
+    alt="OMK 3.0.7 terminal IDE workspace showing the left repository Files sidebar with border drag-resize and file drag-drop hints, syntax-highlighted diff, passing npm test check, and opt-in React Flow progress diagram canvas"
     width="100%"
   />
   <br />
-  <sub>Terminal IDE workspace in OMK 3.0.x: default-on repository file explorer, line-numbered preview drawer with secret-file blocking, mouse wheel transcript scrolling, and read-only <code>/plan</code> mode.</sub>
+  <sub>Terminal IDE workspace in OMK 3.0.7: left repository explorer with mouse border drag-resize, text drag-copy, and drag-and-drop path insert, plus opt-in React Flow progress &amp; diff canvas (<code>OMK_PROGRESS_DIAGRAM=1</code>).</sub>
 </p>
+
+<details>
+<summary>More TUI views: read-only <code>/plan</code> React Flow canvas &amp; line-numbered file preview drawer</summary>
+<p align="center">
+  <img
+    src="readmeasset/omk-ide-plan-preview.png"
+    alt="OMK 3.0.7 read-only /plan React Flow node canvas with Paper Academic status header, repository Files sidebar, and line-numbered FilePreviewDrawer"
+    width="100%"
+  />
+  <br />
+  <sub>Read-only <code>/plan</code> mode with boxed stage flow (<code>SCOP → PLAN → EXEC → VRFY</code>), Paper Academic status header, and line-numbered preview drawer with secret-file blocking.</sub>
+</p>
+</details>
 
 <!-- TODO: terminal demo GIF goes here (install, `omk`, a `/goal verify` run passing).
      Record a real session; do not use a mock-up. -->
@@ -194,7 +207,7 @@ required for your first task.
 - **Done means a passing check.** `/goal verify <command>` completes a goal only when your check passes on the current workspace, and `--lock-tests` blocks completion if locked test files were modified.
 - **One session, many models.** Switch providers mid-conversation with `/model` across Claude, Codex, Gemini, Grok, Kimi, GLM, DeepSeek, or local models; resume later with `/resume` or `omk -c`.
 - **Sandboxed by default.** Built-in local bash runs under `sandbox-exec` (macOS) or `bwrap` (Linux) with no network, write scoping, built-in destructive command guards, and fail-closed startup.
-- **Terminal IDE workspace.** Built-in repository file explorer (`Ctrl+B`), line-numbered code preview drawer with secret-file blocking, mouse-wheel transcript scrolling, and read-only `/plan` mode.
+- **Terminal IDE workspace.** Built-in repository file explorer (`Ctrl+B`) with mouse border drag-resize, text drag-copy, and file drag-and-drop into the prompt, line-numbered code preview drawer with secret-file blocking, read-only `/plan` flow canvas, and opt-in React Flow progress & diff canvas (`OMK_PROGRESS_DIAGRAM=1`).
 - **Opt-in power.** Subagents, MCP servers, agent skills, and extensions load only when you configure them; bare `omk` launches do not rewrite repository files.
 - **Honest evidence.** Claims below link to the docs and tests that back them, with scope limits stated next to every metric.
 
@@ -214,7 +227,7 @@ required for your first task.
 | **Model & provider lock-in** | Provider-neutral: switch subscriptions, API keys, and local OpenAI-compatible servers in one session via `/model` | Tied to one vendor's models and billing |
 | **Completion contract** | Opt-in `/goal verify [--lock-tests]` checks workspace state and fails on stale receipts or locked-test edits | Relies on model self-reported completion unless wrapped externally |
 | **Local shell sandbox** | Fail-closed `sandbox-exec` / `bwrap` with network disabled by default, plus built-in command-safety gate | Varies by tool; often relies on prompt approval without OS isolation |
-| **Terminal workspace** | Built-in file tree sidebar, secret-guarded preview drawer, scrollable history, and read-only `/plan` | Single linear chat pane |
+| **Terminal workspace** | Built-in file tree sidebar with mouse drag-resize/copy/drop, secret-guarded preview drawer, scrollable history, read-only `/plan` flow canvas, and opt-in `OMK_PROGRESS_DIAGRAM=1` | Single linear chat pane |
 | **License & extensibility** | MIT-licensed TypeScript monorepo (`omk-ai`, `omk-agent-core`, `omk-protocol`, `omk-tui`, MCP, skills, extensions) | Often closed source or single-runtime |
 
 ```mermaid

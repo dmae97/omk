@@ -4,6 +4,7 @@ import { runAdaptOrchDoctorCli } from "./adaptorch-doctor-cli.ts";
 import { runCodexUltraCommand } from "./codex-ultra.ts";
 import { runDoctorProviderCli } from "./doctor-provider-cli.ts";
 import { runExploreCommand } from "./explore.ts";
+import { runHarnessDoctorCli } from "./harness-doctor-cli.ts";
 import { runOnboardDoctorCli } from "./onboard-doctor-cli.ts";
 import { runProviderAdoptCli } from "./provider-adopt-cli.ts";
 import { runProviderSyncCli } from "./provider-sync-cli.ts";
@@ -23,6 +24,7 @@ const COMMANDS: ReadonlyArray<(args: string[]) => CliOutcome | Promise<CliOutcom
 	runDoctorProviderCli,
 	runResourceDoctorCli,
 	runAdaptOrchDoctorCli,
+	runHarnessDoctorCli,
 	runOnboardDoctorCli,
 	runStatsCli,
 	runSdkSessionCli,

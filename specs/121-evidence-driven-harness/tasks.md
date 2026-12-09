@@ -111,7 +111,7 @@ code outside the approved scope.
 
 - [ ] H3 Resume smoke and ownership checks through existing Goal/Run contracts.
   > deps: H1
-  > first deliverable: H3a corpus delivered; opt-in resume preflight remains unimplemented
+  > first deliverable: H3a corpus and opt-in resume preflight (`OMK_GOAL_RESUME_PREFLIGHT=1`, `/goal resume --ack`, and the `getActiveChildCount` live detached child-process counter hook wired in `goal-controller.ts` and unified in `GoalResumePreflightSession`) are implemented in source; cross-platform process-kill runs remain pending
   > gate: no lost durable entry, duplicate effect, revived grant or silent unknown outcome; positive controls pass
 
 - [ ] H7 Adversarial and benign permission/receipt corpus.

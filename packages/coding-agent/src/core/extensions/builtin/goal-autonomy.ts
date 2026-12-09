@@ -8,7 +8,12 @@ import { takeToolTerminalCause } from "omk-agent-core";
 import { DurableGoalError, type DurableGoalSnapshot, nextDurableGoalTimestamp } from "../../durable-goal.ts";
 import type { DurableGoalStore } from "../../durable-goal-store.ts";
 import type { GoalAcceptance } from "../../goal-acceptance.ts";
-import type { GoalAutonomyBudget, GoalAutonomyInput, GoalAutonomyStopReason } from "../../goal-continuation.ts";
+import {
+	type GoalAutonomyBudget,
+	type GoalAutonomyInput,
+	type GoalAutonomyStopReason,
+	settledRunHasToolCall,
+} from "../../goal-continuation.ts";
 import type { ExtensionAPI, ExtensionContext } from "../types.ts";
 import { parseGoalBudget } from "./goal-budget-command.ts";
 import { GoalBudgetState } from "./goal-budget-state.ts";
@@ -67,6 +72,8 @@ export class GoalAutonomy {
 	private readonly revoked = new Set<string>();
 	/** Unknown side effects survive queued turns until the user explicitly resumes this goal instance. */
 	private readonly unknownOutcomes = new Set<string>();
+	/** In memory: a restart starts a fresh no-progress audit, like `/goal resume`. */
+	private readonly idleRounds = new Map<string, number>();
 
 	constructor(
 		omk: Pick<ExtensionAPI, "appendEntry"> & Partial<Pick<ExtensionAPI, "events">>,
@@ -126,6 +133,8 @@ export class GoalAutonomy {
 		const key = goalAutonomyKey(goal);
 		if (settledRunSideEffect(messages) === "unknown") this.unknownOutcomes.add(key);
 		const lastSideEffect = this.unknownOutcomes.has(key) ? "unknown" : "ok";
+		const idleRounds = settledRunHasToolCall(messages) ? 0 : (this.idleRounds.get(key) ?? 0) + 1;
+		this.idleRounds.set(key, idleRounds);
 		const spend = this.accountCost(
 			goal,
 			() => settledRunCostUsd(messages),
@@ -139,6 +148,7 @@ export class GoalAutonomy {
 			spentUsd: spend?.spentUsd,
 			lastSideEffect,
 			scopeChanged: this.pins.get(key) !== pin,
+			idleRounds,
 			nowMs,
 		};
 	}
@@ -260,6 +270,7 @@ export class GoalAutonomy {
 		const key = goalAutonomyKey(goal);
 		this.revoked.delete(key);
 		this.unknownOutcomes.delete(key);
+		this.idleRounds.delete(key);
 		this.pins.set(key, this.scopePin(goal));
 		this.omk.appendEntry(GOAL_AUTONOMY_ENTRY.resume, {
 			goalId: goal.ref.id,
@@ -270,11 +281,16 @@ export class GoalAutonomy {
 		// An unknown cost stays unknown: resuming never resets the spend to 0.
 	}
 
+	freshAudit(): void {
+		this.idleRounds.clear();
+	}
+
 	forget(goal: DurableGoalSnapshot): void {
 		const key = goalAutonomyKey(goal);
 		this.budgets.spend.delete(key);
 		this.pins.delete(key);
 		this.revoked.delete(key);
 		this.unknownOutcomes.delete(key);
+		this.idleRounds.delete(key);
 	}
 }

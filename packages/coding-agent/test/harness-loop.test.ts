@@ -2,6 +2,9 @@ import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { createDurableGoal } from "../src/core/durable-goal.ts";
+import { GoalAutonomy } from "../src/core/extensions/builtin/goal-autonomy.ts";
+import { GoalAcceptance } from "../src/core/goal-acceptance.ts";
 import { decideGoalContinuation } from "../src/core/goal-continuation.ts";
 import { detectIdenticalLoop } from "../src/core/identical-loop.ts";
 import { resolvePromptPreset } from "../src/core/prompt-preset.ts";
@@ -106,6 +109,35 @@ describe("goal continuation", () => {
 				hasQueuedMessages: false,
 			}),
 		).toEqual({ continue: false, reason: "round-limit" });
+	});
+
+	it("stops an autonomous goal after three consecutive rounds without a tool call", () => {
+		const input = (idleRounds: number) => ({
+			status: "active" as const,
+			completedRounds: 2,
+			maxRounds: 8,
+			hasQueuedMessages: false,
+			autonomy: { spentUsd: 0, lastSideEffect: "ok" as const, scopeChanged: false, nowMs: 0, idleRounds },
+		});
+		expect(decideGoalContinuation(input(2))).toEqual({ continue: true, reason: "active-goal" });
+		expect(decideGoalContinuation(input(3))).toEqual({ continue: false, reason: "no-progress" });
+		expect(decideGoalContinuation({ ...input(3), hasQueuedMessages: true })).toEqual({
+			continue: true,
+			reason: "queued",
+		});
+	});
+
+	it("counts idle rounds per goal, resets on a tool call, freshAudit, and /goal resume", () => {
+		const autonomy = new GoalAutonomy({ appendEntry: () => undefined }, new GoalAcceptance());
+		const goal = createDurableGoal({ id: "g", objective: "Ship it", maxRounds: 8, now: "2026-12-04T00:00:00.000Z" });
+		const text = [{ role: "assistant", content: [{ type: "text", text: "done" }] }];
+		const tool = [{ role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: {} }] }];
+		const idle = (messages: readonly unknown[]) => autonomy.observe(goal, messages, 0).idleRounds;
+		expect([idle(text), idle(text), idle(tool), idle(text)]).toEqual([1, 2, 0, 1]);
+		autonomy.freshAudit();
+		expect(idle(text)).toBe(1);
+		autonomy.resumed(goal);
+		expect(idle(text)).toBe(1);
 	});
 });
 

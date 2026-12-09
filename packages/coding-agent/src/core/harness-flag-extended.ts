@@ -1,0 +1,216 @@
+/**
+ * Global-only settings bridge for extended opt-in OMK harness flags beyond `HARNESS_FLAG_SPECS`.
+ *
+ * Precedence matches `harness-flag-settings.ts`: explicit environment variable >
+ * global `~/.omk/agent/settings.json` `harnessFlags` > default off. Project settings are ignored.
+ */
+
+import { HARNESS_FLAG_SPECS, type HarnessFlagSpec, parseHarnessFlagsSettings } from "./harness-flag-settings.ts";
+
+export type ShadowEnforceSetting = false | "shadow" | "enforce";
+export type DeliverableGuardSetting = false | true | "always";
+export type ProgressDiagramSetting = false | true | "compact" | "full";
+
+export interface ExtendedHarnessFlagsSettings {
+	readonly readDedup?: boolean;
+	readonly toolCircuitBreaker?: boolean;
+	readonly editOscillationGuard?: boolean;
+	readonly toolResultBudget?: boolean;
+	readonly goalResumePreflight?: boolean;
+	readonly subagentAdaptorch?: ShadowEnforceSetting;
+	readonly todoVerify?: boolean;
+	readonly deliverableGuard?: DeliverableGuardSetting;
+	readonly finishCheckExtraTurn?: boolean;
+	readonly finishCheckReverify?: boolean;
+	readonly progressDiagram?: ProgressDiagramSetting;
+}
+
+export type ExtendedHarnessFlagKey = keyof ExtendedHarnessFlagsSettings;
+type BooleanExtendedKey = Exclude<ExtendedHarnessFlagKey, "subagentAdaptorch" | "deliverableGuard" | "progressDiagram">;
+
+export type ExtendedHarnessFlagSpec =
+	| {
+			readonly key: BooleanExtendedKey;
+			readonly envVar: string;
+			readonly kind: "boolean";
+	  }
+	| {
+			readonly key: "subagentAdaptorch";
+			readonly envVar: string;
+			readonly kind: "shadow-enforce";
+	  }
+	| {
+			readonly key: "deliverableGuard";
+			readonly envVar: string;
+			readonly kind: "deliverable-guard";
+	  }
+	| {
+			readonly key: "progressDiagram";
+			readonly envVar: string;
+			readonly kind: "progress-diagram";
+	  };
+
+export type AnyHarnessFlagSpec = HarnessFlagSpec | ExtendedHarnessFlagSpec;
+
+export const EXTENDED_HARNESS_FLAG_SPECS: readonly ExtendedHarnessFlagSpec[] = Object.freeze([
+	{ key: "readDedup", envVar: "OMK_READ_DEDUP", kind: "boolean" },
+	{ key: "toolCircuitBreaker", envVar: "OMK_TOOL_CIRCUIT_BREAKER", kind: "boolean" },
+	{ key: "editOscillationGuard", envVar: "OMK_EDIT_OSCILLATION_GUARD", kind: "boolean" },
+	{ key: "toolResultBudget", envVar: "OMK_TOOL_RESULT_BUDGET", kind: "boolean" },
+	{ key: "goalResumePreflight", envVar: "OMK_GOAL_RESUME_PREFLIGHT", kind: "boolean" },
+	{ key: "subagentAdaptorch", envVar: "OMK_SUBAGENT_ADAPTORCH", kind: "shadow-enforce" },
+	{ key: "todoVerify", envVar: "OMK_TODO_VERIFY", kind: "boolean" },
+	{ key: "deliverableGuard", envVar: "OMK_DELIVERABLE_GUARD", kind: "deliverable-guard" },
+	{ key: "finishCheckExtraTurn", envVar: "OMK_FINISH_CHECK_EXTRA_TURN", kind: "boolean" },
+	{ key: "finishCheckReverify", envVar: "OMK_FINISH_CHECK_REVERIFY", kind: "boolean" },
+	{ key: "progressDiagram", envVar: "OMK_PROGRESS_DIAGRAM", kind: "progress-diagram" },
+]);
+
+export const ALL_HARNESS_FLAG_SPECS: readonly AnyHarnessFlagSpec[] = Object.freeze([
+	...HARNESS_FLAG_SPECS,
+	...EXTENDED_HARNESS_FLAG_SPECS,
+]);
+
+function parseShadowEnforce(value: unknown): ShadowEnforceSetting | undefined {
+	if (value === false || value === "off") return false;
+	if (value === "shadow") return "shadow";
+	if (value === true || value === "enforce" || value === "1") return "enforce";
+	return undefined;
+}
+
+function parseDeliverableGuard(value: unknown): DeliverableGuardSetting | undefined {
+	if (value === false || value === "off") return false;
+	if (value === true || value === "headless" || value === "1") return true;
+	if (value === "always") return "always";
+	return undefined;
+}
+
+function parseProgressDiagram(value: unknown): ProgressDiagramSetting | undefined {
+	if (value === false || value === "off") return false;
+	if (value === true || value === "1") return true;
+	if (value === "compact" || value === "full") return value;
+	return undefined;
+}
+
+/** Validate extended opt-in harness flags from untrusted JSON; unknown or invalid entries are dropped. */
+export function parseExtendedHarnessFlagsSettings(raw: unknown): ExtendedHarnessFlagsSettings {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+	const record = raw as Record<string, unknown>;
+	const out: { -readonly [K in ExtendedHarnessFlagKey]?: ExtendedHarnessFlagsSettings[K] } = {};
+	for (const spec of EXTENDED_HARNESS_FLAG_SPECS) {
+		const value = record[spec.key];
+		if (value === undefined) continue;
+		if (spec.kind === "shadow-enforce") {
+			const parsed = parseShadowEnforce(value);
+			if (parsed !== undefined) out.subagentAdaptorch = parsed;
+		} else if (spec.kind === "deliverable-guard") {
+			const parsed = parseDeliverableGuard(value);
+			if (parsed !== undefined) out.deliverableGuard = parsed;
+		} else if (spec.kind === "progress-diagram") {
+			const parsed = parseProgressDiagram(value);
+			if (parsed !== undefined) out.progressDiagram = parsed;
+		} else if (typeof value === "boolean") {
+			out[spec.key] = value;
+		}
+	}
+	return out;
+}
+
+function serializeExtendedValue(
+	spec: ExtendedHarnessFlagSpec,
+	value: ExtendedHarnessFlagsSettings[ExtendedHarnessFlagKey],
+): string | undefined {
+	if (spec.kind === "shadow-enforce") {
+		if (value === "shadow") return "shadow";
+		if (value === "enforce") return "enforce";
+		return undefined;
+	}
+	if (spec.kind === "deliverable-guard") {
+		if (value === "always") return "always";
+		return value === true ? "1" : undefined;
+	}
+	if (spec.kind === "progress-diagram") {
+		if (value === "compact") return "compact";
+		return value === true || value === "full" ? "1" : undefined;
+	}
+	return value === true ? "1" : undefined;
+}
+
+function serializeAnyValue(spec: AnyHarnessFlagSpec, rawMap: Record<string, unknown>): string | undefined {
+	if (spec.kind === "write-stale-guard") {
+		const value = rawMap[spec.key];
+		if (value === "shadow") return "shadow";
+		if (value === "enforce") return "1";
+		return undefined;
+	}
+	if (spec.kind === "shadow-enforce") {
+		const value = rawMap[spec.key];
+		if (value === "shadow") return "shadow";
+		if (value === "enforce") return "enforce";
+		return undefined;
+	}
+	if (spec.kind === "deliverable-guard") {
+		const value = rawMap[spec.key];
+		if (value === "always") return "always";
+		return value === true ? "1" : undefined;
+	}
+	if (spec.kind === "progress-diagram") {
+		const value = rawMap[spec.key];
+		if (value === "compact") return "compact";
+		return value === true || value === "full" ? "1" : undefined;
+	}
+	return rawMap[spec.key] === true ? "1" : undefined;
+}
+
+function hasExplicitEnv(env: NodeJS.ProcessEnv, name: string): boolean {
+	const raw = env[name];
+	return typeof raw === "string" && raw.trim().length > 0;
+}
+
+/** Pure derived env view applying extended global `harnessFlags` without mutating `baseEnv`. */
+export function resolveExtendedHarnessFlagEnv(
+	raw: unknown,
+	baseEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+	const parsed = parseExtendedHarnessFlagsSettings(raw);
+	let derived: NodeJS.ProcessEnv | undefined;
+	for (const spec of EXTENDED_HARNESS_FLAG_SPECS) {
+		if (hasExplicitEnv(baseEnv, spec.envVar)) continue;
+		const serialized = serializeExtendedValue(spec, parsed[spec.key]);
+		if (serialized === undefined) continue;
+		derived ??= { ...baseEnv };
+		derived[spec.envVar] = serialized;
+	}
+	return derived ?? baseEnv;
+}
+
+/** Apply extended global `harnessFlags` to unset slots of `targetEnv` (explicit env always wins). */
+export function applyExtendedGlobalHarnessFlagsToEnv(
+	raw: unknown,
+	targetEnv: NodeJS.ProcessEnv = process.env,
+): readonly string[] {
+	const parsed = parseExtendedHarnessFlagsSettings(raw);
+	const applied: string[] = [];
+	for (const spec of EXTENDED_HARNESS_FLAG_SPECS) {
+		if (hasExplicitEnv(targetEnv, spec.envVar)) continue;
+		const serialized = serializeExtendedValue(spec, parsed[spec.key]);
+		if (serialized === undefined) continue;
+		targetEnv[spec.envVar] = serialized;
+		applied.push(spec.envVar);
+	}
+	return applied;
+}
+
+/** Parse both core and extended global `harnessFlags` into one sanitized map of envVar -> serialized value. */
+export function resolveConfiguredGlobalHarnessFlagValues(raw: unknown): ReadonlyMap<string, string> {
+	const merged: Record<string, unknown> = {
+		...parseHarnessFlagsSettings(raw),
+		...parseExtendedHarnessFlagsSettings(raw),
+	};
+	const values = new Map<string, string>();
+	for (const spec of ALL_HARNESS_FLAG_SPECS) {
+		const serialized = serializeAnyValue(spec, merged);
+		if (serialized !== undefined) values.set(spec.envVar, serialized);
+	}
+	return values;
+}

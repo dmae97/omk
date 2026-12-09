@@ -2,21 +2,38 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentMessage } from "omk-agent-core";
-import type { ToolResultMessage } from "omk-ai";
+import { getModel, type ToolResultMessage } from "omk-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
+import { OVERFLOW_EMERGENCY_SHED_ENV } from "../src/core/compaction/emergency-shed.ts";
 import { COMPACT_MASK_STALE_ENV } from "../src/core/compaction/observation-masking.ts";
+import { EDIT_OSCILLATION_GUARD_ENV } from "../src/core/edit-oscillation-guard.ts";
 import { FILE_CHECKPOINTS_ENV } from "../src/core/file-checkpoint-types.ts";
+import { FRONTIER_HARNESS_ENV } from "../src/core/frontier-harness/index.ts";
 import { ModelRegistry } from "../src/core/model-registry.ts";
 import { createAgentSession } from "../src/core/sdk.ts";
 import { SessionManager } from "../src/core/session-manager.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
+import { TOOL_CIRCUIT_BREAKER_ENV } from "../src/core/tool-circuit-breaker.ts";
+import { TOOL_RESULT_BUDGET_ENV } from "../src/core/tool-result-budget.ts";
 import { EDIT_FUZZY_MATCH_ENV } from "../src/core/tools/edit-stage-match.ts";
 import { WRITE_STALE_GUARD_ENV } from "../src/core/tools/file-read-ledger.ts";
+import { READ_DEDUP_ENV } from "../src/core/tools/read-dedup.ts";
 
 let dir: string;
 let agentDir: string;
-const FLAG_KEYS = [EDIT_FUZZY_MATCH_ENV, WRITE_STALE_GUARD_ENV, COMPACT_MASK_STALE_ENV, FILE_CHECKPOINTS_ENV] as const;
+const FLAG_KEYS = [
+	EDIT_FUZZY_MATCH_ENV,
+	WRITE_STALE_GUARD_ENV,
+	COMPACT_MASK_STALE_ENV,
+	OVERFLOW_EMERGENCY_SHED_ENV,
+	FILE_CHECKPOINTS_ENV,
+	READ_DEDUP_ENV,
+	TOOL_CIRCUIT_BREAKER_ENV,
+	EDIT_OSCILLATION_GUARD_ENV,
+	TOOL_RESULT_BUDGET_ENV,
+	FRONTIER_HARNESS_ENV,
+] as const;
 const savedFlags = new Map<string, string | undefined>();
 
 beforeEach(() => {
@@ -160,6 +177,118 @@ describe("Real createAgentSession harness upgrades E2E", () => {
 			expect((toolResults[4].content[0] as { text: string }).text).toMatch(/^\[old tool output:/);
 			expect((toolResults[5].content[0] as { text: string }).text).toBe(body);
 			expect((toolResults[11].content[0] as { text: string }).text).toBe(body);
+		} finally {
+			session.dispose();
+		}
+	});
+
+	it("composes Round 1-3 harnesses end-to-end (read-dedup + masking sync, enforce guard, frontier prompt, breaker, oscillation, budget)", async () => {
+		process.env[EDIT_FUZZY_MATCH_ENV] = "1";
+		process.env[WRITE_STALE_GUARD_ENV] = "enforce";
+		process.env[COMPACT_MASK_STALE_ENV] = "1";
+		process.env[OVERFLOW_EMERGENCY_SHED_ENV] = "1";
+		process.env[FILE_CHECKPOINTS_ENV] = "1";
+		process.env[READ_DEDUP_ENV] = "1";
+		process.env[TOOL_CIRCUIT_BREAKER_ENV] = "1";
+		process.env[EDIT_OSCILLATION_GUARD_ENV] = "1";
+		process.env[TOOL_RESULT_BUDGET_ENV] = "1";
+		process.env[FRONTIER_HARNESS_ENV] = "1";
+
+		const target = join(dir, "large.ts");
+		const largeBody = Array.from({ length: 45 }, (_, i) => `export const line_${i} = "${"v".repeat(32)}";`).join(
+			"\n",
+		);
+		writeFileSync(target, largeBody);
+
+		const authStorage = AuthStorage.inMemory();
+		const modelRegistry = ModelRegistry.inMemory(authStorage);
+		const { session } = await createAgentSession({
+			cwd: dir,
+			agentDir,
+			model: getModel("anthropic", "claude-sonnet-4-5"),
+			authStorage,
+			modelRegistry,
+			settingsManager: SettingsManager.inMemory(),
+			sessionManager: SessionManager.inMemory(dir),
+		});
+		try {
+			await session.bindExtensions({});
+			const tools = new Map(session.agent.state.tools.map((t) => [t.name, t]));
+			const readTool = tools.get("read")!;
+
+			// 1. First read returns full body; immediate repeat returns compact dedup stub.
+			const r1 = await readTool.execute("read-1", { path: "large.ts" });
+			expect((r1.content[0] as { text: string }).text).toBe(largeBody);
+			const r2 = await readTool.execute("read-2", { path: "large.ts" });
+			expect((r2.content[0] as { text: string }).text).toContain("[Unchanged since prior read in this session:");
+
+			// 2. When outbound transformContext masks `read-1`, read-dedup auto-invalidates so the next read reprints immediately.
+			const msgs: AgentMessage[] = [
+				{
+					role: "assistant",
+					content: [{ type: "toolCall", id: "read-1", name: "read", arguments: { path: "large.ts" } }],
+					api: "anthropic-messages",
+					provider: "anthropic",
+					model: "claude-sonnet-4-5",
+					usage: {
+						input: 10,
+						output: 10,
+						cacheRead: 0,
+						cacheWrite: 0,
+						totalTokens: 20,
+						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+					},
+					stopReason: "toolUse",
+					timestamp: 99,
+				},
+				{
+					role: "toolResult",
+					toolCallId: "read-1",
+					toolName: "read",
+					content: [{ type: "text", text: largeBody }],
+					isError: false,
+					timestamp: 100,
+				},
+				...makePairedToolMessages(10, "trace line\n".repeat(40)),
+			];
+			const projected = await session.agent.transformContext!(msgs);
+			expect(((projected[1] as ToolResultMessage).content[0] as { text: string }).text).toMatch(
+				/^\[old tool output:/,
+			);
+
+			const r3 = await readTool.execute("read-3", { path: "large.ts" });
+			expect((r3.content[0] as { text: string }).text).toBe(largeBody);
+
+			// 3. Frontier harness prompt extension injects <frontier_harness family="claude"> alongside <model_preset>.
+			const startRes = await session.extensionRunner.emitBeforeAgentStart("test", undefined, "BASE", { cwd: dir });
+			expect(startRes?.systemPrompt).toContain('<frontier_harness family="claude">');
+
+			// 4. Circuit breaker opens after 4 failing calls to a non-core tool.
+			for (let i = 0; i < 4; i++) {
+				const decision = await session.extensionRunner.emitToolCall({
+					type: "tool_call",
+					toolCallId: `mcp-${i}`,
+					toolName: "mcp_flaky_fetch",
+					input: { n: i },
+				});
+				expect(decision?.block).not.toBe(true);
+				await session.extensionRunner.emitToolResult({
+					type: "tool_result",
+					toolCallId: `mcp-${i}`,
+					toolName: "mcp_flaky_fetch",
+					input: { n: i },
+					content: [{ type: "text", text: "502 upstream timeout" }],
+					isError: true,
+					details: undefined,
+				});
+			}
+			const blocked = await session.extensionRunner.emitToolCall({
+				type: "tool_call",
+				toolCallId: "mcp-4",
+				toolName: "mcp_flaky_fetch",
+				input: { n: 4 },
+			});
+			expect(blocked).toMatchObject({ block: true, reason: expect.stringContaining("circuit breaker open") });
 		} finally {
 			session.dispose();
 		}

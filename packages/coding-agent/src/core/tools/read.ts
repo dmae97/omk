@@ -9,6 +9,7 @@ import type { ToolDefinition } from "../extensions/types.ts";
 import { spillTruncatedOutput } from "./artifact-spill.ts";
 import { type FileReadLedger, resolveWriteStaleGuardMode } from "./file-read-ledger.ts";
 import { resolveReadPathAsync } from "./path-utils.ts";
+import { getSessionReadDedupCache, isReadDedupEnabled, ReadDedupCache } from "./read-dedup.ts";
 import { wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
 
@@ -23,6 +24,7 @@ export type ReadToolInput = Static<typeof readSchema>;
 export interface ReadToolDetails {
 	truncation?: TruncationResult;
 	fullOutputPath?: string;
+	deduplicated?: { readonly savedBytes: number; readonly sha256Prefix: string };
 }
 
 /**
@@ -52,6 +54,7 @@ export interface ReadToolOptions {
 	canReadPath?: (absolutePath: string) => boolean;
 	/** Spec 115: session-scoped read ledger for OMK_WRITE_STALE_GUARD. */
 	readLedger?: FileReadLedger;
+	readDedup?: ReadDedupCache;
 }
 
 function getNonVisionImageNote(model: Model<Api> | undefined): string | undefined {
@@ -67,6 +70,7 @@ export function createReadToolDefinition(
 ): ToolDefinition<typeof readSchema, ReadToolDetails | undefined> {
 	const autoResizeImages = options?.autoResizeImages ?? true;
 	const ops = options?.operations ?? defaultReadOperations;
+	let fallbackReadDedup: ReadDedupCache | undefined;
 	return {
 		name: "read",
 		label: "read",
@@ -75,7 +79,7 @@ export function createReadToolDefinition(
 		promptGuidelines: ["Use read to examine files instead of cat or sed."],
 		parameters: readSchema,
 		async execute(
-			_toolCallId,
+			toolCallId,
 			{ path, offset, limit }: { path: string; offset?: number; limit?: number },
 			signal?: AbortSignal,
 			_onUpdate?,
@@ -107,10 +111,12 @@ export function createReadToolDefinition(
 							const mimeType = ops.detectImageMimeType ? await ops.detectImageMimeType(absolutePath) : undefined;
 							let content: (TextContent | ImageContent)[];
 							let details: ReadToolDetails | undefined;
+							let readBuffer: Buffer | undefined;
 							const nonVisionImageNote = getNonVisionImageNote(ctx?.model);
 							if (mimeType) {
 								// Read image as binary.
 								const buffer = await ops.readFile(absolutePath);
+								readBuffer = buffer;
 								if (autoResizeImages) {
 									// Resize image if needed before sending it back to the model.
 									const resized = await resizeImage(buffer, mimeType);
@@ -139,6 +145,7 @@ export function createReadToolDefinition(
 							} else {
 								// Read text content.
 								const buffer = await ops.readFile(absolutePath);
+								readBuffer = buffer;
 								const textContent = buffer.toString("utf-8");
 								const allLines = textContent.split("\n");
 								const totalFileLines = allLines.length;
@@ -162,14 +169,17 @@ export function createReadToolDefinition(
 								// Apply truncation, respecting both line and byte limits.
 								const truncation = truncateHead(selectedContent);
 								let outputText: string;
+								let endLineDisplay: number;
+								let shouldSpill = false;
 								if (truncation.firstLineExceedsLimit) {
 									// First line alone exceeds the byte limit. Point the model at a bash fallback.
 									const firstLineSize = formatSize(Buffer.byteLength(allLines[startLine], "utf-8"));
 									outputText = `[Line ${startLineDisplay} is ${firstLineSize}, exceeds ${formatSize(DEFAULT_MAX_BYTES)} limit. Use bash: sed -n '${startLineDisplay}p' ${path} | head -c ${DEFAULT_MAX_BYTES}]`;
+									endLineDisplay = startLineDisplay;
 									details = { truncation };
 								} else if (truncation.truncated) {
 									// Truncation occurred. Build an actionable continuation notice.
-									const endLineDisplay = startLineDisplay + truncation.outputLines - 1;
+									endLineDisplay = startLineDisplay + truncation.outputLines - 1;
 									const nextOffset = endLineDisplay + 1;
 									outputText = truncation.content;
 									if (truncation.truncatedBy === "lines") {
@@ -177,6 +187,47 @@ export function createReadToolDefinition(
 									} else {
 										outputText += `\n\n[Showing lines ${startLineDisplay}-${endLineDisplay} of ${totalFileLines} (${formatSize(DEFAULT_MAX_BYTES)} limit). Use offset=${nextOffset} to continue.]`;
 									}
+									shouldSpill = true;
+									details = { truncation };
+								} else if (userLimitedLines !== undefined && startLine + userLimitedLines < allLines.length) {
+									// User-specified limit stopped early, but the file still has more content.
+									const remaining = allLines.length - (startLine + userLimitedLines);
+									const nextOffset = startLine + userLimitedLines + 1;
+									endLineDisplay = Math.max(startLineDisplay, startLine + userLimitedLines);
+									outputText = `${truncation.content}\n\n[${remaining} more lines in file. Use offset=${nextOffset} to continue.]`;
+								} else {
+									// No truncation and no remaining user-limited content.
+									endLineDisplay = totalFileLines;
+									outputText = truncation.content;
+								}
+								let stubbed = false;
+								if (!options?.operations && isReadDedupEnabled()) {
+									let dedupCache = options?.readDedup;
+									if (!dedupCache) {
+										fallbackReadDedup ??= new ReadDedupCache();
+										dedupCache = getSessionReadDedupCache(ctx?.sessionManager, fallbackReadDedup);
+									}
+									const decision = dedupCache.evaluate({
+										absolutePath,
+										displayPath: path,
+										fileBytes: buffer,
+										outputText,
+										startLine: startLineDisplay,
+										endLine: endLineDisplay,
+										truncated: truncation.truncated,
+										toolCallId,
+										session: ctx?.sessionManager,
+									});
+									if (decision.kind === "stub") {
+										outputText = decision.text;
+										details = {
+											...(details ?? {}),
+											deduplicated: { savedBytes: decision.savedBytes, sha256Prefix: decision.sha256Prefix },
+										};
+										stubbed = true;
+									}
+								}
+								if (shouldSpill && !stubbed) {
 									const spilled = spillTruncatedOutput({
 										kind: "read",
 										preview: outputText,
@@ -186,21 +237,14 @@ export function createReadToolDefinition(
 									});
 									outputText = spilled.preview;
 									details = { truncation, fullOutputPath: spilled.path };
-								} else if (userLimitedLines !== undefined && startLine + userLimitedLines < allLines.length) {
-									// User-specified limit stopped early, but the file still has more content.
-									const remaining = allLines.length - (startLine + userLimitedLines);
-									const nextOffset = startLine + userLimitedLines + 1;
-									outputText = `${truncation.content}\n\n[${remaining} more lines in file. Use offset=${nextOffset} to continue.]`;
-								} else {
-									// No truncation and no remaining user-limited content.
-									outputText = truncation.content;
 								}
 								content = [{ type: "text", text: outputText }];
 							}
 
 							if (aborted) return;
 							if (!options?.operations && options?.readLedger && resolveWriteStaleGuardMode() !== "off") {
-								await options.readLedger.recordDiskFile(absolutePath);
+								if (readBuffer) options.readLedger.recordBytes(absolutePath, readBuffer);
+								else await options.readLedger.recordDiskFile(absolutePath);
 								if (aborted) return;
 							}
 							signal?.removeEventListener("abort", onAbort);

@@ -1,4 +1,5 @@
 import { type Component, type Focusable, Key, matchesKey } from "omk-tui";
+import type { FilesSidebarDragVisual, FilesSidebarToast } from "./files-sidebar-drag.ts";
 import { computePreviewDrawerLayout, type FilesSidebarModel } from "./files-sidebar-model.ts";
 import { renderCollapsedFilesRail, renderOpenFilesSidebar } from "./files-sidebar-render.ts";
 
@@ -8,6 +9,8 @@ export interface FilesSidebarCallbacks {
 	readonly onInsertPath: (relPath: string) => void;
 	readonly onReturnFocus: () => void;
 	readonly onToggleMode: () => void;
+	readonly getDragVisual?: () => FilesSidebarDragVisual;
+	readonly getToast?: () => FilesSidebarToast | null;
 }
 
 export class FilesSidebarComponent implements Component, Focusable {
@@ -195,8 +198,16 @@ export class FilesSidebarComponent implements Component, Focusable {
 		const mode = this.model.getMode();
 		if (mode === "hidden" || width < 2) return [];
 		if (mode === "collapsed" || width <= 4) return renderCollapsedFilesRail(width, height, this.focused);
-		return renderOpenFilesSidebar(this.model, this.focused, width, height, (rows) => {
-			this.lastTreeViewportRows = rows;
-		});
+		return renderOpenFilesSidebar(
+			this.model,
+			this.focused,
+			width,
+			height,
+			(rows) => {
+				this.lastTreeViewportRows = rows;
+			},
+			this.cb.getDragVisual?.(),
+			this.cb.getToast?.(),
+		);
 	}
 }

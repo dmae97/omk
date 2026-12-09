@@ -25,6 +25,11 @@ describe("DeepSeek harness model boundary", () => {
 		{ provider: "opencode-go", id: "deepseek-v4.1-flash" },
 		{ provider: "nvidia", id: "deepseek-ai/deepseek-v3.2" },
 		{ provider: "custom", id: "DeepSeek-R1-Distill-Qwen-32B" },
+		{ provider: "amazon-bedrock", id: "deepseek.v3-v1:0" },
+		{ provider: "amazon-bedrock", id: "us.deepseek.v3.2" },
+		{ provider: "amazon-bedrock", id: "global.deepseek.r1-v1:0" },
+		{ provider: "fireworks", id: "accounts/fireworks/routers/deepseek-flash-latest" },
+		{ provider: "openrouter", id: "~deepseek/deepseek-v4.1-flash:free" },
 	])("selects known DeepSeek identities: %j", (candidate) => {
 		expect(isDeepSeekHarnessModel(candidate)).toBe(true);
 	});

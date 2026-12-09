@@ -3,7 +3,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createDurableGoal } from "../src/core/durable-goal.ts";
+import { computeDurableGoalGeneration, createDurableGoal } from "../src/core/durable-goal.ts";
+import { GoalAcceptance } from "../src/core/goal-acceptance.ts";
+import { runGoalLifecyclePreflight } from "../src/core/goal-resume-ack.ts";
 import {
 	collectUnresolvedUnknownSideEffects,
 	GOAL_RESUME_PREFLIGHT_SNAPSHOT_ENTRY,
@@ -11,6 +13,7 @@ import {
 	recoverPersistedPreflightSnapshot,
 } from "../src/core/goal-resume-preflight-session.ts";
 import { goalKeyOf } from "../src/core/goal-verification.ts";
+import { getTrackedDetachedChildCount, trackDetachedChildPid, untrackDetachedChildPid } from "../src/utils/shell.ts";
 
 const NOW = "2026-12-07T00:00:00.000Z";
 
@@ -171,5 +174,81 @@ describe("GoalResumePreflightSession persistence & runtime signals", () => {
 			undefined,
 		);
 		expect(entries).toEqual([]);
+	});
+
+	it("forwards acknowledged and receiptMatches through beforeLifecycle while keeping lingering children hard-blocked", async () => {
+		vi.stubEnv("OMK_GOAL_RESUME_PREFLIGHT", "1");
+		const cwd = await gitRepo();
+		const base = createDurableGoal({ id: "g-ack", objective: "unified ack", maxRounds: 3, now: NOW });
+		const generation = computeDurableGoalGeneration(base);
+		const goal = {
+			...base,
+			evidence: [{ id: "rec-1", digest: "d-1", capturedAt: NOW, goalGeneration: generation }],
+		};
+		const entries: CustomEntry[] = [];
+		const omk = {
+			getActiveTools: () => ["read"],
+			appendEntry: (customType: string, data?: unknown) => entries.push({ type: "custom", customType, data }),
+		};
+		const ctx = { cwd, model: { id: "m1" }, sessionManager: { getBranch: () => entries } };
+		const acceptance = { approvedCommand: () => undefined, requiredTools: () => [] };
+
+		const fakePid = 999_992;
+		trackDetachedChildPid(fakePid);
+		try {
+			const session = new GoalResumePreflightSession({ getActiveChildCount: getTrackedDetachedChildCount });
+			session.beforeLifecycle("pause", goal, ctx, omk, acceptance, undefined);
+			await writeFile(join(cwd, "README.md"), "drifted\n");
+
+			// Even with acknowledged: true and matching receipt, a lingering child still hard-blocks.
+			expect(() =>
+				session.beforeLifecycle("resume", goal, ctx, omk, acceptance, undefined, {
+					acknowledged: true,
+					receiptMatches: () => true,
+				}),
+			).toThrow(/lingering-child-process/);
+
+			untrackDetachedChildPid(fakePid);
+
+			// Stale receipt remains a hard blocker even with acknowledged: true.
+			expect(() =>
+				session.beforeLifecycle("resume", goal, ctx, omk, acceptance, undefined, {
+					acknowledged: true,
+					receiptMatches: () => false,
+				}),
+			).toThrow(/stale-receipt/);
+
+			// Matching receipt + acknowledged: true downgrades workspace-drifted to advisory and clears snapshot.
+			const report = session.beforeLifecycle("resume", goal, ctx, omk, acceptance, undefined, {
+				acknowledged: true,
+				receiptMatches: (id, digest) => id === "rec-1" && digest === "d-1",
+			});
+			expect(report).toContain("[advisory] workspace-drifted");
+			expect(recoverPersistedPreflightSnapshot(entries, goalKeyOf(goal))).toBeUndefined();
+		} finally {
+			untrackDetachedChildPid(fakePid);
+		}
+	});
+
+	it("runGoalLifecyclePreflight delegates to session hooks (active children & unknown side effects)", async () => {
+		vi.stubEnv("OMK_GOAL_RESUME_PREFLIGHT", "1");
+		const cwd = await gitRepo();
+		const goal = createDurableGoal({ id: "g-delegate", objective: "delegate hooks", maxRounds: 3, now: NOW });
+		const session = new GoalResumePreflightSession({
+			getActiveChildCount: () => 1,
+			getUnknownSideEffectIds: () => ["hook-effect-1"],
+		});
+		const ctx = { cwd, model: { id: "m1" }, sessionManager: { getBranch: () => [] } };
+		const omk = { getActiveTools: () => ["read"] };
+		const acceptance = new GoalAcceptance();
+
+		expect(() => runGoalLifecyclePreflight(session, "resume", false, goal, ctx, omk, acceptance, undefined)).toThrow(
+			/unknown-side-effect[\s\S]*lingering-child-process/,
+		);
+
+		// --ack downgrades unknown-side-effect, but lingering-child-process still hard-blocks.
+		expect(() => runGoalLifecyclePreflight(session, "resume", true, goal, ctx, omk, acceptance, undefined)).toThrow(
+			/lingering-child-process/,
+		);
 	});
 });

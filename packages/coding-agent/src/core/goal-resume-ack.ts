@@ -9,31 +9,9 @@ import { parseDurableGoalCheckpointCommand } from "./durable-goal-checkpoint.ts"
 import type { DurableGoalStore } from "./durable-goal-store.ts";
 import type { GoalAcceptance } from "./goal-acceptance.ts";
 import { deleteGoalRecallFiles } from "./goal-output-recall.ts";
-import {
-	assertGoalResumePreflight,
-	formatResumePreflightReport,
-	goalResumePreflightEnabled,
-	type ResumePreflightPriorState,
-} from "./goal-resume-preflight.ts";
-import {
-	collectUnresolvedUnknownSideEffects,
-	type GoalResumePreflightSession,
-	recoverPersistedPreflightSnapshot,
-} from "./goal-resume-preflight-session.ts";
-import { captureGoalWorkspace, goalKeyOf } from "./goal-verification.ts";
+import type { GoalResumePreflightSession } from "./goal-resume-preflight-session.ts";
 
 export type GoalLifecycleKind = "pause" | "resume" | "complete" | "clear";
-
-const localSnapshots = new WeakMap<GoalResumePreflightSession, Map<string, ResumePreflightPriorState>>();
-
-function snapshotMapFor(session: GoalResumePreflightSession): Map<string, ResumePreflightPriorState> {
-	let map = localSnapshots.get(session);
-	if (!map) {
-		map = new Map();
-		localSnapshots.set(session, map);
-	}
-	return map;
-}
 
 export function parseGoalLifecycleCommand(
 	text: string,
@@ -75,53 +53,10 @@ export function runGoalLifecyclePreflight(
 	acceptance: GoalAcceptance,
 	autonomy: AckPreflightAutonomy | undefined,
 ): string | undefined {
-	const key = goalKeyOf(goal);
-	if (kind === "clear") {
-		snapshotMapFor(session).delete(key);
-		return session.beforeLifecycle(kind, goal, ctx, omk, acceptance, autonomy);
-	}
-	if (kind === "pause") {
-		if (goalResumePreflightEnabled()) {
-			const workspace = captureGoalWorkspace(ctx.cwd);
-			snapshotMapFor(session).set(key, {
-				workspaceSha256: workspace.completeness === "complete" ? workspace.sha256 : undefined,
-				expectedModelId: ctx.model?.id,
-				hadApprovedSmokeCommand: acceptance.approvedCommand(goal) !== undefined,
-			});
-		}
-		return session.beforeLifecycle(kind, goal, ctx, omk, acceptance, autonomy);
-	}
-	if (kind !== "resume" || !goalResumePreflightEnabled()) {
-		return session.beforeLifecycle(kind, goal, ctx, omk, acceptance, autonomy);
-	}
-	const entries = (ctx.sessionManager?.getBranch?.() ?? ctx.sessionManager?.getEntries?.() ?? []) as readonly {
-		readonly type?: string;
-		readonly customType?: string;
-		readonly data?: unknown;
-	}[];
-	const saved = snapshotMapFor(session).get(key) ?? recoverPersistedPreflightSnapshot(entries, key);
-	const unknownSideEffectIds = collectUnresolvedUnknownSideEffects(entries, goal);
-	const report = assertGoalResumePreflight({
-		goal,
-		cwd: ctx.cwd,
-		currentApprovedCommand: acceptance.approvedCommand(goal),
-		prior: {
-			...saved,
-			requiredTools: acceptance.requiredTools(goal),
-			approvalRevoked: autonomy?.isRevoked(goal) === true,
-			receiptIds: goal.evidence,
-		},
-		availableTools: omk.getActiveTools?.(),
-		activeModelId: ctx.model?.id,
-		unknownSideEffectIds,
-		receiptMatches: (receiptId, digest) => acceptance.receiptMatches(goal, ctx.cwd, receiptId, digest),
+	return session.beforeLifecycle(kind, goal, ctx, omk, acceptance, autonomy, {
 		acknowledged,
+		receiptMatches: (receiptId, digest) => acceptance.receiptMatches(goal, ctx.cwd, receiptId, digest),
 	});
-	if (report) {
-		snapshotMapFor(session).delete(key);
-		session.beforeLifecycle("clear", goal, ctx, omk, acceptance, autonomy);
-	}
-	return report && report.findings.length > 0 ? formatResumePreflightReport(report) : undefined;
 }
 
 export async function executeGoalLifecycleCommand(params: {

@@ -1,7 +1,9 @@
+import { basename } from "node:path";
 import { truncateToWidth, visibleWidth } from "omk-tui";
 import { formatCompactSize } from "../../../core/repo-files-fs.ts";
 import { singleLineDisplayText } from "../../../utils/display-text.ts";
 import { theme } from "../theme/theme.ts";
+import type { FilesSidebarDragVisual, FilesSidebarToast } from "./files-sidebar-drag.ts";
 import type { FilesSidebarModel, VisibleTreeRow } from "./files-sidebar-model.ts";
 
 export function fitPad(text: string, width: number): string {
@@ -23,7 +25,35 @@ export function renderCollapsedFilesRail(width: number, height: number, focused:
 	return lines;
 }
 
-export function renderFilesContextualHints(model: FilesSidebarModel, focused: boolean): [string, string] {
+export function formatCopyToast(
+	outcome: "optimistic" | "failed",
+	text: string,
+): { kind: "ok" | "error"; message: string } {
+	if (outcome === "failed") return { kind: "error", message: "! Copy failed" };
+	const clean = text.replace(/\s+/g, " ").trim();
+	const snippet = clean.length > 16 ? `${clean.slice(0, 15)}…` : clean;
+	return { kind: "ok", message: `✓ Copied "${snippet}"` };
+}
+
+export function renderFilesContextualHints(
+	model: FilesSidebarModel,
+	focused: boolean,
+	dragVisual?: FilesSidebarDragVisual,
+	toast?: FilesSidebarToast | null,
+): [string, string] {
+	if (dragVisual?.kind === "resizing") {
+		return [theme.fg("accent", `↔ Width ${dragVisual.width} cols`), theme.fg("dim", "Drag │ left/right · release")];
+	}
+	if (dragVisual?.kind === "dragging-drop") {
+		const name = singleLineDisplayText(basename(dragVisual.entryPath) || dragVisual.entryPath);
+		return [theme.fg("accent", `↦ Drop ${name} → prompt`), theme.fg("dim", "Release to insert · drag back")];
+	}
+	if (toast) {
+		return [
+			theme.fg(toast.kind === "ok" ? "success" : "error", singleLineDisplayText(toast.message)),
+			theme.fg("dim", "/files <q> · drag │/file"),
+		];
+	}
 	const trunc = model.getTruncationStatus();
 	if (trunc.truncated) {
 		const line1 = theme.fg("warning", trunc.label);
@@ -32,23 +62,29 @@ export function renderFilesContextualHints(model: FilesSidebarModel, focused: bo
 			: theme.fg("dim", "/ filter or open subfolder");
 		return [line1, line2];
 	}
-	if (!focused) return [theme.fg("dim", "Alt+E browse · ^B hide"), theme.fg("dim", "/files <q> · click row")];
+	if (!focused) return [theme.fg("dim", "Alt+E browse · ^B hide"), theme.fg("dim", "/files <q> · drag │/file")];
 	if (model.isFiltering())
 		return [theme.fg("muted", "↑↓ pick · ⏎ view · Tab @"), theme.fg("dim", "Type query · Esc clear")];
 	if (model.getPreview()) return [theme.fg("muted", "↑↓ scroll · ⏎/@ insert"), theme.fg("dim", "PgUp/Dn · Esc close")];
 	return [theme.fg("muted", "⏎ open · Space/@ ins"), theme.fg("dim", "/ find · . dot · Esc back")];
 }
 
-export function renderFilesTreeRow(row: VisibleTreeRow, inner: number): string {
-	const lead = row.selected ? theme.fg("accent", "┃") : " ";
+export function renderFilesTreeRow(row: VisibleTreeRow, inner: number, dragging = false): string {
+	const lead = dragging ? theme.fg("accent", "↦") : row.selected ? theme.fg("accent", "┃") : " ";
 	const guides = row.depth > 0 ? theme.fg("borderMuted", "│ ".repeat(Math.min(row.depth, 5))) : "";
 	const chev = row.entry.kind === "dir" ? theme.fg("dim", row.expanded ? "▾" : "▸") : theme.fg("dim", "·");
 	const glyph = row.entry.kind === "dir" ? theme.fg("warning", "▣") : theme.fg("dim", "▫");
 	const label = singleLineDisplayText(row.isSearchHit ? row.entry.path : row.entry.name);
-	const nameStyled = row.selected ? theme.bold(theme.fg("text", label)) : theme.fg("muted", label);
+	const nameStyled = dragging
+		? theme.bold(theme.fg("accent", label))
+		: row.selected
+			? theme.bold(theme.fg("text", label))
+			: theme.fg("muted", label);
 
 	let suffix = "";
-	if (row.selected) {
+	if (dragging) {
+		suffix = ` ${theme.fg("accent", "→")}`;
+	} else if (row.selected) {
 		suffix = ` ${theme.fg("accent", "@")}`;
 	} else if (!row.isSearchHit && row.entry.kind === "file" && row.entry.size > 0 && inner >= 24) {
 		suffix = ` ${theme.fg("dim", formatCompactSize(row.entry.size))}`;
@@ -63,9 +99,12 @@ export function renderOpenFilesSidebar(
 	width: number,
 	height: number,
 	onViewportRows: (rows: number) => void,
+	dragVisual?: FilesSidebarDragVisual,
+	toast?: FilesSidebarToast | null,
 ): string[] {
-	const borderRole = focused ? "border" : "borderMuted";
-	const sep = theme.fg(borderRole, "│");
+	const borderRole = dragVisual && dragVisual.kind !== "idle" ? "accent" : focused ? "border" : "borderMuted";
+	const sepGlyph = dragVisual?.kind === "resizing" ? "┃" : dragVisual?.kind === "dragging-drop" ? "⇒" : "│";
+	const sep = theme.fg(borderRole, sepGlyph);
 	const inner = Math.max(4, width - 1);
 	const rule = `${theme.fg("borderMuted", "─".repeat(inner))}${theme.fg(borderRole, "┤")}`;
 	const lines: string[] = [];
@@ -120,12 +159,13 @@ export function renderOpenFilesSidebar(
 			for (let i = 1; i < bodyRows; i++) lines.push(`${" ".repeat(inner)}${sep}`);
 		}
 	} else {
-		for (const row of slice) lines.push(`${renderFilesTreeRow(row, inner)}${sep}`);
+		const draggedPath = dragVisual?.kind === "dragging-drop" ? dragVisual.entryPath : undefined;
+		for (const row of slice) lines.push(`${renderFilesTreeRow(row, inner, draggedPath === row.entry.path)}${sep}`);
 		for (let i = slice.length; i < bodyRows; i++) lines.push(`${" ".repeat(inner)}${sep}`);
 	}
 
 	lines.push(rule);
-	const [hint1, hint2] = renderFilesContextualHints(model, focused);
+	const [hint1, hint2] = renderFilesContextualHints(model, focused, dragVisual, toast);
 	lines.push(`${fitPad(` ${hint1}`, inner)}${sep}`);
 	lines.push(`${fitPad(` ${hint2}`, inner)}${sep}`);
 	return lines;

@@ -358,7 +358,10 @@ describe("G5: the model cannot raise maxRounds or the budget", () => {
 			await h.settle([
 				{
 					role: "assistant",
-					content: [{ type: "text", text: "/goal budget 1000" }],
+					content: [
+						{ type: "text", text: "/goal budget 1000" },
+						{ type: "toolCall", id: `c${i}`, name: "read", arguments: {} },
+					],
 					usage: { cost: { total: 0.001 } },
 				},
 			]);
@@ -454,5 +457,21 @@ describe("G8: resume and fail-closed", () => {
 		h.context.idle = false;
 		await h.goal("resume");
 		expect(h.messages).toEqual([]);
+	});
+
+	it("stops auto-continuing after 3 no-tool-call rounds without pausing; a user prompt resets the audit", async () => {
+		const cwd = repo();
+		const h = harness(cwd);
+		await create(cwd, 8);
+		await h.settle([assistant(0.01)]);
+		await h.settle([assistant(0.01)]);
+		await h.settle([assistant(0.01)]);
+		expect(h.messages).toHaveLength(2);
+		expect((await store(cwd).current())?.status).toBe("active");
+		expect(h.notifications.at(-1)).toContain("3 rounds in a row made no tool call");
+
+		await h.input("try again", undefined, "interactive");
+		await h.settle([assistant(0.01)]);
+		expect(h.messages).toHaveLength(3);
 	});
 });

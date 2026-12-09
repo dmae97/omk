@@ -2026,12 +2026,15 @@ export class InteractiveMode {
 	private setWorkingVisible(visible: boolean): void {
 		this.workingVisible = visible;
 		if (!visible) {
-			this.stopWorkingLoader();
+			if (this.loadingAnimation) {
+				this.loadingAnimation.stop();
+				this.statusContainer.removeChild(this.loadingAnimation);
+				this.loadingAnimation = undefined;
+			}
 			this.ui.requestRender();
 			return;
 		}
-		if (this.session.isStreaming && !this.loadingAnimation) {
-			this.statusContainer.clear();
+		if (this.session.isStreaming && !this.loadingAnimation && !this.autoCompactionLoader && !this.retryLoader) {
 			this.loadingAnimation = this.createWorkingLoader();
 			this.statusContainer.addChild(this.loadingAnimation);
 		}
@@ -2067,15 +2070,14 @@ export class InteractiveMode {
 		options?: ExtensionWidgetOptions,
 	): void {
 		const placement = options?.placement ?? "aboveEditor";
-		const removeExisting = (map: Map<string, Component & { dispose?(): void }>) => {
-			map.get(key)?.dispose?.();
-			map.delete(key);
-		};
-
-		removeExisting(this.extensionWidgetsAbove);
-		removeExisting(this.extensionWidgetsBelow);
+		const targetMap = placement === "belowEditor" ? this.extensionWidgetsBelow : this.extensionWidgetsAbove;
+		const otherMap = placement === "belowEditor" ? this.extensionWidgetsAbove : this.extensionWidgetsBelow;
+		otherMap.get(key)?.dispose?.();
+		otherMap.delete(key);
+		targetMap.get(key)?.dispose?.();
 
 		if (content === undefined) {
+			targetMap.delete(key);
 			this.renderWidgets();
 			return;
 		}
@@ -2097,7 +2099,6 @@ export class InteractiveMode {
 			component = guardExtensionRender(content(this.ui, theme));
 		}
 
-		const targetMap = placement === "belowEditor" ? this.extensionWidgetsBelow : this.extensionWidgetsAbove;
 		targetMap.set(key, component);
 		this.renderWidgets();
 	}
@@ -2286,7 +2287,7 @@ export class InteractiveMode {
 			setWorkingMessage: (message) => {
 				this.workingMessage = message;
 				if (this.loadingAnimation) {
-					this.loadingAnimation.setMessage(message ?? this.defaultWorkingMessage);
+					this.loadingAnimation.setMessage(this.getWorkingLoaderMessage());
 				}
 			},
 			setWorkingVisible: (visible) => this.setWorkingVisible(visible),

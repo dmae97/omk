@@ -7,17 +7,25 @@ export const FRONTIER_HARNESS_ENV = "OMK_FRONTIER_HARNESS";
 export const FRONTIER_HARNESS_RUN_LOG = "frontier-harness";
 export const FRONTIER_PLAYBOOK_MAX_APPEND_CHARS = 24_000;
 
+export type FrontierEcosystem = "paid-frontier" | "china";
+
+export type FrontierModelTier = "flagship" | "coding" | "reasoning" | "fast";
+
 export const FRONTIER_FAMILIES = [
 	"claude",
 	"openai-codex",
 	"gemini",
-	"deepseek",
 	"grok",
 	"devin",
+	"mistral",
+	"deepseek",
 	"kimi",
 	"glm",
 	"qwen",
 	"minimax",
+	"mimo",
+	"seed",
+	"stepfun",
 ] as const;
 
 export type FrontierFamilyId = (typeof FRONTIER_FAMILIES)[number];
@@ -47,6 +55,7 @@ export interface FrontierPruningPolicy {
 
 export interface FrontierHarnessProfile {
 	readonly id: FrontierFamilyId;
+	readonly ecosystem: FrontierEcosystem;
 	readonly label: string;
 	/** Optional `~/.omk/agent/<playbookFilename>` operator overlay loaded when flag is on. */
 	readonly playbookFilename: string;
@@ -63,6 +72,7 @@ export interface FrontierHarnessProfile {
 
 export interface FrontierProjectionStats {
 	readonly family: FrontierFamilyId | null;
+	readonly tier?: FrontierModelTier;
 	readonly prunedCount: number;
 	readonly savedCodePoints: number;
 }

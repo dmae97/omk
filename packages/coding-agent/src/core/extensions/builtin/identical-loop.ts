@@ -1,11 +1,13 @@
 import type { LoopDetection } from "../../identical-loop.ts";
 import {
 	detectProgressStall,
+	isBashLikeTool,
 	isFileMutatingTool,
 	normalizeErrorSummary,
 	PROGRESS_STALL_LOW_BUDGET_FRACTION,
 	PROGRESS_STALL_STEER_EVERY,
 	PROGRESS_STALL_WINDOW,
+	type ProgressStallDetection,
 	type StallRecord,
 	trimStallRecords,
 } from "../../progress-stall.ts";
@@ -43,6 +45,26 @@ export default function identicalLoop(omk: ExtensionAPI, options: IdenticalLoopO
 		finishCheckActive = (data as { active?: unknown } | undefined)?.active === true;
 	});
 
+	const maybeEmitStallSteer = (detection: ProgressStallDetection): void => {
+		if (detection.kind !== "steer") return;
+		if (finishCheckActive || isProgressStallSteerSuppressed()) return;
+		if (callsSinceSteer < PROGRESS_STALL_STEER_EVERY) return;
+		callsSinceSteer = 0;
+
+		const remaining = remainingBudgetFraction();
+		const lowBudget = remaining !== undefined && remaining < PROGRESS_STALL_LOW_BUDGET_FRACTION;
+		const content = lowBudget
+			? `No progress for ${detection.noProgressCalls} tool calls (${detection.similarCount} similar ${detection.toolName} approaches). Save best state, run verification, and finish.`
+			: `You have tried ${detection.similarCount} similar approaches without progress: summarize what failed and pick a materially different approach.`;
+
+		omk.sendMessage({
+			customType: "progress-stall",
+			content,
+			display: true,
+			details: { ...detection, remainingBudgetFraction: remaining, lowBudget },
+		});
+	};
+
 	omk.on("session_start", () => {
 		records.length = 0;
 		pendingById.clear();
@@ -67,6 +89,11 @@ export default function identicalLoop(omk: ExtensionAPI, options: IdenticalLoopO
 		const index = records.lastIndexOf(pending);
 		if (index < 0) return;
 		records[index] = { ...pending, fileMutated, errorSummary };
+		// Non-bash recurring normalized errors are only observable once tool_result carries errorSummary.
+		if (errorSummary && !isBashLikeTool(event.toolName)) {
+			const detection = detectProgressStall(records.slice(0, index + 1));
+			if (detection) maybeEmitStallSteer(detection);
+		}
 	});
 	omk.on("tool_call", (event) => {
 		const record: StallRecord = { toolName: event.toolName, args: event.input };
@@ -100,23 +127,7 @@ export default function identicalLoop(omk: ExtensionAPI, options: IdenticalLoopO
 		}
 
 		// Near-duplicate / no-progress: steer only (never block). Exact stop stays active above.
-		if (detection.kind !== "steer") return undefined;
-		if (finishCheckActive || isProgressStallSteerSuppressed()) return undefined;
-		if (callsSinceSteer < PROGRESS_STALL_STEER_EVERY) return undefined;
-		callsSinceSteer = 0;
-
-		const remaining = remainingBudgetFraction();
-		const lowBudget = remaining !== undefined && remaining < PROGRESS_STALL_LOW_BUDGET_FRACTION;
-		const content = lowBudget
-			? `No progress for ${detection.noProgressCalls} tool calls (${detection.similarCount} similar ${detection.toolName} approaches). Save best state, run verification, and finish.`
-			: `You have tried ${detection.similarCount} similar approaches without progress: summarize what failed and pick a materially different approach.`;
-
-		omk.sendMessage({
-			customType: "progress-stall",
-			content,
-			display: true,
-			details: { ...detection, remainingBudgetFraction: remaining, lowBudget },
-		});
+		maybeEmitStallSteer(detection);
 		return undefined;
 	});
 }

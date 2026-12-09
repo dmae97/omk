@@ -1,8 +1,10 @@
+import { basename } from "node:path";
 import type { Component, TUI } from "omk-tui";
 import type { SettingsManager } from "../../core/settings-manager.ts";
 import { setupChatWheelScroll } from "./components/chat-wheel-scroll.ts";
 import { FilePreviewDrawerComponent } from "./components/file-preview-drawer.ts";
 import { FilesSidebarComponent } from "./components/files-sidebar.ts";
+import { createFilesSidebarToastStore, type FilesSidebarDragVisual } from "./components/files-sidebar-drag.ts";
 import {
 	FILES_SIDEBAR_MIN_COLS,
 	FILES_SIDEBAR_MIN_ROWS,
@@ -13,6 +15,7 @@ import {
 	filesSidebarGutterWidth,
 } from "./components/files-sidebar-model.ts";
 import { enableDefaultProcessMouseMode, setProcessMouseMode } from "./components/files-sidebar-mouse.ts";
+import { formatCopyToast } from "./components/files-sidebar-render.ts";
 import { attachTuiMouseRouting, setupTuiDragSelection } from "./components/tui-drag-selection.ts";
 import { dispatchFilesCommand, dispatchTodosCommand } from "./todos-visibility.ts";
 
@@ -67,9 +70,13 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 		ui.requestRender();
 	};
 
+	const toastStore = createFilesSidebarToastStore(() => ui.requestRender());
+	let getDragVisual: () => FilesSidebarDragVisual = () => ({ kind: "idle" });
+
 	const insertPath = (relPath: string): void => {
 		model.closePreview();
 		insertTextIntoEditor(`${relPath} `);
+		toastStore.show("ok", `✓ Inserted ${basename(relPath) || relPath}`);
 		returnFocusToEditor();
 	};
 
@@ -94,6 +101,8 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 		onInsertPath: insertPath,
 		onReturnFocus: returnFocusToEditor,
 		onToggleMode: () => controller.toggle(),
+		getDragVisual: () => getDragVisual(),
+		getToast: () => toastStore.get(),
 	});
 
 	const preview = new FilePreviewDrawerComponent(model, () => ui.terminal.rows);
@@ -109,6 +118,10 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 		ui,
 		getLeftGutter: reservedLeftGutter,
 		onCopy: options.onCopySelection,
+		onCopyFeedback: (outcome, text) => {
+			const next = formatCopyToast(outcome, text);
+			toastStore.show(next.kind, next.message);
+		},
 	});
 
 	ui.showOverlay(sidebar, {
@@ -133,7 +146,7 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 
 	ui.setLeftGutter(reservedLeftGutter);
 
-	attachTuiMouseRouting({
+	const mouseRouting = attachTuiMouseRouting({
 		ui,
 		model,
 		getLeftGutter: reservedLeftGutter,
@@ -150,6 +163,7 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 			ui.requestRender();
 		},
 	});
+	getDragVisual = mouseRouting.getDragVisual;
 
 	const controller: FilesSidebarController = {
 		model,
@@ -188,9 +202,7 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 		},
 		setMouseEnabled: (enabled) => setMouseMode(enabled),
 		isTodosVisible: () => todosVisible,
-		toggleTodos() {
-			this.setTodosVisible(!todosVisible, true);
-		},
+		toggleTodos: () => controller.setTodosVisible(!todosVisible, true),
 		setTodosVisible(visible, persist = true) {
 			todosVisible = visible;
 			if (persist) settingsManager.setShowTodos(visible);
@@ -201,13 +213,13 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 			model.setRootDir(cwd);
 			ui.requestRender();
 		},
-		handleCommand(arg) {
-			return dispatchFilesCommand(
+		handleCommand: (arg) =>
+			dispatchFilesCommand(
 				{
 					getMode: () => model.getMode(),
-					setMode: (m, persist) => this.setMode(m, persist),
-					toggle: () => this.toggle(),
-					focus: () => this.focus(),
+					setMode: (m, persist) => controller.setMode(m, persist),
+					toggle: () => controller.toggle(),
+					focus: () => controller.focus(),
 					startSearch: (q) => model.startSearch(q),
 					expandMore: () => model.expandExplorationLimit(),
 					setMouseMode,
@@ -215,11 +227,8 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 					getSavedShowFilesSidebar: () => settingsManager.getGlobalSettings().showFilesSidebar,
 				},
 				arg,
-			);
-		},
-		handleTodosCommand(arg) {
-			return dispatchTodosCommand(this, arg);
-		},
+			),
+		handleTodosCommand: (arg) => dispatchTodosCommand(controller, arg),
 	};
 
 	return controller;

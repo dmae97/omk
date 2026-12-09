@@ -154,6 +154,10 @@ describe("plan state machine and extraction", () => {
 
 	it("hardens read-only guards against alternate shells, find -delete/-exec, and git -c while allowing jq and gh view", () => {
 		expect(isWriteToolName("lean-ctx__ctx_patch")).toBe(true);
+		expect(isWriteToolName("filesystem__write_file")).toBe(true);
+		expect(isWriteToolName("serena__replace_symbol_body")).toBe(true);
+		expect(isWriteToolName("custom_mcp__edit_file")).toBe(true);
+		expect(isWriteToolName("apply_patch")).toBe(true);
 		expect(isWriteToolName("subagent")).toBe(true);
 		expect(isWriteToolName("github__create_pull_request")).toBe(true);
 		expect(isShellToolName("bash")).toBe(true);
@@ -213,6 +217,17 @@ describe("plan state machine and extraction", () => {
 		expect(formatPlanDraft(state)).toContain("1. Harden guards");
 		const widget = formatPlanWidgetLines(state, "main")!.join("\n");
 		expect(widget).toContain("── ● PLAN · FEATURE (RO) · GIT main");
+		expect(widget).toContain("│✓ SCOP├━▶┤● PLAN├┄▶┤○ EXEC├┄▶┤○ VRFY│");
 		expect(widget).toContain("│ ○ 1. Harden guards");
+		const execState = reducePlanState(state, { type: "start_execution", branch: "main" });
+		const execWidget = formatPlanWidgetLines(execState, "main")!.join("\n");
+		expect(execWidget).toContain("┤● EXEC├┄▶┤○ VRFY│");
+		expect(execWidget).toContain("PROGRESS ░░░░░░ 0/2");
+		expect(execWidget).toContain("│ ◐ 1. Harden guards");
+		expect(execWidget).toContain("│ ○ 2. Update widget");
+		const afterStep1 = applyDoneSteps(execState, [1]).state;
+		const afterStep1Widget = formatPlanWidgetLines(afterStep1, "main")!.join("\n");
+		expect(afterStep1Widget).toContain("│ ✓ 1. Harden guards");
+		expect(afterStep1Widget).toContain("│ ◐ 2. Update widget");
 	});
 });

@@ -238,6 +238,10 @@ export function untrackDetachedChildPid(pid: number): void {
 	trackedDetachedChildPids.delete(pid);
 }
 
+export function getTrackedDetachedChildCount(): number {
+	return trackedDetachedChildPids.size;
+}
+
 export function killTrackedDetachedChildren(): void {
 	for (const pid of trackedDetachedChildPids) {
 		killProcessTree(pid);
