@@ -87,4 +87,23 @@ describe("renderOmkStatusHeader", () => {
 		const refreshed = comp.render(100);
 		expect(refreshed.join("\n")).toContain("feat/changed");
 	});
+
+	it("keeps frozen lines when invalidated while scrolled out of viewport", () => {
+		let branch = "main";
+		let inViewport = true;
+		const comp = new OmkStatusHeaderComponent(
+			() => ({ ...BASE_SNAPSHOT, gitBranch: branch }),
+			() => inViewport,
+		);
+		const first = comp.render(100);
+		expect(first.join("\n")).toContain("main");
+
+		inViewport = false;
+		branch = "feat/scrolled";
+		comp.invalidate();
+		expect(comp.render(100)).toEqual(first);
+
+		inViewport = true;
+		expect(comp.render(100).join("\n")).toContain("feat/scrolled");
+	});
 });

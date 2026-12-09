@@ -3,13 +3,8 @@
  * compact edit hunk cards, and single-line working indicator summaries.
  */
 
-import {
-	isProgressDiagramEnabled,
-	type ProgressDiagramMode,
-	type ProgressDiagramState,
-	type ProgressDiagramTheme,
-	summarizeDiffText,
-} from "./progress-diagram.ts";
+import { truncateToWidth } from "omk-tui";
+import type { ProgressDiagramMode, ProgressDiagramState, ProgressDiagramTheme } from "./progress-diagram.ts";
 import {
 	formatEditHeaderDiffStat,
 	formatProgressElapsed as formatElapsed,
@@ -20,49 +15,7 @@ import {
 } from "./progress-diagram-diff.ts";
 
 export { formatEditHeaderDiffStat, renderDiffBar };
-
-const COMPACT_EDIT_DIFF_LINE_THRESHOLD = 12;
-
-export function formatCompactDiffDiagram(
-	diffText: string,
-	options: { readonly maxHunks?: number; readonly theme?: ProgressDiagramTheme } = {},
-): string {
-	const stat = summarizeDiffText(diffText);
-	const fg = progressColorizer(options.theme);
-	const maxHunks = options.maxHunks ?? 6;
-	const shown = stat.hunks.slice(0, maxHunks);
-	const lines: string[] = [];
-	for (let i = 0; i < shown.length; i += 1) {
-		const hunk = shown[i]!;
-		const isLast = i === shown.length - 1 && stat.hunks.length <= maxHunks;
-		const edge = fg("borderMuted", isLast ? "└─▶" : "├─▶");
-		const loc = fg("muted", (hunk.line !== null ? `@L${hunk.line}` : "@hunk").padEnd(6));
-		const rawDelta = `+${hunk.added} -${hunk.removed}`;
-		const pad = " ".repeat(Math.max(0, 8 - rawDelta.length));
-		const delta = `${fg("success", `+${hunk.added}`)} ${fg("error", `-${hunk.removed}`)}${pad}`;
-		lines.push(
-			`${edge} ${fg("borderMuted", "[")}${fg("accent", "◉")} ${loc} ${delta} ${renderDiffBar(hunk.added, hunk.removed, 6, options.theme)}${fg("borderMuted", "]")}`,
-		);
-	}
-	if (stat.hunks.length > maxHunks) {
-		lines.push(`${fg("borderMuted", "└─▶")} ${fg("dim", `+${stat.hunks.length - maxHunks} more hunk(s)`)}`);
-	}
-	return lines.join("\n");
-}
-
-export function renderCompactEditDiffBody(
-	diffText: string,
-	expanded: boolean,
-	expandHint: string,
-	uiTheme?: ProgressDiagramTheme,
-	env: NodeJS.ProcessEnv = process.env,
-): string | undefined {
-	if (expanded || !isProgressDiagramEnabled(env)) return undefined;
-	const stat = summarizeDiffText(diffText);
-	if (stat.totalLines <= COMPACT_EDIT_DIFF_LINE_THRESHOLD || stat.hunks.length === 0) return undefined;
-	const fg = progressColorizer(uiTheme);
-	return `${formatCompactDiffDiagram(diffText, { theme: uiTheme })}\n${fg("muted", `... (${stat.totalLines} diff lines,`)} ${expandHint})`;
-}
+export { formatCompactDiffDiagram, renderCompactEditDiffBody } from "./progress-diagram-edit-render.ts";
 
 interface FlowNodeVisual {
 	readonly color: ProgressThemeColor;
@@ -142,11 +95,15 @@ export function renderProgressDiagramLines(
 		readonly nowMs?: number;
 		readonly cwd?: string;
 		readonly theme?: ProgressDiagramTheme;
+		readonly maxWidth?: number;
+		readonly interruptHint?: string;
 	} = {},
 ): string[] | undefined {
 	if (state.stage === "idle") return undefined;
 	const fg = progressColorizer(options.theme);
-	const mode = options.mode ?? "full";
+	const maxWidth = options.maxWidth;
+	const rawMode = options.mode ?? "full";
+	const mode = rawMode === "full" && maxWidth !== undefined && maxWidth < 50 ? "compact" : rawMode;
 	const maxFiles = options.maxFiles ?? 4;
 	const nowMs = options.nowMs ?? Date.now();
 	const pipe = fg("borderMuted", "│");
@@ -171,13 +128,17 @@ export function renderProgressDiagramLines(
 							color: "success" as const,
 							tag: state.verification.status === "passed" ? "VERIFIED" : "DONE",
 						}
-					: state.activeTool?.streaming
-						? { glyph: pulse, color: "accent" as const, tag: state.stage.toUpperCase() }
-						: state.activeTool?.name === "think"
-							? { glyph: pulse, color: "accent" as const, tag: "THINK" }
-							: !state.activeTool && state.streamActivity === "reply"
-								? { glyph: pulse, color: "accent" as const, tag: "REPLY" }
-								: { glyph: pulse, color: "accent" as const, tag: state.stage.toUpperCase() };
+					: {
+							glyph: pulse,
+							color: "accent" as const,
+							tag: state.activeTool?.streaming
+								? state.stage.toUpperCase()
+								: state.activeTool?.name === "think"
+									? "THINK"
+									: !state.activeTool && state.streamActivity === "reply"
+										? "REPLY"
+										: state.stage.toUpperCase(),
+						};
 	const diffChip =
 		state.files.length > 0
 			? ` ${fg("borderMuted", "·")} ${fg("muted", `Δ${state.files.length}`)} ${fg(hasPending ? "accent" : "success", `${hasPending ? "~" : ""}+${totalAdd}`)} ${fg(hasPending ? "dim" : "error", `-${totalRem}`)} ${renderDiffBar(totalAdd, totalRem, 6, options.theme)}`
@@ -185,13 +146,14 @@ export function renderProgressDiagramLines(
 	const header = `${fg("borderMuted", "╭─")} ${fg(headStatus.color, headStatus.glyph)} ${fg("dim", `FLOW · ${headStatus.tag}`)} ${fg("borderMuted", "·")} ${fg("dim", formatElapsed(state.startedAtMs, nowMs))}${diffChip}`;
 	const lines: string[] = [header];
 	if (mode === "compact") {
+		const tight = maxWidth !== undefined && maxWidth < 50;
 		const nodes = FLOW_STAGES.map((s) => resolveFlowNode(s.id, s.label, state));
 		const compact = nodes
 			.map((n, i) => {
-				const chip = fg(n.color, `[${n.glyph} ${n.label.trim()}]`);
+				const chip = fg(n.color, tight ? `[${n.glyph}${n.label.trim()}]` : `[${n.glyph} ${n.label.trim()}]`);
 				if (i === nodes.length - 1) return chip;
 				const next = nodes[i + 1]!;
-				return `${chip}${next.activeOrVisited ? fg(next.color, "━▶") : fg("borderMuted", "┄▶")}`;
+				return `${chip}${next.activeOrVisited ? fg(next.color, tight ? "▶" : "━▶") : fg("borderMuted", tight ? "›" : "┄▶")}`;
 			})
 			.join("");
 		lines.push(`${pipe} ${compact}`);
@@ -218,21 +180,26 @@ export function renderProgressDiagramLines(
 		}
 	}
 	const foot = fg("borderMuted", "╰─");
+	const hintSuffix =
+		isRunning && options.interruptHint ? ` ${fg("borderMuted", "·")} ${fg("dim", options.interruptHint)}` : "";
 	if (state.activeTool) {
 		const isThink = state.activeTool.name === "think";
+		const targetCap = maxWidth !== undefined ? Math.max(10, Math.min(28, maxWidth - (hintSuffix ? 30 : 16))) : 28;
 		const target = state.activeTool.target
-			? ` ${isThink ? state.activeTool.target.slice(0, 36) : shortPath(state.activeTool.target, options.cwd, 28)}`
+			? ` ${isThink ? state.activeTool.target.slice(0, Math.min(36, targetCap)) : shortPath(state.activeTool.target, options.cwd, targetCap)}`
 			: "";
-		const glyph = state.activeTool.streaming ? "◌" : "▸";
 		const verb = isThink
 			? "thinking"
 			: state.activeTool.streaming
 				? `streaming ${state.activeTool.name}`
 				: state.activeTool.name;
-		lines.push(`${foot} ${fg("accent", glyph)} ${fg("muted", `${verb}${target}`)}`);
+		lines.push(
+			`${foot} ${fg("accent", state.activeTool.streaming ? "◌" : "▸")} ${fg("muted", `${verb}${target}`)}${hintSuffix}`,
+		);
 	} else if (isRunning) {
-		const msg = state.streamActivity === "reply" ? "streaming reply…" : "thinking next step…";
-		lines.push(`${foot} ${fg("accent", "▸")} ${fg("muted", msg)}`);
+		lines.push(
+			`${foot} ${fg("accent", "▸")} ${fg("muted", state.streamActivity === "reply" ? "streaming reply…" : "thinking next step…")}${hintSuffix}`,
+		);
 	} else if (state.verification.status === "passed") {
 		lines.push(`${foot} ${fg("success", "✓")} ${fg("dim", `verify: ${state.verification.lastCommand ?? "passed"}`)}`);
 	} else if (state.verification.status === "failed") {
@@ -246,7 +213,7 @@ export function renderProgressDiagramLines(
 	} else {
 		lines.push(`${foot}${fg("borderMuted", "────────────────────────────")}`);
 	}
-	return lines;
+	return maxWidth !== undefined ? lines.map((line) => truncateToWidth(line, maxWidth, "…")) : lines;
 }
 
 export function formatProgressWorkingMessage(state: ProgressDiagramState, cwd?: string): string {

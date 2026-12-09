@@ -170,7 +170,7 @@ export class OmkStatusHeaderComponent implements Component {
 	}
 
 	invalidate(): void {
-		this.cached = undefined;
+		if (this.isInViewport()) this.cached = undefined;
 	}
 
 	render(width: number): string[] {

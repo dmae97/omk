@@ -14,10 +14,10 @@ import {
 	reduceProgressDiagram,
 	resolveProgressDiagramMode,
 } from "./progress-diagram.ts";
-import { formatProgressWorkingMessage, renderProgressDiagramLines } from "./progress-diagram-render.ts";
+import { renderProgressDiagramLines } from "./progress-diagram-render.ts";
+import { ProgressDiagramSurface } from "./progress-diagram-surface.ts";
 
 export const PROGRESS_DIAGRAM_POLICY_MARKER = "<progress_diagram_policy>";
-const WIDGET_KEY = "omk-progress-diagram";
 const TICK_INTERVAL_MS = 350;
 const STREAM_THROTTLE_MS = 200;
 
@@ -56,6 +56,7 @@ export function createProgressDiagramExtension(options: ProgressDiagramExtension
 		let activeCtx: ExtensionContext | undefined;
 		let lastStreamSyncMs = 0;
 		const pendingInputs = new Map<string, Record<string, unknown> | undefined>();
+		const surface = new ProgressDiagramSurface(() => ({ mode, state, running }), now);
 
 		const stopTicker = (): void => {
 			if (ticker !== undefined) {
@@ -64,17 +65,7 @@ export function createProgressDiagramExtension(options: ProgressDiagramExtension
 			}
 		};
 
-		const syncUi = (ctx: ExtensionContext, isRunning: boolean): void => {
-			if (!ctx.hasUI) return;
-			if (mode === "off" || state.stage === "idle") {
-				ctx.ui.setWidget(WIDGET_KEY, undefined);
-				if (!isRunning) ctx.ui.setWorkingMessage(undefined);
-				return;
-			}
-			const lines = renderProgressDiagramLines(state, { mode, nowMs: now(), cwd: ctx.cwd, theme: ctx.ui.theme });
-			ctx.ui.setWidget(WIDGET_KEY, lines, { placement: "aboveEditor" });
-			ctx.ui.setWorkingMessage(isRunning ? formatProgressWorkingMessage(state, ctx.cwd) : undefined);
-		};
+		const syncUi = (ctx: ExtensionContext, isRunning: boolean): void => surface.sync(ctx, isRunning);
 
 		const startTicker = (ctx: ExtensionContext): void => {
 			activeCtx = ctx;
@@ -100,20 +91,23 @@ export function createProgressDiagramExtension(options: ProgressDiagramExtension
 			description: "Toggle live prompt progress & diff diagram (full|compact|off|reset|status)",
 			handler: async (args, ctx) => {
 				const arg = args.trim().toLowerCase();
-				if (arg === "full" || arg === "compact" || arg === "off") {
-					mode = arg;
+				const applyMode = (nextMode: ProgressDiagramMode): void => {
+					mode = nextMode;
 					if (mode === "off") stopTicker();
-					else if (running) startTicker(ctx);
+					else if (running) {
+						if (state.stage === "idle")
+							state = reduceProgressDiagram(state, { type: "turn_start", nowMs: now() });
+						startTicker(ctx);
+					}
 					syncUi(ctx, running);
 					ctx.ui.notify(`Progress diagram mode: ${mode}.`, "info");
-					return;
-				}
+				};
+				if (arg === "full" || arg === "compact" || arg === "off") return applyMode(arg);
 				if (arg === "reset" || arg === "clear") {
-					running = false;
 					stopTicker();
 					state = reduceProgressDiagram(state, { type: "reset" });
 					pendingInputs.clear();
-					syncUi(ctx, false);
+					syncUi(ctx, running);
 					ctx.ui.notify("Progress diagram cleared.", "info");
 					return;
 				}
@@ -126,25 +120,23 @@ export function createProgressDiagramExtension(options: ProgressDiagramExtension
 					ctx.ui.notify(lines ? lines.join("\n") : `Progress diagram idle (mode=${mode}).`, "info");
 					return;
 				}
-				mode = mode === "full" ? "compact" : mode === "compact" ? "off" : "full";
-				if (mode === "off") stopTicker();
-				else if (running) startTicker(ctx);
-				syncUi(ctx, running);
-				ctx.ui.notify(`Progress diagram mode: ${mode}.`, "info");
+				applyMode(mode === "full" ? "compact" : mode === "compact" ? "off" : "full");
 			},
 		});
 
 		omk.on("session_start", (_event, ctx) => {
 			running = false;
 			stopTicker();
+			surface.resetHostRefs();
 			state = INITIAL_PROGRESS_STATE;
 			pendingInputs.clear();
 			syncUi(ctx, false);
 		});
 
-		omk.on("session_shutdown", () => {
+		omk.on("session_shutdown", (_event, ctx) => {
 			running = false;
 			stopTicker();
+			surface.releaseWorking(ctx);
 			activeCtx = undefined;
 		});
 

@@ -1,8 +1,9 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Terminal, TUI } from "omk-tui";
+import { Container, type Terminal, Text, TUI, visibleWidth } from "omk-tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { VirtualTerminal } from "../../tui/test/virtual-terminal.ts";
 import { createEventBus } from "../src/core/event-bus.ts";
 import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
 import {
@@ -27,8 +28,12 @@ import {
 } from "../src/core/progress-diagram-render.ts";
 import { createEditToolDefinition } from "../src/core/tools/edit.ts";
 import { computeEditsDiff } from "../src/core/tools/edit-diff.ts";
+import { OmkStatusHeaderComponent } from "../src/modes/interactive/components/omk-status-header.ts";
 import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
+import { renderWidgetPair } from "../src/modes/interactive/components/widget-container.ts";
+import { InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";
+import { initTheme, theme } from "../src/modes/interactive/theme/theme.ts";
+import { createInteractiveWorkingLoader } from "../src/modes/interactive/working-spinner.ts";
 
 class StubTerminal implements Terminal {
 	columns = 100;
@@ -200,18 +205,22 @@ describe("progress-diagram domain state machine and diff helpers", () => {
 });
 
 describe("progress-diagram extension and edit compact diagram mode", () => {
-	it("mounts live widget and working message, injects idempotent policy, and handles /diagram commands", async () => {
+	it("owns working visibility without colliding with Working, injects idempotent policy, and handles /diagram commands", async () => {
 		const runtime = createExtensionRuntime();
 		const widgets = new Map<string, string[] | undefined>();
 		const workingMessages: Array<string | undefined> = [];
+		const workingVisibility: boolean[] = [];
 		const notes: string[] = [];
 		let clock = 10_000;
 		const ctx = {
 			cwd: "/repo",
 			hasUI: true,
 			ui: {
-				setWidget: (key: string, lines: string[] | undefined) => widgets.set(key, lines),
+				setWidget: (key: string, lines: string[] | undefined) => {
+					if (typeof lines !== "function") widgets.set(key, lines);
+				},
 				setWorkingMessage: (msg?: string) => workingMessages.push(msg),
+				setWorkingVisible: (visible: boolean) => workingVisibility.push(visible),
 				notify: (msg: string) => notes.push(msg),
 				theme: { fg: (_c: string, t: string) => t },
 			},
@@ -230,6 +239,7 @@ describe("progress-diagram extension and edit compact diagram mode", () => {
 		};
 
 		await fire("session_start", { reason: "startup" });
+		expect(workingVisibility.at(-1)).toBe(false);
 		const firstPrompt = (await fire("before_agent_start", { prompt: "fix bug", systemPrompt: "BASE" })) as {
 			systemPrompt: string;
 		};
@@ -241,7 +251,10 @@ describe("progress-diagram extension and edit compact diagram mode", () => {
 		await fire("turn_start", {});
 		clock += 2000;
 		await fire("tool_execution_start", { toolCallId: "t1", toolName: "edit", args: { path: "/repo/calc.ts" } });
-		expect(workingMessages.at(-1)).toContain("[● EDIT]");
+		// Diagram owns working display; never duplicate a flow bar into the built-in Working loader.
+		expect(workingVisibility.at(-1)).toBe(false);
+		expect(workingMessages.every((msg) => msg === undefined)).toBe(true);
+		expect(widgets.get("omk-progress-diagram")?.join("\n")).toContain("esc interrupt");
 		await fire("tool_execution_end", {
 			toolCallId: "t1",
 			toolName: "edit",
@@ -250,14 +263,39 @@ describe("progress-diagram extension and edit compact diagram mode", () => {
 		});
 		expect(widgets.get("omk-progress-diagram")?.join("\n")).toContain("calc.ts");
 
+		// Toggling /diagram off mid-turn immediately hands Working visibility back to the host.
+		await ext.commands.get("diagram")!.handler("off", ctx as never);
+		expect(workingVisibility.at(-1)).toBe(true);
+		expect(widgets.get("omk-progress-diagram")).toBeUndefined();
+
+		// Toggling /diagram reset mid-turn also hands Working back cleanly so progress is never hidden.
+		await ext.commands.get("diagram")!.handler("reset", ctx as never);
+		expect(workingVisibility.at(-1)).toBe(true);
+		expect(widgets.get("omk-progress-diagram")).toBeUndefined();
+
+		// Re-enabling mid-turn hides Working again and remounts the live diagram.
+		await ext.commands.get("diagram")!.handler("full", ctx as never);
+		expect(workingVisibility.at(-1)).toBe(false);
+		expect(widgets.get("omk-progress-diagram")?.join("\n")).toContain("FLOW");
+
+		await fire("tool_execution_start", { toolCallId: "t2", toolName: "edit", args: { path: "/repo/calc.ts" } });
+		await fire("tool_execution_end", {
+			toolCallId: "t2",
+			toolName: "edit",
+			isError: false,
+			result: { details: { diff: "-1 a\n+1 b" } },
+		});
+		expect(widgets.get("omk-progress-diagram")?.join("\n")).toContain("calc.ts");
+
 		await fire("agent_end", { messages: [] });
-		expect(workingMessages.at(-1)).toBeUndefined();
+		expect(widgets.get("omk-progress-diagram")?.join("\n")).not.toContain("esc interrupt");
 
 		await ext.commands.get("diagram")!.handler("compact", ctx as never);
 		expect(notes.at(-1)).toContain("compact");
 		expect(widgets.get("omk-progress-diagram")?.join("\n")).not.toContain("└─ calc.ts");
 
 		await ext.commands.get("diagram")!.handler("off", ctx as never);
+		expect(workingVisibility.at(-1)).toBe(true);
 		expect(widgets.get("omk-progress-diagram")).toBeUndefined();
 		expect(await fire("before_agent_start", { prompt: "off", systemPrompt: "BASE" })).toBeUndefined();
 	});
@@ -394,7 +432,10 @@ describe("progress-diagram extension and edit compact diagram mode", () => {
 				cwd: "/repo",
 				hasUI: true,
 				ui: {
-					setWidget: (_key: string, lines: string[] | undefined) => widgets.push(lines),
+					setWidget: (_key: string, lines: string[] | undefined) => {
+						if (typeof lines !== "function") widgets.push(lines);
+					},
+					setWorkingVisible: () => {},
 					setWorkingMessage: () => {},
 					notify: () => {},
 					theme: { fg: (_c: string, t: string) => t },
@@ -473,7 +514,10 @@ describe("progress-diagram extension and edit compact diagram mode", () => {
 			cwd: "/repo",
 			hasUI: true,
 			ui: {
-				setWidget: (_key: string, lines: string[] | undefined) => widgets.push(lines),
+				setWidget: (_key: string, lines: string[] | undefined) => {
+					if (typeof lines !== "function") widgets.push(lines);
+				},
+				setWorkingVisible: () => {},
 				setWorkingMessage: () => {},
 				notify: () => {},
 				theme: { fg: (_c: string, t: string) => t },
@@ -632,5 +676,225 @@ describe("progress-diagram extension and edit compact diagram mode", () => {
 		expect(committedPatch).toContain("+1 -1");
 		expect(committedPatch).toContain("[◉ helper.mjs");
 		expect(committedPatch).toContain("+2 -0");
+	});
+
+	it("renders in a real TUI without overlapping Working, wrapping at narrow widths, or triggering scrollback full redraws", async () => {
+		const term = new VirtualTerminal(100, 24);
+		const tui = new TUI(term);
+		tui.setLeftGutter(() => 28);
+		let runLabel = "idle";
+		let ctxPct = 10.0;
+		const header = new OmkStatusHeaderComponent(
+			() => ({
+				version: "3.0.7",
+				modelLabel: "gpt-6-luna",
+				thinkingLevel: "medium",
+				runState: runLabel === "running" ? "active" : "ok",
+				runLabel,
+				verifyState: "unknown",
+				verifyLabel: "unverified",
+				contextPercent: ctxPct,
+				contextWindowTokens: 872_000,
+				cwdLabel: "/repo",
+				gitBranch: "main",
+				planBadge: undefined,
+				mcpReady: 1,
+				mcpTotal: 1,
+				herdrActive: false,
+				filesSidebarMode: "open",
+				todosVisible: true,
+			}),
+			() => tui.viewportTop === 0,
+		);
+		const headerContainer = new Container();
+		headerContainer.addChild(header);
+		const chat = new Container();
+		for (let i = 0; i < 22; i++) chat.addChild(new Text(`Prior turn line ${i}`, 1, 0));
+		const statusContainer = new Container();
+		const widgetAbove = new Container();
+		const widgetBelow = new Container();
+		const extAbove = new Map<string, { render(w: number): string[]; invalidate(): void; dispose?(): void }>();
+		const extBelow = new Map<string, { render(w: number): string[]; invalidate(): void; dispose?(): void }>();
+		let workingVisible = true;
+		let loader: ReturnType<typeof createInteractiveWorkingLoader> | undefined;
+		let setWidgetCalls = 0;
+
+		tui.addChild(headerContainer);
+		tui.addChild(chat);
+		tui.addChild(statusContainer);
+		tui.addChild(widgetAbove);
+		tui.addChild(new Text("│ PROMPT │", 1, 0));
+		tui.addChild(widgetBelow);
+
+		const syncWidgets = () =>
+			renderWidgetPair({
+				widgetContainerAbove: widgetAbove,
+				widgetContainerBelow: widgetBelow,
+				extensionWidgetsAbove: extAbove,
+				extensionWidgetsBelow: extBelow,
+				ui: tui,
+				builtInHeader: header,
+			});
+
+		const ctx = {
+			cwd: "/repo",
+			hasUI: true,
+			ui: {
+				theme,
+				notify: () => {},
+				setWorkingMessage: () => {},
+				setWorkingVisible: (visible: boolean) => {
+					workingVisible = visible;
+					if (!visible && loader) {
+						loader.stop();
+						statusContainer.removeChild(loader);
+						loader = undefined;
+						tui.requestRender();
+					} else if (visible && !loader) {
+						loader = createInteractiveWorkingLoader({
+							ui: tui,
+							theme,
+							message: "Working...",
+							startedAt: performance.now(),
+							interruptKey: "esc",
+							expandKey: "ctrl+o",
+							pendingTools: () => 0,
+							toolOutputExpanded: () => false,
+						});
+						statusContainer.addChild(loader);
+						tui.requestRender();
+					}
+				},
+				setWidget: (
+					key: string,
+					content:
+						| string[]
+						| ((
+								t: TUI,
+								thm: typeof theme,
+						  ) => { render(w: number): string[]; invalidate(): void; dispose?(): void })
+						| undefined,
+				) => {
+					setWidgetCalls += 1;
+					extAbove.get(key)?.dispose?.();
+					if (content === undefined) {
+						extAbove.delete(key);
+					} else if (typeof content === "function") {
+						extAbove.set(key, content(tui, theme));
+					} else {
+						const c = new Container();
+						for (const line of content) c.addChild(new Text(line, 1, 0));
+						extAbove.set(key, c);
+					}
+					syncWidgets();
+				},
+			},
+		};
+
+		let clock = 10_000;
+		const ext = await loadExtensionFromFactory(
+			createProgressDiagramExtension({ env: { OMK_PROGRESS_DIAGRAM: "1" }, now: () => clock, tickMs: 0 }),
+			"/repo",
+			createEventBus(),
+			createExtensionRuntime(),
+			"<opt-in:progress-diagram>",
+		);
+		const fire = async (name: string, ev: unknown) => {
+			for (const h of ext.handlers.get(name) ?? []) await h(ev as never, ctx as never);
+		};
+
+		const flushFrame = async () => {
+			await new Promise((resolve) => setTimeout(resolve, 25));
+			await term.waitForRender();
+		};
+
+		try {
+			tui.start();
+			await fire("session_start", { reason: "startup" });
+			await flushFrame();
+
+			runLabel = "running";
+			await fire("input", { text: "Fix diagram overlap", source: "interactive" });
+			if (workingVisible) {
+				loader = createInteractiveWorkingLoader({
+					ui: tui,
+					theme,
+					message: "Working...",
+					startedAt: performance.now(),
+					interruptKey: "esc",
+					expandKey: "ctrl+o",
+					pendingTools: () => 1,
+					toolOutputExpanded: () => false,
+				});
+				statusContainer.addChild(loader);
+			}
+			await fire("agent_start", {});
+			await fire("turn_start", {});
+			await flushFrame();
+
+			const redrawsBeforeTicks = tui.fullRedraws;
+			const mountsAfterStart = setWidgetCalls;
+			for (let i = 1; i <= 4; i++) {
+				clock += 350;
+				ctxPct += 0.5;
+				await fire("tool_execution_start", {
+					toolCallId: `t${i}`,
+					toolName: "edit",
+					args: { path: `/repo/src/very-long-module-name-${i}.ts`, oldText: "a", newText: "b\nc" },
+				});
+				header.invalidate();
+				await flushFrame();
+			}
+
+			expect(workingVisible).toBe(false);
+			expect(statusContainer.children).toHaveLength(0);
+			// Persistent widget factory re-renders via tui.requestRender() without remounting or forcing full redraws.
+			expect(setWidgetCalls).toBe(mountsAfterStart);
+			expect(tui.fullRedraws).toBe(redrawsBeforeTicks);
+
+			const viewportText = term.getViewport().join("\n");
+			expect(viewportText).toContain("FLOW · EDIT");
+			expect(viewportText).toContain("esc interrupt");
+			expect(viewportText).not.toContain("Working...");
+
+			// Narrow content width (44 cols) auto-switches to compact flow and never wraps box rows.
+			const narrowLines = widgetAbove.render(44);
+			for (const line of narrowLines) {
+				expect(visibleWidth(line)).toBeLessThanOrEqual(44);
+			}
+			expect(narrowLines.join("\n")).not.toContain("╭──────╮");
+			expect(narrowLines.join("\n")).toContain("EDIT");
+		} finally {
+			loader?.stop();
+			tui.stop();
+		}
+	});
+
+	it("preserves non-working status loaders when InteractiveMode.setWorkingVisible(false) hides Working", () => {
+		const statusContainer = new Container();
+		const working = { stop: vi.fn(), render: () => ["Working..."], invalidate() {} };
+		const compaction = { stop: vi.fn(), render: () => ["Auto-compacting..."], invalidate() {} };
+		statusContainer.addChild(compaction);
+		statusContainer.addChild(working);
+
+		const fakeMode = {
+			workingVisible: true,
+			loadingAnimation: working,
+			autoCompactionLoader: compaction,
+			retryLoader: undefined,
+			statusContainer,
+			session: { isStreaming: true },
+			ui: { requestRender: vi.fn() },
+			stopWorkingLoader: Reflect.get(InteractiveMode.prototype, "stopWorkingLoader"),
+		};
+		const setWorkingVisible = Reflect.get(InteractiveMode.prototype, "setWorkingVisible") as (
+			this: typeof fakeMode,
+			visible: boolean,
+		) => void;
+
+		setWorkingVisible.call(fakeMode, false);
+		expect(working.stop).toHaveBeenCalledTimes(1);
+		expect(fakeMode.loadingAnimation).toBeUndefined();
+		expect(statusContainer.children).toEqual([compaction]);
 	});
 });
