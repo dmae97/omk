@@ -78,6 +78,52 @@ export function formatPlanDraft(state: PlanState): string {
 	return lines.join("\n");
 }
 
+function formatPlanFlowLines(
+	state: Exclude<PlanState, { readonly phase: "idle" }>,
+	fg: (color: "borderMuted" | "accent" | "warning" | "success" | "dim" | "muted", text: string) => string,
+): string[] {
+	const pipe = fg("borderMuted", "│");
+	const done = state.steps.filter((s) => s.done).length;
+	const total = state.steps.length;
+	const allDone = state.phase === "executing" && total > 0 && done === total;
+	const nodes: ReadonlyArray<{
+		readonly color: "borderMuted" | "accent" | "warning" | "success" | "dim" | "muted";
+		readonly glyph: string;
+		readonly label: string;
+		readonly active: boolean;
+	}> =
+		state.phase === "planning"
+			? [
+					{ color: "success", glyph: "✓", label: "SCOP", active: true },
+					{ color: "warning", glyph: "●", label: "PLAN", active: true },
+					{ color: "dim", glyph: "○", label: "EXEC", active: false },
+					{ color: "dim", glyph: "○", label: "VRFY", active: false },
+				]
+			: [
+					{ color: "success", glyph: "✓", label: "SCOP", active: true },
+					{ color: "success", glyph: "✓", label: "PLAN", active: true },
+					{ color: allDone ? "success" : "accent", glyph: allDone ? "✓" : "●", label: "EXEC", active: true },
+					{ color: allDone ? "success" : "dim", glyph: allDone ? "✓" : "○", label: "VRFY", active: allDone },
+				];
+	const top = nodes.map((n) => fg(n.color, "╭──────╮")).join("  ");
+	const mid = nodes
+		.map((n, i) => {
+			const card = fg(n.color, `${i === 0 ? "│" : "┤"}${n.glyph} ${n.label}${i === nodes.length - 1 ? "│" : "├"}`);
+			if (i === nodes.length - 1) return card;
+			const next = nodes[i + 1]!;
+			return `${card}${next.active ? fg(next.color, "━▶") : fg("borderMuted", "┄▶")}`;
+		})
+		.join("");
+	const bot = nodes.map((n) => fg(n.color, "╰──────╯")).join("  ");
+	const rows = [`${pipe} ${top}`, `${pipe} ${mid}`, `${pipe} ${bot}`];
+	if (state.phase === "executing") {
+		const filled = total > 0 ? Math.round((done / total) * 6) : 0;
+		const meter = `${fg("success", "▓".repeat(filled))}${fg("dim", "░".repeat(6 - filled))}`;
+		rows.push(`${pipe} ${fg("dim", "PROGRESS")} ${meter} ${fg("muted", `${done}/${total}`)}`);
+	}
+	return rows;
+}
+
 export function formatPlanWidgetLines(
 	state: PlanState,
 	branch: string | null,
@@ -93,11 +139,14 @@ export function formatPlanWidgetLines(
 		state.phase === "planning"
 			? `${fg("borderMuted", "──")} ${fg("warning", "●")} ${fg("dim", `PLAN · ${pb} (RO)`)}${branch ? `${dot}${fg("dim", "GIT")} ${fg("muted", branch)}` : ""}`
 			: `${fg("borderMuted", "──")} ${fg("accent", "▸")} ${fg("dim", `EXEC · ${pb} ${state.steps.filter((s) => s.done).length}/${state.steps.length}`)}${branch ? `${dot}${fg("dim", "GIT")} ${fg("muted", branch)}` : ""}`;
-	const lines = [header];
+	const lines = [header, ...formatPlanFlowLines(state, fg)];
 	if (state.dataShape) lines.push(`${pipe} ${fg("dim", "SHAPE")} ${fg("muted", state.dataShape)}`);
+	let activeMarked = false;
 	for (const step of state.steps) {
-		const mark = step.done ? fg("success", "✓") : fg("dim", "○");
-		const text = fg(step.done ? "dim" : "muted", `${step.step}. ${step.text}`);
+		const isCurrent = state.phase === "executing" && !step.done && !activeMarked;
+		if (isCurrent) activeMarked = true;
+		const mark = step.done ? fg("success", "✓") : isCurrent ? fg("accent", "◐") : fg("dim", "○");
+		const text = fg(step.done ? "dim" : isCurrent ? "accent" : "muted", `${step.step}. ${step.text}`);
 		lines.push(`${pipe} ${mark} ${text}`);
 	}
 	return lines;

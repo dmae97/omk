@@ -4,12 +4,32 @@ const MUTATING_TOOLS: ReadonlySet<string> = new Set([
 	"replace",
 	"replace_match",
 	"insert",
+	"apply_patch",
+	"multi_edit",
 	"copy",
 	"move",
 	"undo_last_change",
 	"enter_worktree",
 	"ctx_patch",
 	"lean-ctx__ctx_patch",
+	"write_file",
+	"edit_file",
+	"delete_file",
+	"create_directory",
+	"move_file",
+	"filesystem__write_file",
+	"filesystem__edit_file",
+	"filesystem__create_directory",
+	"filesystem__move_file",
+	"serena__replace_symbol_body",
+	"serena__replace_in_files",
+	"serena__insert_after_symbol",
+	"serena__insert_before_symbol",
+	"serena__rename_symbol",
+	"serena__safe_delete_symbol",
+	"serena__write_memory",
+	"serena__delete_memory",
+	"serena__edit_memory",
 	"subagent",
 	"stagehand_act",
 	"cloudflare__execute",
@@ -36,6 +56,22 @@ const MUTATING_TOOLS: ReadonlySet<string> = new Set([
 	"github__create_repository",
 	"github__fork_repository",
 	"github__sub_issue_write",
+]);
+
+const MUTATING_TOOL_BASENAMES: ReadonlySet<string> = new Set([
+	"write_file",
+	"edit_file",
+	"delete_file",
+	"create_directory",
+	"move_file",
+	"apply_patch",
+	"replace_symbol_body",
+	"replace_in_files",
+	"insert_after_symbol",
+	"insert_before_symbol",
+	"rename_symbol",
+	"safe_delete_symbol",
+	"ctx_patch",
 ]);
 
 const SHELL_TOOLS: ReadonlySet<string> = new Set(["bash", "hypa_shell", "lean-ctx__ctx_shell", "lean-ctx__shell"]);
@@ -127,7 +163,10 @@ const MUTATING_SORT_FLAGS = /(?:^|\s)(?:-o\S*|--output(?:=|\s|$))/;
 const SHELL_REDIRECT_OR_SUBST =
 	/(?:[\r\n]|>>?|<<|<|\$\(|`|[(){}]|(?:^|[^&])&(?:[^&]|$)|\btee\b|\bsed\s+-i\b|\bperl\s+-i\b)/;
 export function isWriteToolName(toolName: string): boolean {
-	return MUTATING_TOOLS.has(toolName.toLowerCase());
+	const lower = toolName.toLowerCase();
+	if (MUTATING_TOOLS.has(lower)) return true;
+	const sep = lower.lastIndexOf("__");
+	return sep >= 0 && MUTATING_TOOL_BASENAMES.has(lower.slice(sep + 2));
 }
 
 export function isShellToolName(toolName: string): boolean {

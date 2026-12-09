@@ -162,6 +162,7 @@ export function buildPlanSystemInjection(state: PlanState): string | undefined {
 			`${state.goal ? `Goal: ${state.goal}\n` : ""}${profile.promptHint}`,
 			"Restrictions: read-only inspection only; file edits and mutating shell commands are blocked.",
 			`Include sections: ${profile.sections.join(", ")}.`,
+			"Encode invariants in types, boundaries, or checks instead of prose, and summarize flow with a compact diagram rather than verbose diff text.",
 			"Format your plan with a 'Data Shape:' line and a 'Plan:' section containing numbered verifiable steps (1., 2., ...).",
 		].join("\n");
 	}
@@ -173,7 +174,7 @@ export function buildPlanSystemInjection(state: PlanState): string | undefined {
 		remaining.length > 0
 			? `Remaining steps:\n${remaining.map((s) => `${s.step}. ${s.text}`).join("\n")}`
 			: "Execute the approved plan.",
-		"After completing each step, include [DONE:n] in your response.",
+		"Before marking [DONE:n], verify that unit with a real check and report progress as a compact diagram or diffstat instead of prose git diff summaries.",
 	]
 		.filter(Boolean)
 		.join("\n");
