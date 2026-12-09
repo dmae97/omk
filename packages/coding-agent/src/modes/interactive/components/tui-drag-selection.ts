@@ -1,6 +1,7 @@
 import type { TUI } from "omk-tui";
 import { copyToClipboard } from "../../../utils/clipboard.ts";
 import { handleOmkHeaderMouseClick } from "../todos-visibility.ts";
+import { createFilesSidebarDragController, type FilesSidebarDragVisual } from "./files-sidebar-drag.ts";
 import { type FilesSidebarModel, filesSidebarDisplayState } from "./files-sidebar-model.ts";
 import {
 	handleFilesSidebarMouse,
@@ -37,11 +38,15 @@ export interface TuiDragSelectionOptions {
 	readonly ui: TUI;
 	readonly getLeftGutter: (termWidth: number, termHeight: number) => number;
 	readonly onCopy?: (text: string) => void | Promise<void>;
+	readonly onCopyFeedback?: (outcome: "optimistic" | "failed", text: string) => void;
 }
 
 export interface TuiDragSelectionController {
 	handleActiveDragOrRelease(mouse: SgrMouseEvent): boolean;
-	handleUnhandledMouse(mouse: SgrMouseEvent): boolean;
+	handleUnhandledMouse(mouse: SgrMouseEvent, overridePane?: SelectionPaneBounds): boolean;
+	startDragInPane(anchor: ScreenCell, focus: ScreenCell, pane: SelectionPaneBounds): void;
+	updateDragFocus(focus: ScreenCell): void;
+	finishDragAt(end: ScreenCell): void;
 	handleKeyInput(data: string): { consume: true } | undefined;
 	clear(): void;
 	getState(): TuiDragSelectionState;
@@ -49,11 +54,7 @@ export interface TuiDragSelectionController {
 
 export function setupTuiDragSelection(options: TuiDragSelectionOptions): TuiDragSelectionController {
 	const { ui, getLeftGutter } = options;
-	const copyText =
-		options.onCopy ??
-		((text: string) => {
-			void copyToClipboard(text).catch(() => {});
-		});
+	const copyText = options.onCopy ?? copyToClipboard;
 
 	let state: TuiDragSelectionState = { kind: "idle" };
 
@@ -74,12 +75,13 @@ export function setupTuiDragSelection(options: TuiDragSelectionOptions): TuiDrag
 
 	const copySelection = (start: ScreenCell, end: ScreenCell, pane: SelectionPaneBounds): void => {
 		const text = extractSelectedText(ui.getViewportLines(), start, end, pane);
-		if (text.trim().length === 0) return;
+		if (!text.trim()) return;
+		options.onCopyFeedback?.("optimistic", text);
 		try {
 			const res = copyText(text);
-			if (res && typeof (res as Promise<void>).catch === "function") void (res as Promise<void>).catch(() => {});
+			if (res && typeof res.catch === "function") void res.catch(() => options.onCopyFeedback?.("failed", text));
 		} catch {
-			// Clipboard errors must never crash TUI input handling.
+			options.onCopyFeedback?.("failed", text);
 		}
 	};
 
@@ -94,57 +96,81 @@ export function setupTuiDragSelection(options: TuiDragSelectionOptions): TuiDrag
 			: (viewportLines as string[]);
 	});
 
+	const clampToTerminal = (col: number, row: number): ScreenCell => ({
+		col: clampCell(col, 1, Math.max(1, ui.terminal.columns)),
+		row: clampCell(row, 1, Math.max(1, ui.terminal.rows)),
+	});
+
+	const updateDragFocus = (focus: ScreenCell): void => {
+		if (state.kind !== "dragging") return;
+		const cell = clampToTerminal(focus.col, focus.row);
+		const moved = state.moved || cell.col !== state.anchor.col || cell.row !== state.anchor.row;
+		if (cell.col !== state.focus.col || cell.row !== state.focus.row || moved !== state.moved) {
+			state = { ...state, focus: cell, moved };
+			if (moved) ui.requestRender();
+		}
+	};
+
+	const finishDragAt = (end: ScreenCell): void => {
+		if (state.kind !== "dragging") return;
+		const cell = clampToTerminal(end.col, end.row);
+		const moved = state.moved || cell.col !== state.anchor.col || cell.row !== state.anchor.row;
+		if (!moved) {
+			state = { kind: "idle" };
+			return;
+		}
+		const { start, end: normEnd } = normalizeSelectionRange(state.anchor, cell);
+		const { pane, termWidth, termHeight } = state;
+		state = { kind: "selected", start, end: normEnd, pane, termWidth, termHeight };
+		copySelection(start, normEnd, pane);
+		ui.requestRender();
+	};
+
+	const startDragInPane = (anchor: ScreenCell, focus: ScreenCell, pane: SelectionPaneBounds): void => {
+		const termWidth = Math.max(1, ui.terminal.columns);
+		const termHeight = Math.max(1, ui.terminal.rows);
+		const hadHighlight = state.kind === "selected" || (state.kind === "dragging" && state.moved);
+		const a = clampToTerminal(anchor.col, anchor.row);
+		const f = clampToTerminal(focus.col, focus.row);
+		const moved = a.col !== f.col || a.row !== f.row;
+		state = { kind: "dragging", anchor: a, focus: f, moved, pane, termWidth, termHeight };
+		if (moved || hadHighlight) ui.requestRender();
+	};
+
 	return {
 		handleActiveDragOrRelease(mouse: SgrMouseEvent): boolean {
 			if (state.kind !== "dragging") return false;
-			const cell: ScreenCell = {
-				col: clampCell(mouse.col, 1, Math.max(1, ui.terminal.columns)),
-				row: clampCell(mouse.row, 1, Math.max(1, ui.terminal.rows)),
-			};
 			if (isSgrLeftDrag(mouse)) {
-				const moved = state.moved || cell.col !== state.anchor.col || cell.row !== state.anchor.row;
-				if (cell.col !== state.focus.col || cell.row !== state.focus.row || moved !== state.moved) {
-					state = { ...state, focus: cell, moved };
-					if (moved) ui.requestRender();
-				}
+				updateDragFocus(mouse);
 				return true;
 			}
 			if (isSgrLeftRelease(mouse)) {
-				const moved = state.moved || cell.col !== state.anchor.col || cell.row !== state.anchor.row;
-				if (!moved) {
-					state = { kind: "idle" };
-					return true;
-				}
-				const { start, end } = normalizeSelectionRange(state.anchor, cell);
-				const { pane, termWidth, termHeight } = state;
-				state = { kind: "selected", start, end, pane, termWidth, termHeight };
-				copySelection(start, end, pane);
-				ui.requestRender();
+				finishDragAt(mouse);
 				return true;
 			}
 			return false;
 		},
 
-		handleUnhandledMouse(mouse: SgrMouseEvent): boolean {
+		handleUnhandledMouse(mouse: SgrMouseEvent, overridePane?: SelectionPaneBounds): boolean {
 			if (isSgrLeftPress(mouse)) {
 				const termWidth = Math.max(1, ui.terminal.columns);
 				const termHeight = Math.max(1, ui.terminal.rows);
-				const col = clampCell(mouse.col, 1, termWidth);
-				const row = clampCell(mouse.row, 1, termHeight);
-				const hadHighlight = state.kind === "selected" || (state.kind === "dragging" && state.moved);
-				state = {
-					kind: "dragging",
-					anchor: { col, row },
-					focus: { col, row },
-					moved: false,
-					pane: resolveSelectionPane(col, getLeftGutter(termWidth, termHeight), ui.contentWidth, termWidth),
-					termWidth,
-					termHeight,
-				};
-				if (hadHighlight) ui.requestRender();
+				const pane =
+					overridePane ??
+					resolveSelectionPane(
+						clampCell(mouse.col, 1, termWidth),
+						getLeftGutter(termWidth, termHeight),
+						ui.contentWidth,
+						termWidth,
+					);
+				startDragInPane(mouse, mouse, pane);
 			}
 			return true;
 		},
+
+		startDragInPane,
+		updateDragFocus,
+		finishDragAt,
 
 		handleKeyInput(data: string): { consume: true } | undefined {
 			if (state.kind === "idle") return undefined;
@@ -177,13 +203,35 @@ export interface TuiMouseWiringOptions {
 	readonly onRequestRender: () => void;
 }
 
-export function attachTuiMouseRouting(options: TuiMouseWiringOptions): void {
+export function attachTuiMouseRouting(options: TuiMouseWiringOptions): { getDragVisual: () => FilesSidebarDragVisual } {
 	const { ui, model, getLeftGutter, getTreeViewportRows, dragSelection } = options;
+	const sidebarDrag = createFilesSidebarDragController();
+	const clearSidebarDrag = () => {
+		const hadVisual = sidebarDrag.getVisual().kind !== "idle";
+		sidebarDrag.clear();
+		if (hadVisual) options.onRequestRender();
+	};
 	ui.addInputListener((data) => {
 		const mouse = parseSgrMouse(data);
-		if (!mouse) return dragSelection.handleKeyInput(data);
+		if (!mouse) {
+			clearSidebarDrag();
+			return dragSelection.handleKeyInput(data);
+		}
+		if (isSgrWheelUp(mouse) || isSgrWheelDown(mouse)) {
+			dragSelection.clear();
+			clearSidebarDrag();
+		}
+		const mouseBase = {
+			model,
+			termWidth: ui.terminal.columns,
+			termHeight: ui.terminal.rows,
+			treeViewportRows: getTreeViewportRows(),
+			onFocusSidebar: options.onFocusSidebar,
+			onInsertPath: options.onInsertPath,
+			onRequestRender: options.onRequestRender,
+		};
+		if (sidebarDrag.handleMouse(mouse, { ...mouseBase, textSelection: dragSelection })) return { consume: true };
 		if (dragSelection.handleActiveDragOrRelease(mouse)) return { consume: true };
-		if (isSgrWheelUp(mouse) || isSgrWheelDown(mouse)) dragSelection.clear();
 		const headerHit =
 			isSgrLeftPress(mouse) &&
 			handleOmkHeaderMouseClick(
@@ -196,22 +244,14 @@ export function attachTuiMouseRouting(options: TuiMouseWiringOptions): void {
 				options.onToggleFiles,
 				options.onToggleTodos,
 			);
-		if (headerHit) {
-			dragSelection.clear();
-			return { consume: true };
-		}
-		const sidebarHit = handleFilesSidebarMouse(mouse, {
-			model,
-			termWidth: ui.terminal.columns,
-			termHeight: ui.terminal.rows,
-			treeViewportRows: getTreeViewportRows(),
-			onFocusSidebar: options.onFocusSidebar,
-			onReturnFocus: options.onReturnFocus,
-			onToggleMode: options.onToggleFiles,
-			onInsertPath: options.onInsertPath,
-			onRequestRender: options.onRequestRender,
-		});
-		if (sidebarHit) {
+		if (
+			headerHit ||
+			handleFilesSidebarMouse(mouse, {
+				...mouseBase,
+				onReturnFocus: options.onReturnFocus,
+				onToggleMode: options.onToggleFiles,
+			})
+		) {
 			dragSelection.clear();
 			return { consume: true };
 		}
@@ -220,6 +260,9 @@ export function attachTuiMouseRouting(options: TuiMouseWiringOptions): void {
 	options.attachChatWheel();
 	ui.addInputListener((data) => {
 		const mouse = parseSgrMouse(data);
-		return mouse && dragSelection.handleUnhandledMouse(mouse) ? { consume: true } : undefined;
+		if (!mouse) return undefined;
+		const previewPane = sidebarDrag.resolvePreviewDragPane(mouse, model, ui.terminal.columns, ui.terminal.rows);
+		return dragSelection.handleUnhandledMouse(mouse, previewPane) ? { consume: true } : undefined;
 	});
+	return { getDragVisual: () => sidebarDrag.getVisual() };
 }

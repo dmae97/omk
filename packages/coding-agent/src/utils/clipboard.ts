@@ -112,7 +112,10 @@ export async function copyToClipboard(text: string): Promise<void> {
 					}
 				}
 
-				if (!copied) {
+				const isWsl = Boolean(
+					process.env.WSL_DISTRO_NAME || process.env.WSL_INTEROP || process.env.OMK_WSL === "1",
+				);
+				if (!copied && !isWsl) {
 					const hasWaylandDisplay = Boolean(process.env.WAYLAND_DISPLAY);
 					const hasX11Display = Boolean(process.env.DISPLAY);
 					const isWayland = isWaylandSession();
@@ -171,7 +174,11 @@ export async function copyToClipboard(text: string): Promise<void> {
 	if (remote || !copied) {
 		const osc52Copied = emitOsc52(text);
 		copied = copied || osc52Copied;
-		if (p === "linux" && !hadLocalCopy && (process.env.WSL_DISTRO_NAME || process.env.WSL_INTEROP)) {
+		if (
+			p === "linux" &&
+			!hadLocalCopy &&
+			(process.env.WSL_DISTRO_NAME || process.env.WSL_INTEROP || process.env.OMK_WSL === "1")
+		) {
 			const wslExit = await new Promise<number>((resolve) => {
 				const proc = spawn(
 					"powershell.exe",

@@ -66,12 +66,13 @@ export class FilesSidebarModel {
 		return this.mode;
 	}
 
-	adjustWidth(delta: number): number {
-		this.sidebarWidth = Math.max(
-			FILES_SIDEBAR_MIN_WIDTH,
-			Math.min(FILES_SIDEBAR_MAX_WIDTH, this.sidebarWidth + delta),
-		);
+	setWidth(width: number): number {
+		this.sidebarWidth = Math.max(FILES_SIDEBAR_MIN_WIDTH, Math.min(FILES_SIDEBAR_MAX_WIDTH, Math.round(width)));
 		return this.sidebarWidth;
+	}
+
+	adjustWidth(delta: number): number {
+		return this.setWidth(this.sidebarWidth + delta);
 	}
 
 	toggleHidden(): boolean {

@@ -59,6 +59,9 @@ beforeEach(() => {
 	vi.stubEnv("SSH_CONNECTION", "");
 	vi.stubEnv("SSH_CLIENT", "");
 	vi.stubEnv("MOSH_CONNECTION", "");
+	vi.stubEnv("WSL_DISTRO_NAME", "");
+	vi.stubEnv("WSL_INTEROP", "");
+	vi.stubEnv("OMK_WSL", "");
 	stdoutWrites = [];
 	nativeResolved = false;
 	mocks.clipboard.setText.mockReset();
@@ -238,5 +241,33 @@ describe("copyToClipboard", () => {
 			{ stdio: ["pipe", "ignore", "ignore"] },
 		);
 		expect(writes).toEqual(["안녕하세요 OMK"]);
+	});
+
+	test("skips blocking xclip/wl-copy probes on WSLg (OMK_WSL=1 + DISPLAY) and uses instant OSC 52 + async PowerShell", async () => {
+		mockedPlatform.mockReturnValue("linux");
+		vi.stubEnv("OMK_WSL", "1");
+		vi.stubEnv("DISPLAY", ":0");
+		vi.stubEnv("WAYLAND_DISPLAY", "wayland-0");
+		mocks.isWaylandSession.mockReturnValue(true);
+
+		const proc = {
+			on: vi.fn((event: string, cb: (code?: number) => void) => {
+				if (event === "close") queueMicrotask(() => cb(0));
+				return proc;
+			}),
+			stdin: { on: vi.fn(), write: vi.fn(), end: vi.fn() },
+			kill: vi.fn(),
+		} as unknown as ReturnType<typeof spawn>;
+		mockedSpawn.mockReturnValue(proc);
+
+		await copyToClipboard("README.md");
+
+		expect(mockedExecSync).not.toHaveBeenCalled();
+		expect(osc52Writes()).toEqual([`\x1b]52;c;${Buffer.from("README.md").toString("base64")}\x07`]);
+		expect(mockedSpawn).toHaveBeenCalledWith(
+			"powershell.exe",
+			expect.arrayContaining(["-NoProfile", "-NonInteractive", "-Command"]),
+			{ stdio: ["pipe", "ignore", "ignore"] },
+		);
 	});
 });
