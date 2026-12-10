@@ -77,6 +77,38 @@ describe("authority callback result ownership", () => {
 		}
 	});
 
+	it("releases both owners after a rejected settlement only when one shared reclaim proves death", async () => {
+		let reject: (error: Error) => void = () => {};
+		const settlement = new Promise<void>((_resolve, rejectPromise) => {
+			reject = rejectPromise;
+		});
+		const reclaim = vi.fn(async () => ({ confirmedDead: true }));
+		const release = vi.fn();
+		const pool = new WorkloadPermitPool({ capacity: 2 });
+		const authority = createSubagentLaneAuthority({
+			runId: "reclaim",
+			decision: null,
+			permitPool: pool,
+			inventory: { tools: [], skills: [], mcp: [], hooks: [] },
+			noteDetachedChild: () => release,
+		});
+		const lanes = [{ id: "a", role: "executor" as const, task: "a", agentName: "test-agent" }];
+		await authority.dispatchLanes({
+			lanes,
+			heavyLaneIds: new Set(["a"]),
+			launchLane: async () => ({ status: "unsettled", settlement, reclaim }),
+		});
+		expect(pool.snapshot().activeWeight).toBe(1);
+		reject(new Error("close not confirmed"));
+		await settlement.catch(() => {});
+		for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
+		expect(reclaim).toHaveBeenCalledTimes(1);
+		expect(release).toHaveBeenCalledTimes(1);
+		expect(pool.snapshot().activeWeight).toBe(0);
+		const next = await authority.dispatchLanes({ lanes, launchLane: async () => {} });
+		expect(next.blockers).toEqual([]);
+	});
+
 	it.each(["failed"] as const)(
 		"forwards %s results unchanged and releases normally without settlement",
 		async (status) => {

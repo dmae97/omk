@@ -36,7 +36,71 @@ export type LaneContextInheritanceMode = "none" | "receipt" | "last-turn" | "bou
 export type SubagentLaneExecutionResult =
 	| void
 	| { readonly status: "failed" }
-	| { readonly status: "unsettled"; readonly settlement: Promise<void> };
+	| {
+			readonly status: "unsettled";
+			readonly settlement: Promise<void>;
+			/** Called once after settlement rejects; only `confirmedDead: true` lets owners release. */
+			readonly reclaim?: () => Promise<{ readonly confirmedDead: boolean }>;
+			readonly idleReclaim?: IdleReclaim;
+	  };
+
+/** Call `reclaim` once `activity()` stays unchanged for idleMs while settlement is still pending. */
+export interface IdleReclaim {
+	readonly idleMs: number;
+	/** Progress fingerprint (e.g. process-group CPU ticks); undefined means unknown and never counts as idle. */
+	readonly activity: () => unknown;
+}
+
+/**
+ * Run `release` once the unsettled lane is proven terminated: settlement resolves, or it rejects
+ * and `reclaim` reports `confirmedDead: true`. Otherwise the reservation stays held.
+ */
+export function releaseWhenSettled(
+	result: {
+		readonly settlement: Promise<void>;
+		readonly reclaim?: () => Promise<{ readonly confirmedDead: boolean }>;
+		readonly idleReclaim?: IdleReclaim;
+	},
+	release: () => void,
+): void {
+	let done = false;
+	let watcher: NodeJS.Timeout | undefined;
+	const finish = () => {
+		if (done) return;
+		done = true;
+		clearInterval(watcher);
+		release();
+	};
+	const tryReclaim = async () => {
+		clearInterval(watcher);
+		try {
+			if ((await result.reclaim?.())?.confirmedDead === true) finish();
+		} catch {
+			// A failed reclaim proves nothing; retain the reservation.
+		}
+	};
+	const idle = result.idleReclaim;
+	if (idle && result.reclaim && idle.idleMs > 0) {
+		let last = idle.activity();
+		let lastChangeAt = Date.now();
+		watcher = setInterval(
+			() => {
+				const current = idle.activity();
+				if (current === undefined || current !== last) {
+					last = current;
+					lastChangeAt = Date.now();
+					return;
+				}
+				if (Date.now() - lastChangeAt >= idle.idleMs) void tryReclaim();
+			},
+			Math.min(Math.max(25, Math.floor(idle.idleMs / 4)), 60_000),
+		);
+		watcher.unref?.();
+	}
+	void result.settlement.then(finish, () => {
+		if (!done) void tryReclaim();
+	});
+}
 
 export interface LaneOutcome {
 	readonly laneId: string;

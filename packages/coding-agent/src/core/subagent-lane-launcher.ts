@@ -1,5 +1,5 @@
 import { assertLaneCap, snapshotLaneLaunchInput } from "./lane-input-snapshot.ts";
-import type { LaneOutcome } from "./subagent-lane-contract.ts";
+import { type LaneOutcome, releaseWhenSettled } from "./subagent-lane-contract.ts";
 import { allLanesCompleted, createLaneFailureScope, laneFailureScopeEnabled } from "./subagent-lane-failure-scope.ts";
 import type { LaunchSubagentLanesInput } from "./subagent-lane-input.ts";
 import { observeLanePlan } from "./subagent-lane-plan-observe.ts";
@@ -269,14 +269,11 @@ async function runLane(
 		if (result?.status === "unsettled") {
 			retained = true;
 			gauge.markUnsettled();
-			// A rejected settlement cannot prove termination; retain the reservation.
-			void result.settlement.then(
-				() => {
-					gauge.exit();
-					releasePermit?.();
-				},
-				() => {},
-			);
+			// A rejected settlement alone cannot prove termination; only a confirmed reclaim releases.
+			releaseWhenSettled(result, () => {
+				gauge.exit();
+				releasePermit?.();
+			});
 			return { laneId, status: "unsettled" };
 		}
 		return { laneId, status: input.signal?.aborted ? "cancelled" : (result?.status ?? "completed") };

@@ -2,7 +2,7 @@ import { tryAcquireLaneDispatch } from "./lane-dispatch-ownership.ts";
 import { snapshotLaneDecision } from "./lane-input-snapshot.ts";
 import type { CapabilityInventory } from "./loadouts.ts";
 import { RESOURCE_ADMISSION_VERSION, type ResourceAdmissionDecision } from "./resource-admission.ts";
-import type { SubagentLaneAuthority } from "./subagent-lane-contract.ts";
+import { releaseWhenSettled, type SubagentLaneAuthority } from "./subagent-lane-contract.ts";
 import { launchSubagentLanes } from "./subagent-lane-launcher.ts";
 import { buildSubagentOrchestrationPlan } from "./subagent-orchestration.ts";
 
@@ -157,18 +157,23 @@ export function createSubagentLaneAuthority(binding: SubagentLaneAuthorityHostBi
 							if (result?.status === "unsettled") {
 								// Both owners must retain the same observation, not a caller-mutated field.
 								const settlement = result.settlement;
+								const reclaimSource = result.reclaim;
+								// One reclaim call shared by both owners, so a proof is never requested twice.
+								let reclaimOnce: Promise<{ readonly confirmedDead: boolean }> | undefined;
+								const reclaim = reclaimSource
+									? () => {
+											reclaimOnce ??= reclaimSource();
+											return reclaimOnce;
+										}
+									: undefined;
 								awaitingSettlement = true;
 								pendingSettlements.add(settlement);
-								void settlement.then(
-									() => {
-										pendingSettlements.delete(settlement);
-										release();
-									},
-									() => {
-										// Rejection does not confirm child termination; retain ownership.
-									},
-								);
-								return { status: "unsettled", settlement };
+								const idleReclaim = result.idleReclaim;
+								releaseWhenSettled({ settlement, reclaim, idleReclaim }, () => {
+									pendingSettlements.delete(settlement);
+									release();
+								});
+								return { status: "unsettled", settlement, reclaim, idleReclaim };
 							}
 							return result;
 						} finally {
