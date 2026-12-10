@@ -31,7 +31,7 @@ export interface LocalBashOperationsOptions {
 }
 
 /** Sum of utime+stime clock ticks for a process group via /proc; undefined off Linux. */
-function readProcessGroupCpuTicks(pgid: number): number | undefined {
+export function readProcessGroupCpuTicks(pgid: number): number | undefined {
 	if (process.platform !== "linux") return undefined;
 	let entries: string[];
 	try {

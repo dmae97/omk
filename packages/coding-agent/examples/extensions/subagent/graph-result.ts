@@ -1,7 +1,25 @@
 import { createHash } from "node:crypto";
+import type { IdleReclaim } from "../../../src/core/subagent-lane-contract.ts";
+import { readProcessGroupCpuTicks } from "../../../src/core/tools/bash-local-operations.ts";
 import { type ProcessGroupReclaimProof, reclaimProcessGroup } from "./managed-process-tree.ts";
+
 import { emptyUsage, type SingleResult } from "./subagent-runtime-types.ts";
 import type { GraphTask } from "./workflow-graph.ts";
+
+/** Pending lane whose process group shows no CPU progress this long is reclaimed. */
+const DEFAULT_LANE_IDLE_RECLAIM_MS = 180_000;
+
+/**
+ * OMK_LANE_IDLE_RECLAIM_MS: unset or empty keeps the default; a positive integer within the
+ * Node timer range overrides it; 0 or any other value disables the idle watch (undefined).
+ */
+export function resolveLaneIdleReclaimMs(env: NodeJS.ProcessEnv = process.env): number | undefined {
+	const raw = env.OMK_LANE_IDLE_RECLAIM_MS?.trim();
+	if (raw === undefined || raw === "") return DEFAULT_LANE_IDLE_RECLAIM_MS;
+	if (!/^\d+$/.test(raw)) return undefined;
+	const ms = Number(raw);
+	return ms > 0 && ms <= 2_147_483_647 ? ms : undefined;
+}
 
 const PER_TASK_OUTPUT_CAP = 50 * 1024;
 
@@ -57,18 +75,27 @@ export function formatPartialResults(results: readonly SingleResult[], formatToo
 		.join("\n\n");
 }
 
-export function laneResult(
-	result: SingleResult,
-):
+export function laneResult(result: SingleResult):
 	| void
 	| { status: "failed" }
-	| { status: "unsettled"; settlement: Promise<void>; reclaim?: () => Promise<ProcessGroupReclaimProof> } {
+	| {
+			status: "unsettled";
+			settlement: Promise<void>;
+			reclaim?: () => Promise<ProcessGroupReclaimProof>;
+			idleReclaim?: IdleReclaim;
+	  } {
 	if (result.process?.terminationObserved === false) {
 		const { pid, cleanup, settlement } = result.process;
 		// A copy without the live Promise cannot prove termination, so the lane keeps its reservation.
 		const unsettled = { status: "unsettled" as const, settlement: settlement ?? new Promise<void>(() => {}) };
 		// Only a detached spawn makes pid the group id; otherwise no reclaim can prove anything.
-		return pid > 0 && cleanup.processGroup ? { ...unsettled, reclaim: () => reclaimProcessGroup(pid) } : unsettled;
+		if (!(pid > 0 && cleanup.processGroup)) return unsettled;
+		const idleMs = resolveLaneIdleReclaimMs();
+		return {
+			...unsettled,
+			reclaim: () => reclaimProcessGroup(pid),
+			...(idleMs === undefined ? {} : { idleReclaim: { idleMs, activity: () => readProcessGroupCpuTicks(pid) } }),
+		};
 	}
 	if (failedResult(result)) return { status: "failed" };
 }

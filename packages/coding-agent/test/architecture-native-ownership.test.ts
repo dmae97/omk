@@ -333,7 +333,7 @@ describe.skipIf(process.platform === "win32")("native direct-child ownership com
 			expect(lane).toMatchObject({ status: "unsettled", settlement: snapshot.settlement });
 			// Detached spawn: the lane offers a process-group reclaim; it is never invoked here.
 			expect(typeof lane.reclaim).toBe("function");
-			expect(Object.keys(lane).sort()).toEqual(["reclaim", "settlement", "status"]);
+			expect(Object.keys(lane).sort()).toEqual(["idleReclaim", "reclaim", "settlement", "status"]);
 			expect(dispatch.outcomes).toEqual([{ laneId: "native", status: "unsettled" }]);
 			const next = compose("success", { pool: run.pool });
 			try {

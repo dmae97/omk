@@ -168,11 +168,12 @@ export function createSubagentLaneAuthority(binding: SubagentLaneAuthorityHostBi
 									: undefined;
 								awaitingSettlement = true;
 								pendingSettlements.add(settlement);
-								releaseWhenSettled({ settlement, reclaim }, () => {
+								const idleReclaim = result.idleReclaim;
+								releaseWhenSettled({ settlement, reclaim, idleReclaim }, () => {
 									pendingSettlements.delete(settlement);
 									release();
 								});
-								return { status: "unsettled", settlement, reclaim };
+								return { status: "unsettled", settlement, reclaim, idleReclaim };
 							}
 							return result;
 						} finally {
