@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { constants } from "node:fs";
+import { constants, readdirSync, readFileSync } from "node:fs";
 import { access as fsAccess } from "node:fs/promises";
 import { waitForChildProcessExit } from "../../utils/child-process.ts";
 import {
@@ -26,6 +26,32 @@ export interface LocalBashOperationsOptions {
 	readonly sandboxPolicy?: BashSandboxPreflight;
 	/** Override backend probing for embedders and deterministic tests. */
 	readonly detectSandboxBackend?: () => SandboxBackendStatus;
+	/** Kill the command after this long with neither output nor process-group CPU progress. Unset = off. */
+	readonly idleTimeoutMs?: number;
+}
+
+/** Sum of utime+stime clock ticks for a process group via /proc; undefined off Linux. */
+function readProcessGroupCpuTicks(pgid: number): number | undefined {
+	if (process.platform !== "linux") return undefined;
+	let entries: string[];
+	try {
+		entries = readdirSync("/proc");
+	} catch {
+		return undefined;
+	}
+	let total = 0;
+	for (const entry of entries) {
+		if (!/^\d+$/.test(entry)) continue;
+		try {
+			const stat = readFileSync(`/proc/${entry}/stat`, "utf8");
+			// Fields after "comm)": state ppid pgrp ... utime(index 11) stime(index 12).
+			const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+			if (Number(fields[2]) === pgid) total += Number(fields[11]) + Number(fields[12]);
+		} catch {
+			// Process exited between readdir and read.
+		}
+	}
+	return total;
 }
 
 export function createLocalBashOperations(options?: LocalBashOperationsOptions): BashOperations {
@@ -82,6 +108,14 @@ export function createLocalBashOperations(options?: LocalBashOperationsOptions):
 			if (child.pid) trackDetachedChildPid(child.pid);
 			let timedOut = false;
 			let timeoutHandle: NodeJS.Timeout | undefined;
+			const idleTimeoutMs = options?.idleTimeoutMs;
+			let idledOut = false;
+			let idleHandle: NodeJS.Timeout | undefined;
+			let lastActivityAt = Date.now();
+			const handleOutput = (data: Buffer) => {
+				lastActivityAt = Date.now();
+				onData(data);
+			};
 			const onAbort = () => {
 				if (child.pid) killProcessTree(child.pid);
 			};
@@ -97,9 +131,28 @@ export function createLocalBashOperations(options?: LocalBashOperationsOptions):
 						Math.min(timeout * 1000, MAX_TIMER_DELAY_MS),
 					);
 				}
+				if (idleTimeoutMs !== undefined && idleTimeoutMs > 0 && child.pid) {
+					const pid = child.pid;
+					let lastCpuTicks = readProcessGroupCpuTicks(pid);
+					idleHandle = setInterval(
+						() => {
+							const cpuTicks = readProcessGroupCpuTicks(pid);
+							if (cpuTicks !== lastCpuTicks) {
+								lastCpuTicks = cpuTicks;
+								lastActivityAt = Date.now();
+								return;
+							}
+							if (Date.now() - lastActivityAt < idleTimeoutMs) return;
+							idledOut = true;
+							clearInterval(idleHandle);
+							killProcessTree(pid);
+						},
+						Math.min(Math.max(50, Math.floor(idleTimeoutMs / 4)), MAX_TIMER_DELAY_MS),
+					);
+				}
 				// Stream stdout and stderr.
-				child.stdout?.on("data", onData);
-				child.stderr?.on("data", onData);
+				child.stdout?.on("data", handleOutput);
+				child.stderr?.on("data", handleOutput);
 				// Handle abort signal by killing the entire process tree.
 				if (signal) {
 					if (signal.aborted) onAbort();
@@ -114,10 +167,14 @@ export function createLocalBashOperations(options?: LocalBashOperationsOptions):
 				if (timedOut) {
 					throw new Error(`timeout:${timeout}`);
 				}
+				if (idledOut) {
+					throw new Error(`idle-timeout:${(idleTimeoutMs ?? 0) / 1000}`);
+				}
 				return exitSignal && exitCode === null ? { exitCode, signal: exitSignal } : { exitCode };
 			} finally {
 				if (child.pid) untrackDetachedChildPid(child.pid);
 				if (timeoutHandle) clearTimeout(timeoutHandle);
+				if (idleHandle) clearInterval(idleHandle);
 				if (signal) signal.removeEventListener("abort", onAbort);
 			}
 		},

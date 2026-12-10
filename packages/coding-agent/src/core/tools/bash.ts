@@ -251,6 +251,13 @@ export function createBashToolDefinition(
 								: `Command timed out after ${secs} seconds`;
 						throw new ToolTerminalError("timeout", appendStatus(text, status));
 					}
+					if (err instanceof Error && err.message.startsWith("idle-timeout:")) {
+						const idleSec = err.message.slice("idle-timeout:".length);
+						throw new ToolTerminalError(
+							"timeout",
+							appendStatus(text, `Command killed after ${idleSec} seconds with no output or CPU activity`),
+						);
+					}
 					throw err;
 				}
 
