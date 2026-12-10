@@ -9,6 +9,7 @@ import {
 	trackDetachedChildPid,
 	untrackDetachedChildPid,
 } from "../../utils/shell.ts";
+import { MAX_TIMER_DELAY_MS } from "../../utils/sleep.ts";
 import { detectSandboxBackend } from "../sandbox/backend.ts";
 import type { SandboxBackendStatus, SandboxPathResolver, SandboxPolicy } from "../sandbox/policy.ts";
 import { buildSandboxedSpawnRequest, type SandboxedSpawnRequest } from "../sandbox/spawn.ts";
@@ -88,10 +89,13 @@ export function createLocalBashOperations(options?: LocalBashOperationsOptions):
 			try {
 				// Set timeout if provided.
 				if (timeout !== undefined && timeout > 0) {
-					timeoutHandle = setTimeout(() => {
-						timedOut = true;
-						if (child.pid) killProcessTree(child.pid);
-					}, timeout * 1000);
+					timeoutHandle = setTimeout(
+						() => {
+							timedOut = true;
+							if (child.pid) killProcessTree(child.pid);
+						},
+						Math.min(timeout * 1000, MAX_TIMER_DELAY_MS),
+					);
 				}
 				// Stream stdout and stderr.
 				child.stdout?.on("data", onData);
