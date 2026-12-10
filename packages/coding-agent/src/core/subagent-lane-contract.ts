@@ -36,7 +36,32 @@ export type LaneContextInheritanceMode = "none" | "receipt" | "last-turn" | "bou
 export type SubagentLaneExecutionResult =
 	| void
 	| { readonly status: "failed" }
-	| { readonly status: "unsettled"; readonly settlement: Promise<void> };
+	| {
+			readonly status: "unsettled";
+			readonly settlement: Promise<void>;
+			/** Called once after settlement rejects; only `confirmedDead: true` lets owners release. */
+			readonly reclaim?: () => Promise<{ readonly confirmedDead: boolean }>;
+	  };
+
+/**
+ * Run `release` once the unsettled lane is proven terminated: settlement resolves, or it rejects
+ * and `reclaim` reports `confirmedDead: true`. Otherwise the reservation stays held.
+ */
+export function releaseWhenSettled(
+	result: {
+		readonly settlement: Promise<void>;
+		readonly reclaim?: () => Promise<{ readonly confirmedDead: boolean }>;
+	},
+	release: () => void,
+): void {
+	void result.settlement.then(release, async () => {
+		try {
+			if ((await result.reclaim?.())?.confirmedDead === true) release();
+		} catch {
+			// A failed reclaim proves nothing; retain the reservation.
+		}
+	});
+}
 
 export interface LaneOutcome {
 	readonly laneId: string;

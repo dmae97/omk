@@ -166,6 +166,51 @@ describe("lane failure isolation — flag on", () => {
 		expect(pool.snapshot().activeWeight).toBe(0);
 	});
 
+	for (const [label, reclaimDead, expectedWeight] of [
+		["releases the permit when a rejected settlement's reclaim proves death", true, 0],
+		["keeps the permit when a rejected settlement's reclaim cannot prove death", false, 1],
+		["keeps the permit when a rejected settlement has no reclaim", undefined, 1],
+	] as const) {
+		it(label, async () => {
+			vi.stubEnv("OMK_LANE_FAILURE_SCOPE", "1");
+			const plan = buildSubagentOrchestrationPlan({
+				runId: "iso",
+				lanes: twoBranches,
+				inventory: readOnlyInventory,
+				spawnThreshold: 16,
+				maxParallelLanes: 2,
+			});
+			const pool = new WorkloadPermitPool({ capacity: 2 });
+			let fail: () => void = () => {};
+			const settlement = new Promise<void>((_resolve, reject) => {
+				fail = () => reject(new Error("child exit unknown"));
+			});
+			let reclaimCalls = 0;
+			const reclaim =
+				reclaimDead === undefined
+					? undefined
+					: async () => {
+							reclaimCalls += 1;
+							return { confirmedDead: reclaimDead };
+						};
+			await launchSubagentLanes({
+				plan,
+				promptRunId: "iso",
+				decision,
+				permitPool: pool,
+				heavyLaneIds: new Set(["A"]),
+				launchLane: async ({ laneId }: SubagentLaneContext) =>
+					laneId === "A" ? { status: "unsettled" as const, settlement, reclaim } : undefined,
+			});
+			expect(pool.snapshot().activeWeight).toBe(1);
+			fail();
+			await settlement.catch(() => {});
+			for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
+			expect(pool.snapshot().activeWeight).toBe(expectedWeight);
+			expect(reclaimCalls).toBe(reclaimDead === undefined ? 0 : 1);
+		});
+	}
+
 	it("all lanes completed ⇒ complete", async () => {
 		vi.stubEnv("OMK_LANE_FAILURE_SCOPE", "1");
 		const { complete } = await run(twoBranches, new Set());
