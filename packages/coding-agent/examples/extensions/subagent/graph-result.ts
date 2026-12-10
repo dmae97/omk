@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { type ProcessGroupReclaimProof, reclaimProcessGroup } from "./managed-process-tree.ts";
 import { emptyUsage, type SingleResult } from "./subagent-runtime-types.ts";
 import type { GraphTask } from "./workflow-graph.ts";
 
@@ -58,10 +59,17 @@ export function formatPartialResults(results: readonly SingleResult[], formatToo
 
 export function laneResult(
 	result: SingleResult,
-): void | { status: "failed" } | { status: "unsettled"; settlement: Promise<void> } {
-	if (result.process?.terminationObserved === false)
+):
+	| void
+	| { status: "failed" }
+	| { status: "unsettled"; settlement: Promise<void>; reclaim?: () => Promise<ProcessGroupReclaimProof> } {
+	if (result.process?.terminationObserved === false) {
+		const { pid, cleanup, settlement } = result.process;
 		// A copy without the live Promise cannot prove termination, so the lane keeps its reservation.
-		return { status: "unsettled", settlement: result.process.settlement ?? new Promise<void>(() => {}) };
+		const unsettled = { status: "unsettled" as const, settlement: settlement ?? new Promise<void>(() => {}) };
+		// Only a detached spawn makes pid the group id; otherwise no reclaim can prove anything.
+		return pid > 0 && cleanup.processGroup ? { ...unsettled, reclaim: () => reclaimProcessGroup(pid) } : unsettled;
+	}
 	if (failedResult(result)) return { status: "failed" };
 }
 

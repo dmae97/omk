@@ -40,3 +40,43 @@ export function signalProcessTree(child: ChildProcess, signal: "SIGTERM" | "SIGK
 		}
 	}
 }
+
+export interface ProcessGroupReclaimProof {
+	readonly confirmedDead: boolean;
+	readonly escalation: "none" | "SIGTERM" | "SIGKILL";
+}
+
+/**
+ * SIGTERM the group, escalate to SIGKILL after graceMs, and report confirmedDead only when
+ * kill(-pgid, 0) returns ESRCH. EPERM, Windows, or a group still alive after verifyMs prove nothing.
+ */
+export async function reclaimProcessGroup(
+	pgid: number,
+	options: { readonly graceMs?: number; readonly verifyMs?: number; readonly pollMs?: number } = {},
+): Promise<ProcessGroupReclaimProof> {
+	if (process.platform === "win32" || pgid < 1) return { confirmedDead: false, escalation: "none" };
+	const pollMs = options.pollMs ?? 25;
+	let escalation: ProcessGroupReclaimProof["escalation"] = "none";
+	for (const [signal, waitMs] of [
+		["SIGTERM", options.graceMs ?? 1_500],
+		["SIGKILL", options.verifyMs ?? 2_000],
+	] as const) {
+		const state = processGroupState(pgid);
+		if (state === "gone") return { confirmedDead: true, escalation };
+		// Only signal a group observed alive: an existing group id cannot be reused by another process.
+		if (state === "unknown") return { confirmedDead: false, escalation };
+		try {
+			process.kill(-pgid, signal);
+			escalation = signal;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ESRCH") return { confirmedDead: true, escalation };
+			return { confirmedDead: false, escalation };
+		}
+		const deadline = performance.now() + waitMs;
+		while (performance.now() < deadline) {
+			await new Promise((resolve) => setTimeout(resolve, pollMs));
+			if (processGroupState(pgid) === "gone") return { confirmedDead: true, escalation };
+		}
+	}
+	return { confirmedDead: processGroupState(pgid) === "gone", escalation };
+}
