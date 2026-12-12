@@ -482,7 +482,15 @@ function buildRequestBody(
 		input: messages,
 		text: { verbosity: options?.textVerbosity || "low" },
 		include: ["reasoning.encrypted_content"],
-		prompt_cache_key: resolveOpenAIPromptCacheKey(context, options?.sessionId, `${model.provider}/${model.id}`),
+		...(options?.cacheRetention !== "none"
+			? {
+					prompt_cache_key: resolveOpenAIPromptCacheKey(
+						context,
+						options?.sessionId,
+						`${model.provider}/${model.id}`,
+					),
+				}
+			: {}),
 	};
 
 	if (options?.temperature !== undefined) {

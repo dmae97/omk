@@ -30,6 +30,11 @@ import { headersToRecord } from "../utils/headers.ts";
 import { parseJsonWithRepair, parseStreamingJson } from "../utils/json-parse.ts";
 import { retryProviderRequest } from "../utils/provider-retry.ts";
 import { sanitizeSurrogates, sanitizeSurrogatesDeep } from "../utils/sanitize-unicode.ts";
+import {
+	applyAnthropicMessageBreakpoints,
+	countCacheControls,
+	remainingConversationBreakpoints,
+} from "./anthropic-cache-breakpoints.ts";
 import { type Anthropic, OmkAnthropic } from "./anthropic-client.ts";
 import {
 	getAnthropicCompat,
@@ -987,7 +992,7 @@ function buildParams(
 	const compat = getAnthropicCompat(model);
 	const params: AnthropicStreamingParams = {
 		model: model.id,
-		messages: convertMessages(context.messages, model, isOAuthToken, cacheControl, compat.allowEmptySignature),
+		messages: convertMessages(context.messages, model, isOAuthToken, compat.allowEmptySignature),
 		max_tokens: options?.maxTokens ?? model.maxTokens,
 		stream: true,
 	};
@@ -1020,6 +1025,17 @@ function buildParams(
 			isOAuthToken,
 			compat.supportsEagerToolInputStreaming,
 			compat.supportsCacheControlOnTools ? cacheControl : undefined,
+		);
+	}
+
+	if (cacheControl) {
+		const usedBreakpoints =
+			countCacheControls(Array.isArray(params.system) ? params.system : undefined) +
+			countCacheControls(params.tools);
+		applyAnthropicMessageBreakpoints(
+			params.messages,
+			cacheControl,
+			remainingConversationBreakpoints(usedBreakpoints),
 		);
 	}
 
@@ -1085,7 +1101,6 @@ function convertMessages(
 	messages: Message[],
 	model: Model<"anthropic-messages">,
 	isOAuthToken: boolean,
-	cacheControl?: CacheControlEphemeral,
 	allowEmptySignature = false,
 ): MessageParam[] {
 	const params: MessageParam[] = [];
@@ -1230,30 +1245,6 @@ function convertMessages(
 				role: "user",
 				content: toolResults,
 			});
-		}
-	}
-
-	// Add cache_control to the last user message to cache conversation history
-	if (cacheControl && params.length > 0) {
-		const lastMessage = params[params.length - 1];
-		if (lastMessage.role === "user") {
-			if (Array.isArray(lastMessage.content)) {
-				const lastBlock = lastMessage.content[lastMessage.content.length - 1];
-				if (
-					lastBlock &&
-					(lastBlock.type === "text" || lastBlock.type === "image" || lastBlock.type === "tool_result")
-				) {
-					(lastBlock as any).cache_control = cacheControl;
-				}
-			} else if (typeof lastMessage.content === "string") {
-				lastMessage.content = [
-					{
-						type: "text",
-						text: lastMessage.content,
-						cache_control: cacheControl,
-					},
-				] as any;
-			}
 		}
 	}
 

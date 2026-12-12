@@ -46,6 +46,7 @@ import { AssistantMessageEventStream } from "../utils/event-stream.ts";
 import { parseStreamingJson } from "../utils/json-parse.ts";
 import { createHttpProxyAgentsForTarget } from "../utils/node-http-proxy.ts";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.ts";
+import { applyBedrockConverseCaching } from "./anthropic-cache-breakpoints.ts";
 import { formatBedrockError } from "./bedrock-errors.ts";
 import {
 	getModelMatchCandidates,
@@ -54,6 +55,7 @@ import {
 	supportsAdaptiveThinking,
 } from "./bedrock-thinking.ts";
 import { adjustMaxTokensForThinking, buildBaseOptions, clampReasoning } from "./simple-options.ts";
+import { stableTools } from "./tool-schema.ts";
 import { transformMessages } from "./transform-messages.ts";
 
 export type BedrockThinkingDisplay = "summarized" | "omitted";
@@ -199,17 +201,21 @@ export const streamBedrock: StreamFunction<"bedrock-converse-stream", BedrockOpt
 			if (options.headers && Object.keys(options.headers).length > 0) {
 				addCustomHeadersMiddleware(client, options.headers);
 			}
-			const cacheRetention = resolveCacheRetention(options.cacheRetention);
+			const cachePointBlock = buildCachePointBlock(model, resolveCacheRetention(options.cacheRetention));
+			const system = buildSystemPrompt(context.systemPrompt, cachePointBlock);
+			const toolConfig = convertToolConfig(context.tools, options.toolChoice, cachePointBlock);
+			const messages = convertMessages(context, model);
+			applyBedrockConverseCaching(system, toolConfig?.tools, messages, ConversationRole.USER, cachePointBlock);
 			const inferenceMaxTokens = options.maxTokens ?? (isAnthropicClaudeModel(model) ? model.maxTokens : undefined);
 			let commandInput = {
 				modelId: model.id,
-				messages: convertMessages(context, model, cacheRetention),
-				system: buildSystemPrompt(context.systemPrompt, model, cacheRetention),
+				messages,
+				system,
 				inferenceConfig: {
 					...(inferenceMaxTokens !== undefined && { maxTokens: inferenceMaxTokens }),
 					...(options.temperature !== undefined && { temperature: options.temperature }),
 				},
-				toolConfig: convertToolConfig(context.tools, options.toolChoice),
+				toolConfig,
 				additionalModelRequestFields: buildAdditionalModelRequestFields(model, options),
 				...(options.requestMetadata !== undefined && { requestMetadata: options.requestMetadata }),
 			};
@@ -562,22 +568,23 @@ function supportsThinkingSignature(model: Model<"bedrock-converse-stream">): boo
 	return isAnthropicClaudeModel(model);
 }
 
-function buildSystemPrompt(
-	systemPrompt: string | undefined,
+function buildCachePointBlock(
 	model: Model<"bedrock-converse-stream">,
 	cacheRetention: CacheRetention,
+): BedrockTool.CachePointMember | undefined {
+	if (cacheRetention === "none" || !supportsPromptCaching(model)) return undefined;
+	return {
+		cachePoint: { type: CachePointType.DEFAULT, ...(cacheRetention === "long" ? { ttl: CacheTTL.ONE_HOUR } : {}) },
+	};
+}
+
+function buildSystemPrompt(
+	systemPrompt: string | undefined,
+	cachePointBlock: BedrockTool.CachePointMember | undefined,
 ): SystemContentBlock[] | undefined {
 	if (!systemPrompt) return undefined;
-
 	const blocks: SystemContentBlock[] = [{ text: sanitizeSurrogates(systemPrompt) }];
-
-	// Add cache point for supported Claude models when caching is enabled
-	if (cacheRetention !== "none" && supportsPromptCaching(model)) {
-		blocks.push({
-			cachePoint: { type: CachePointType.DEFAULT, ...(cacheRetention === "long" ? { ttl: CacheTTL.ONE_HOUR } : {}) },
-		});
-	}
-
+	if (cachePointBlock) blocks.push(cachePointBlock);
 	return blocks;
 }
 
@@ -609,11 +616,7 @@ function convertToolResultContent(content: (TextContent | ImageContent)[]): Tool
 	return result;
 }
 
-function convertMessages(
-	context: Context,
-	model: Model<"bedrock-converse-stream">,
-	cacheRetention: CacheRetention,
-): Message[] {
+function convertMessages(context: Context, model: Model<"bedrock-converse-stream">): Message[] {
 	const result: Message[] = [];
 	const transformedMessages = transformMessages(context.messages, model, normalizeToolCallId);
 
@@ -757,35 +760,26 @@ function convertMessages(
 		}
 	}
 
-	// Add cache point to the last user message for supported Claude models when caching is enabled
-	if (cacheRetention !== "none" && supportsPromptCaching(model) && result.length > 0) {
-		const lastMessage = result[result.length - 1];
-		if (lastMessage.role === ConversationRole.USER && lastMessage.content) {
-			(lastMessage.content as ContentBlock[]).push({
-				cachePoint: {
-					type: CachePointType.DEFAULT,
-					...(cacheRetention === "long" ? { ttl: CacheTTL.ONE_HOUR } : {}),
-				},
-			});
-		}
-	}
-
 	return result;
 }
 
 function convertToolConfig(
 	tools: Tool[] | undefined,
 	toolChoice: BedrockOptions["toolChoice"],
+	cachePointBlock?: BedrockTool.CachePointMember,
 ): ToolConfiguration | undefined {
 	if (!tools?.length || toolChoice === "none") return undefined;
 
-	const bedrockTools: BedrockTool[] = tools.map((tool) => ({
+	const bedrockTools: BedrockTool[] = stableTools(tools).map((tool) => ({
 		toolSpec: {
 			name: tool.name,
 			description: tool.description,
 			inputSchema: { json: tool.parameters as unknown as DocumentType },
 		},
 	}));
+	if (cachePointBlock) {
+		bedrockTools.push(cachePointBlock);
+	}
 
 	let bedrockToolChoice: ToolChoice | undefined;
 	switch (toolChoice) {

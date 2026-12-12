@@ -33,6 +33,10 @@ import { headersToRecord } from "../utils/headers.ts";
 import { parseStreamingJson } from "../utils/json-parse.ts";
 import { retryProviderRequest } from "../utils/provider-retry.ts";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.ts";
+import {
+	applyOpenAICompatMessageBreakpoints,
+	remainingConversationBreakpoints,
+} from "./anthropic-cache-breakpoints.ts";
 import { isCloudflareProvider, resolveCloudflareBaseUrl } from "./cloudflare.ts";
 import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "./github-copilot-headers.ts";
 import { getCompat, isModelStudioModel, type ResolvedOpenAICompletionsCompat } from "./openai-completions-compat.ts";
@@ -667,47 +671,39 @@ function applyAnthropicCacheControl(
 	tools: OpenAI.Chat.Completions.ChatCompletionTool[] | undefined,
 	cacheControl: OpenAICompatCacheControl,
 ): void {
-	addCacheControlToSystemPrompt(messages, cacheControl);
-	addCacheControlToLastTool(tools, cacheControl);
-	addCacheControlToLastConversationMessage(messages, cacheControl);
+	let usedBreakpoints = 0;
+	if (addCacheControlToSystemPrompt(messages, cacheControl)) usedBreakpoints += 1;
+	if (addCacheControlToLastTool(tools, cacheControl)) usedBreakpoints += 1;
+	applyOpenAICompatMessageBreakpoints(
+		messages,
+		(message) => addCacheControlToMessage(message, cacheControl),
+		remainingConversationBreakpoints(usedBreakpoints),
+	);
 }
 
 function addCacheControlToSystemPrompt(
 	messages: ChatCompletionMessageParam[],
 	cacheControl: OpenAICompatCacheControl,
-): void {
+): boolean {
 	for (const message of messages) {
 		if (message.role === "system" || message.role === "developer") {
-			addCacheControlToInstructionMessage(message, cacheControl);
-			return;
+			return addCacheControlToInstructionMessage(message, cacheControl);
 		}
 	}
-}
-
-function addCacheControlToLastConversationMessage(
-	messages: ChatCompletionMessageParam[],
-	cacheControl: OpenAICompatCacheControl,
-): void {
-	for (let i = messages.length - 1; i >= 0; i--) {
-		const message = messages[i];
-		if (message.role === "user" || message.role === "assistant") {
-			if (addCacheControlToMessage(message, cacheControl)) {
-				return;
-			}
-		}
-	}
+	return false;
 }
 
 function addCacheControlToLastTool(
 	tools: OpenAI.Chat.Completions.ChatCompletionTool[] | undefined,
 	cacheControl: OpenAICompatCacheControl,
-): void {
+): boolean {
 	if (!tools || tools.length === 0) {
-		return;
+		return false;
 	}
 
 	const lastTool = tools[tools.length - 1] as ChatCompletionToolWithCacheControl;
 	lastTool.cache_control = cacheControl;
+	return true;
 }
 
 function addCacheControlToInstructionMessage(

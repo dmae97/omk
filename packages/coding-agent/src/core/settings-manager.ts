@@ -7,6 +7,7 @@ import { normalizePath, resolvePath } from "../utils/paths.ts";
 import type { NotificationSettings } from "./completion-sound.ts";
 import { type HarnessFlagsSettings, parseHarnessFlagsSettings } from "./harness-flag-settings.ts";
 import { DEFAULT_HTTP_IDLE_TIMEOUT_MS, parseTimeoutSetting } from "./http-idle-timeout.ts";
+import { type PromptCacheRetentionSetting, parsePromptCacheRetention } from "./prompt-cache-retention.ts";
 import type { ResourceGovernorSettings } from "./resource-governor-settings.ts";
 import { parseDefaultActiveSkills, parseSubscriptionUsageProviders } from "./settings-list-values.ts";
 import { deepMergeSettings, mergeLayeredSettings } from "./settings-merge.ts";
@@ -147,6 +148,7 @@ export interface Settings {
 	defaultModel?: string;
 	defaultThinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
 	transport?: TransportSetting; // default: "auto"
+	cacheRetention?: PromptCacheRetentionSetting; // default: unset (provider default); supports "none" | "short" | "long" | "auto"
 	steeringMode?: "all" | "one-at-a-time";
 	followUpMode?: "all" | "one-at-a-time";
 	theme?: string;
@@ -516,6 +518,13 @@ export class SettingsManager {
 		this.settings = deepMergeSettings(this.settings, overrides);
 	}
 
+	private setGlobalField<K extends keyof Settings>(field: K, value: Settings[K]): void {
+		if (value === undefined) delete this.globalSettings[field];
+		else this.globalSettings[field] = value;
+		this.markModified(field);
+		this.save();
+	}
+
 	/** Mark a global field as modified during this session */
 	private markModified(field: keyof Settings, nestedKey?: string): void {
 		this.modifiedFields.add(field);
@@ -695,9 +704,7 @@ export class SettingsManager {
 	}
 
 	setSteeringMode(mode: "all" | "one-at-a-time"): void {
-		this.globalSettings.steeringMode = mode;
-		this.markModified("steeringMode");
-		this.save();
+		this.setGlobalField("steeringMode", mode);
 	}
 
 	getFollowUpMode(): "all" | "one-at-a-time" {
@@ -705,9 +712,7 @@ export class SettingsManager {
 	}
 
 	setFollowUpMode(mode: "all" | "one-at-a-time"): void {
-		this.globalSettings.followUpMode = mode;
-		this.markModified("followUpMode");
-		this.save();
+		this.setGlobalField("followUpMode", mode);
 	}
 
 	getTheme(): string | undefined {
@@ -715,9 +720,7 @@ export class SettingsManager {
 	}
 
 	setTheme(theme: string): void {
-		this.globalSettings.theme = theme;
-		this.markModified("theme");
-		this.save();
+		this.setGlobalField("theme", theme);
 	}
 
 	getDefaultThinkingLevel(): "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | undefined {
@@ -725,9 +728,7 @@ export class SettingsManager {
 	}
 
 	setDefaultThinkingLevel(level: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra"): void {
-		this.globalSettings.defaultThinkingLevel = level;
-		this.markModified("defaultThinkingLevel");
-		this.save();
+		this.setGlobalField("defaultThinkingLevel", level);
 	}
 
 	getTransport(): TransportSetting {
@@ -735,9 +736,15 @@ export class SettingsManager {
 	}
 
 	setTransport(transport: TransportSetting): void {
-		this.globalSettings.transport = transport;
-		this.markModified("transport");
-		this.save();
+		this.setGlobalField("transport", transport);
+	}
+
+	getCacheRetention(): PromptCacheRetentionSetting | undefined {
+		return parsePromptCacheRetention(this.settings.cacheRetention);
+	}
+
+	setCacheRetention(retention: PromptCacheRetentionSetting | undefined): void {
+		this.setGlobalField("cacheRetention", retention === undefined ? undefined : parsePromptCacheRetention(retention));
 	}
 
 	getCompactionEnabled(): boolean {
@@ -1281,25 +1288,19 @@ export class SettingsManager {
 	}
 
 	setPinStatusSidebar(pinned: boolean): void {
-		this.globalSettings.pinStatusSidebar = pinned;
-		this.markModified("pinStatusSidebar");
-		this.save();
+		this.setGlobalField("pinStatusSidebar", pinned);
 	}
 	getShowFilesSidebar(): boolean {
 		return this.settings.showFilesSidebar ?? process.env.OMK_FILES_SIDEBAR !== "0";
 	}
 	setShowFilesSidebar(show: boolean): void {
-		this.globalSettings.showFilesSidebar = show;
-		this.markModified("showFilesSidebar");
-		this.save();
+		this.setGlobalField("showFilesSidebar", show);
 	}
 	getShowTodos(): boolean {
 		return this.settings.showTodos ?? process.env.OMK_SHOW_TODOS !== "0";
 	}
 	setShowTodos(show: boolean): void {
-		this.globalSettings.showTodos = show;
-		this.markModified("showTodos");
-		this.save();
+		this.setGlobalField("showTodos", show);
 	}
 
 	getEditorPaddingX(): number {

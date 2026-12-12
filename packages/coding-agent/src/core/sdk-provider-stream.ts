@@ -19,6 +19,7 @@ import { isDefaultOnEnvFlag } from "./env-flag.ts";
 import { createJsonSessionInfoStreamFn } from "./json-session-info.ts";
 import { createLlmCallRunLogStreamFn } from "./llm-call-run-log.ts";
 import type { ModelRegistry } from "./model-registry.ts";
+import { AdaptiveCacheRetentionTracker, resolveEffectiveCacheRetention } from "./prompt-cache-retention.ts";
 import { mergeProviderAttributionHeaders } from "./provider-attribution.ts";
 import { createResponseReasoningCapStreamFn, resolveResponseReasoningCapConfig } from "./response-reasoning-cap.ts";
 import type { SettingsManager } from "./settings-manager.ts";
@@ -80,6 +81,7 @@ function createModelContractStreamFn(inner: StreamFn, modelContract: ModelContra
 
 function createProviderStream(runtime: SdkProviderRuntime): StreamFn {
 	const { modelRegistry, settingsManager } = runtime;
+	const cacheRetentionTracker = new AdaptiveCacheRetentionTracker();
 	return async (requestModel, requestContext, requestOptions) => {
 		requestOptions?.signal?.throwIfAborted();
 		const auth = await modelRegistry.getApiKeyAndHeaders(requestModel);
@@ -109,9 +111,20 @@ function createProviderStream(runtime: SdkProviderRuntime): StreamFn {
 					Object.hasOwn(requestOptions?.headers ?? {}, name))
 			);
 		});
-		const issue = (apiKey: string | undefined): AssistantMessageEventStream =>
-			streamSimple(requestModel, requestContext, {
+		const effectiveCacheRetention = resolveEffectiveCacheRetention({
+			model: requestModel,
+			context: requestContext,
+			explicitOption: requestOptions?.cacheRetention,
+			envValue: process.env.OMK_CACHE_RETENTION,
+			settingsValue: settingsManager.getCacheRetention(),
+			reasoning: requestOptions?.reasoning,
+			lastTurnDurationMs: cacheRetentionTracker.lastTurnDurationMs,
+		});
+		const issue = (apiKey: string | undefined): AssistantMessageEventStream => {
+			const endTurn = cacheRetentionTracker.beginTurn();
+			const stream = streamSimple(requestModel, requestContext, {
 				...requestOptions,
+				...(effectiveCacheRetention !== undefined ? { cacheRetention: effectiveCacheRetention } : {}),
 				apiKey,
 				timeoutMs,
 				websocketConnectTimeoutMs,
@@ -126,6 +139,12 @@ function createProviderStream(runtime: SdkProviderRuntime): StreamFn {
 						? { ...headers, Authorization: `Bearer ${apiKey}` }
 						: headers,
 			});
+			void stream.result().then(
+				() => endTurn(),
+				() => endTurn(),
+			);
+			return stream;
+		};
 		if (!auth.oauth || auth.apiKey === undefined || hasExplicitAuthHeader) return issue(auth.apiKey);
 		return dispatchWithRejectedOAuthRecovery(issue, auth.apiKey, requestModel, modelRegistry);
 	};
