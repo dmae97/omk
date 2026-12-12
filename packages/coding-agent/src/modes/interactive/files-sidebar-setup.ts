@@ -129,6 +129,7 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 		width: (termWidth, termHeight) => Math.max(3, gutterWidth(termWidth, termHeight)),
 		maxHeight: "100%",
 		nonCapturing: true,
+		pinned: true,
 		visible: sidebarVisible,
 	});
 
@@ -140,6 +141,7 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 		},
 		maxHeight: "45%",
 		nonCapturing: true,
+		pinned: true,
 		visible: (width, height) =>
 			model.getPreview() !== null && width >= FILES_SIDEBAR_MIN_COLS && height >= FILES_SIDEBAR_MIN_ROWS,
 	});
@@ -151,6 +153,7 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 		model,
 		getLeftGutter: reservedLeftGutter,
 		getTreeViewportRows: () => sidebar.getTreeViewportRows(),
+		isHeaderVisible: () => ui.viewportTop === 0 && !chatWheelScroll.isScrolled(),
 		dragSelection,
 		attachChatWheel: () => chatWheelScroll.attachInputListener(),
 		onToggleFiles: () => controller.toggle(),

@@ -9,11 +9,15 @@
 import type { AgentTool } from "omk-agent-core";
 
 export const TOOL_SEARCH_ENV = "OMK_TOOL_SEARCH";
+export const TOOL_SEARCH_BUDGET_ENV = "OMK_TOOL_SEARCH_BUDGET_TOKENS";
+export const TOOL_SEARCH_PINNED_GROUPS_ENV = "OMK_TOOL_SEARCH_PINNED_GROUPS";
 export const TOOL_SEARCH_TOOL_NAME = "tool_search";
 export const TOOL_SEARCH_DEFAULT_LIMIT = 8;
 export const TOOL_SEARCH_MAX_LIMIT = 20;
 export const TOOL_SEARCH_MAX_QUERY = 200;
 export const TOOL_SEARCH_MAX_ACTIVATED_GROUPS = 16;
+export const TOOL_SEARCH_DEFAULT_UPFRONT_BUDGET_TOKENS = 12_000;
+export const TOOL_SEARCH_DEFAULT_PINNED_GROUPS: readonly string[] = ["adaptorch"];
 
 export interface DeferredToolDescriptor {
 	readonly name: string;
@@ -31,6 +35,25 @@ export interface ToolSearchMatch {
 
 export function isToolSearchEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
 	return env[TOOL_SEARCH_ENV]?.trim() === "1";
+}
+
+export function resolveToolSearchUpfrontBudgetTokens(env: NodeJS.ProcessEnv = process.env): number {
+	const raw = env[TOOL_SEARCH_BUDGET_ENV]?.trim();
+	if (raw) {
+		const parsed = Number(raw);
+		if (Number.isFinite(parsed) && parsed > 0) return Math.floor(parsed);
+	}
+	return TOOL_SEARCH_DEFAULT_UPFRONT_BUDGET_TOKENS;
+}
+
+export function resolveToolSearchPinnedGroups(env: NodeJS.ProcessEnv = process.env): ReadonlySet<string> {
+	const raw = env[TOOL_SEARCH_PINNED_GROUPS_ENV];
+	if (raw === undefined) return new Set(TOOL_SEARCH_DEFAULT_PINNED_GROUPS);
+	const groups = raw
+		.split(",")
+		.map((s) => s.trim())
+		.filter((s) => s.length > 0);
+	return new Set(groups);
 }
 
 const TOKEN_RE = /[\p{L}\p{N}]+/gu;

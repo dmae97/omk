@@ -21,7 +21,11 @@ import {
 	type WithheldToolGroup,
 	withoutGroups,
 } from "./tool-schema-budget.ts";
-import { isToolSearchEnabled } from "./tool-search.ts";
+import {
+	isToolSearchEnabled,
+	resolveToolSearchPinnedGroups,
+	resolveToolSearchUpfrontBudgetTokens,
+} from "./tool-search.ts";
 
 /** Session state read by per-turn admission; every accessor is evaluated at call time. */
 export interface SessionTurnAdmissionHost {
@@ -104,20 +108,26 @@ export class SessionTurnAdmission {
 			toolGroups,
 		});
 		const toolSearchOn = isToolSearchEnabled(this.host.env);
+		const toolSearchBudget = toolSearchOn ? resolveToolSearchUpfrontBudgetTokens(this.host.env) : undefined;
+		const defaultPinned = toolSearchOn ? resolveToolSearchPinnedGroups(this.host.env) : undefined;
 		const activated = toolSearchOn ? this.host.activatedToolGroups?.() : undefined;
-		const activatedSuffix = activated && activated.size > 0 ? `\0ts:${[...activated].sort().join(",")}` : "";
+		const toolSearchSuffix = toolSearchOn
+			? `\0ts:${toolSearchBudget}:${[...(defaultPinned ?? [])].sort().join(",")}:${[...(activated ?? [])].sort().join(",")}`
+			: "";
 		const key =
-			(contract ? `${contentKey}\0${JSON.stringify(requiredToolsKey(contract))}` : contentKey) + activatedSuffix;
+			(contract ? `${contentKey}\0${JSON.stringify(requiredToolsKey(contract))}` : contentKey) + toolSearchSuffix;
 		if (this.fitted?.key !== key) {
 			const countTokens = (text: string): number => this.counter.countText(text, model.id).tokens;
-			const budgetTokens = toolSchemaBudgetTokens({
+			const windowBudgetTokens = toolSchemaBudgetTokens({
 				contextWindow,
 				inputCeilingTokens: ceiling,
 				settings,
 				systemPromptTokens: countTokens(systemPrompt),
 			});
+			const budgetTokens =
+				toolSearchBudget !== undefined ? Math.min(windowBudgetTokens, toolSearchBudget) : windowBudgetTokens;
 			const contractPinned = contract ? pinnedGroupsOf(contract, groupOf) : undefined;
-			const pinnedGroups = mergePinnedGroups(contractPinned, activated);
+			const pinnedGroups = mergePinnedGroups(mergePinnedGroups(contractPinned, defaultPinned), activated);
 			const fit = fitToolSchemas({ tools, groupOf, budgetTokens, countTokens, pinnedGroups });
 			const withheld = new Set(fit.withheld.map((group) => group.group));
 			this.fitted = {

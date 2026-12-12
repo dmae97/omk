@@ -5,12 +5,13 @@
  * is never imported and requests are byte-identical to main.
  *
  * The configured effort (`options.reasoning`) is the ceiling. Calls in the high group
- * (plan/debug/verify) pass `options` through unchanged; calls in the low group (explore, edit,
+ * (plan/edit/debug/verify) pass `options` through unchanged; calls in the low group (explore,
  * build, run, or no phase yet) send `high`, or the ceiling if lower, or the next supported level
- * below. The group changes only after 2 consecutive classifications in the new group, at most
- * 4 times per wrapper (one per session). Only `options.reasoning` ever changes: `model`,
- * `context.systemPrompt`, `context.tools` and `context.messages` are passed through as is, so
- * the prompt cache prefix stays the same (spec 037 section 5).
+ * below. Explicit `max` and `ultra` ceilings stay un-downgraded unless
+ * `OMK_ADAPTIVE_EFFORT_DOWNGRADE_MAX=1` is set. The group changes only after 2 consecutive
+ * classifications in the new group, at most 4 times per wrapper (one per session). Only
+ * `options.reasoning` ever changes: `model`, `context.systemPrompt`, `context.tools` and
+ * `context.messages` are passed through as is, so the prompt cache prefix stays the same (spec 037 section 5).
  */
 import type { StreamFn } from "omk-agent-core";
 import {
@@ -37,6 +38,7 @@ import { appendRunLog } from "./run-log.ts";
 import { activeTodoKind } from "./todo-runtime-state.ts";
 
 export const ADAPTIVE_EFFORT_ENV = "OMK_ADAPTIVE_EFFORT";
+export const ADAPTIVE_EFFORT_DOWNGRADE_MAX_ENV = "OMK_ADAPTIVE_EFFORT_DOWNGRADE_MAX";
 export const SWITCH_AFTER_CLASSIFICATIONS = 2;
 export const MAX_EFFORT_SWITCHES = 4;
 const LOW_GROUP_TARGET: ThinkingLevel = "high";
@@ -65,11 +67,19 @@ function providerValue(model: Model<Api>, level: ThinkingLevel): string | null {
 
 /**
  * The level the low group sends, or `undefined` when nothing lower than the ceiling can be sent
- * (`lowerClamped`): no ceiling, no supported level at or below the target, or the target goes
- * out with the same provider value as the ceiling (ceiling `high` or below, grok-4.5 at `max`).
+ * (`lowerClamped`): no ceiling, explicit `max`/`ultra` (preserved unless
+ * `OMK_ADAPTIVE_EFFORT_DOWNGRADE_MAX=1`), no supported level at or below the target, or the
+ * target goes out with the same provider value as the ceiling (ceiling `high` or below, grok-4.5 at `max`).
  */
-export function lowGroupEffort(model: Model<Api>, ceiling: ThinkingLevel | undefined): ThinkingLevel | undefined {
+export function lowGroupEffort(
+	model: Model<Api>,
+	ceiling: ThinkingLevel | undefined,
+	env: NodeJS.ProcessEnv = process.env,
+): ThinkingLevel | undefined {
 	if (ceiling === undefined) return undefined;
+	if ((ceiling === "max" || ceiling === "ultra") && env[ADAPTIVE_EFFORT_DOWNGRADE_MAX_ENV]?.trim() !== "1") {
+		return undefined;
+	}
 	const ceilingIndex = LEVELS.indexOf(ceiling);
 	if (ceilingIndex < 0) return undefined;
 	const targetIndex = Math.min(ceilingIndex, LEVELS.indexOf(LOW_GROUP_TARGET));

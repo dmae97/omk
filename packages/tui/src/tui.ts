@@ -7,14 +7,16 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { performance } from "node:perf_hooks";
 import { isKeyRelease, matchesKey } from "./keys.ts";
-import { extractKittyImageIds, LineResetMemo, SEGMENT_RESET } from "./line-reset-memo.ts";
+import { extractKittyImageIds, LineResetMemo } from "./line-reset-memo.ts";
+import { compositeLineAt } from "./overlay-composite.ts";
 import { maxChildGeneration, nextRenderGeneration, releaseRenderCache } from "./render-generation.ts";
 import type { Terminal } from "./terminal.ts";
 import { finishTerminalFrame } from "./terminal-final-frame.ts";
 import { deleteKittyImage, getCapabilities, isImageLine, setCellDimensions } from "./terminal-image.ts";
 import { isTermuxSession, REPAINT_BUDGET_SCREENS, ResizeResync } from "./terminal-resync.ts";
+import { type ChildLineSnapshot, evictFrontRows, renderWithSnapshots } from "./tui-eviction.ts";
 import { applyViewportDecorator, findChangedLines, type ViewportDecorator } from "./tui-line-diff.ts";
-import { extractSegments, sliceByColumn, sliceWithWidth, visibleWidth } from "./utils.ts";
+import { sliceByColumn, visibleWidth } from "./utils.ts";
 
 /**
  * Component interface - all components must implement this
@@ -175,6 +177,8 @@ export interface OverlayOptions {
 	visible?: (termWidth: number, termHeight: number) => boolean;
 	/** If true, don't capture keyboard focus when shown */
 	nonCapturing?: boolean;
+	/** If true, pinned chrome survives stray `hideOverlay()` / `hideOverlaysExcept()` calls (removable via handle.hide()). */
+	pinned?: boolean;
 }
 
 /** Options for {@link OverlayHandle.unfocus}. */
@@ -302,6 +306,7 @@ export class TUI extends Container {
 	private static readonly MIN_CONTENT_COLUMNS = 20;
 	private maxLinesRendered = 0; // Track terminal's working area (max lines ever rendered)
 	private previousViewportTop = 0; // Track previous viewport top for resize-aware cursor moves
+	private childLineSnapshots: ChildLineSnapshot[] = [];
 	private readonly resizeResync = new ResizeResync(); // pre-overlay rows of recent frames, for height resizes
 	private fullRedrawCount = 0;
 	private stopped = false;
@@ -543,18 +548,7 @@ export class TUI extends Container {
 		return {
 			hide: () => {
 				const index = this.overlayStack.indexOf(entry);
-				if (index !== -1) {
-					this.clearOverlayFocusRestoreFor(entry);
-					this.retargetOverlayPreFocus(entry);
-					this.overlayStack.splice(index, 1);
-					// Restore focus if this overlay had focus
-					if (this.focusedComponent === component) {
-						const topVisible = this.getTopmostVisibleOverlay();
-						this.setFocus(topVisible?.component ?? entry.preFocus);
-					}
-					if (this.overlayStack.length === 0) this.terminal.hideCursor();
-					this.requestRender();
-				}
+				if (index !== -1) this.removeOverlayAt(index);
 			},
 			setHidden: (hidden: boolean) => {
 				if (entry.hidden === hidden) return;
@@ -618,15 +612,13 @@ export class TUI extends Container {
 		};
 	}
 
-	/** Hide the topmost overlay and restore previous focus. */
-	hideOverlay(): void {
-		const overlay = this.overlayStack[this.overlayStack.length - 1];
+	private removeOverlayAt(index: number): void {
+		const overlay = this.overlayStack[index];
 		if (!overlay) return;
 		this.clearOverlayFocusRestoreFor(overlay);
 		this.retargetOverlayPreFocus(overlay);
-		this.overlayStack.pop();
+		this.overlayStack.splice(index, 1);
 		if (this.focusedComponent === overlay.component) {
-			// Find topmost visible overlay, or fall back to preFocus
 			const topVisible = this.getTopmostVisibleOverlay();
 			this.setFocus(topVisible?.component ?? overlay.preFocus);
 		}
@@ -634,17 +626,27 @@ export class TUI extends Container {
 		this.requestRender();
 	}
 
+	/** Hide the topmost non-pinned overlay and restore previous focus. */
+	hideOverlay(): void {
+		for (let i = this.overlayStack.length - 1; i >= 0; i--) {
+			if (!this.overlayStack[i]?.options?.pinned) {
+				this.removeOverlayAt(i);
+				return;
+			}
+		}
+	}
+
 	/**
-	 * Pop overlays from the top until `keep` is topmost (or the stack empties).
-	 * Session-switch and reload reset paths use this to clear transient dialog
-	 * overlays without evicting pinned chrome such as the status rail.
+	 * Remove transient overlays while preserving pinned chrome and any explicit `keep` components.
+	 * Session-switch and reload reset paths use this to clear transient dialog overlays without
+	 * evicting pinned rails such as the files explorer or status sidebar.
 	 */
 	hideOverlaysExcept(...keep: (Component | undefined)[]): void {
 		const keepSet = new Set(keep.filter((c): c is Component => c !== undefined));
-		while (this.overlayStack.length > 0) {
-			const top = this.overlayStack[this.overlayStack.length - 1];
-			if (keepSet.has(top.component)) return;
-			this.hideOverlay();
+		for (let i = this.overlayStack.length - 1; i >= 0; i--) {
+			const entry = this.overlayStack[i];
+			if (!entry || entry.options?.pinned || keepSet.has(entry.component)) continue;
+			this.removeOverlayAt(i);
 		}
 	}
 
@@ -1018,8 +1020,15 @@ export class TUI extends Container {
 		}
 	}
 
+	/** Render children and record each one's row count for front-row eviction on the next frame. */
+	override render(width: number): string[] {
+		const { lines, snapshots } = renderWithSnapshots(this.children, width);
+		this.childLineSnapshots = snapshots;
+		return lines;
+	}
+
 	/** Composite all overlays into content lines (sorted by focusOrder, higher = on top). */
-	private compositeOverlays(lines: string[], termWidth: number, termHeight: number): string[] {
+	private compositeOverlays(lines: string[], termWidth: number, termHeight: number, minWorkingHeight = 0): string[] {
 		if (this.overlayStack.length === 0) return lines;
 		const result = [...lines];
 
@@ -1054,7 +1063,7 @@ export class TUI extends Container {
 		// Pad to at least terminal height so overlays have screen-relative positions.
 		// Excludes maxLinesRendered: the historical high-water mark caused self-reinforcing
 		// inflation that pushed content into scrollback on terminal widen.
-		const workingHeight = Math.max(result.length, termHeight, minLinesNeeded);
+		const workingHeight = Math.max(result.length, termHeight, minLinesNeeded, minWorkingHeight);
 
 		// Extend result with empty lines if content is too short for overlay placement or working area
 		while (result.length < workingHeight) {
@@ -1072,7 +1081,7 @@ export class TUI extends Container {
 					// (components should already respect width, but this ensures it)
 					const truncatedOverlayLine =
 						visibleWidth(overlayLines[i]) > w ? sliceByColumn(overlayLines[i], 0, w, true) : overlayLines[i];
-					result[idx] = this.compositeLineAt(result[idx], truncatedOverlayLine, col, w, termWidth);
+					result[idx] = compositeLineAt(result[idx], truncatedOverlayLine, col, w, termWidth);
 				}
 			}
 		}
@@ -1115,57 +1124,6 @@ export class TUI extends Container {
 		return this.deleteKittyImages(ids);
 	}
 
-	/** Splice overlay content into a base line at a specific column. Single-pass optimized. */
-	private compositeLineAt(
-		baseLine: string,
-		overlayLine: string,
-		startCol: number,
-		overlayWidth: number,
-		totalWidth: number,
-	): string {
-		if (isImageLine(baseLine)) return baseLine;
-
-		// Single pass through baseLine extracts both before and after segments
-		const afterStart = startCol + overlayWidth;
-		const base = extractSegments(baseLine, startCol, afterStart, totalWidth - afterStart, true, true);
-
-		// Extract overlay with width tracking (strict=true to exclude wide chars at boundary)
-		const overlay = sliceWithWidth(overlayLine, 0, overlayWidth, true);
-
-		// Pad segments to target widths
-		const beforePad = Math.max(0, startCol - base.beforeWidth);
-		const overlayPad = Math.max(0, overlayWidth - overlay.width);
-		const actualBeforeWidth = Math.max(startCol, base.beforeWidth);
-		const actualOverlayWidth = Math.max(overlayWidth, overlay.width);
-		const afterTarget = Math.max(0, totalWidth - actualBeforeWidth - actualOverlayWidth);
-		const afterPad = Math.max(0, afterTarget - base.afterWidth);
-
-		// Compose result
-		const r = SEGMENT_RESET;
-		const result =
-			base.before +
-			" ".repeat(beforePad) +
-			r +
-			overlay.text +
-			" ".repeat(overlayPad) +
-			r +
-			base.after +
-			" ".repeat(afterPad);
-
-		// CRITICAL: Always verify and truncate to terminal width.
-		// This is the final safeguard against width overflow which would crash the TUI.
-		// Width tracking can drift from actual visible width due to:
-		// - Complex ANSI/OSC sequences (hyperlinks, colors)
-		// - Wide characters at segment boundaries
-		// - Edge cases in segment extraction
-		const resultWidth = visibleWidth(result);
-		if (resultWidth <= totalWidth) {
-			return result;
-		}
-		// Truncate with strict=true to ensure we don't exceed totalWidth
-		return sliceByColumn(result, 0, totalWidth, true);
-	}
-
 	/**
 	 * Find and extract cursor position from rendered lines.
 	 * Searches for CURSOR_MARKER, calculates its position, and strips it from the output.
@@ -1201,6 +1159,25 @@ export class TUI extends Container {
 		let prevViewportTop = heightChanged ? Math.max(0, previousBufferLength - height) : this.previousViewportTop;
 		let viewportTop = prevViewportTop;
 		let hardwareCursorRow = this.hardwareCursorRow;
+		const evicted = evictFrontRows(
+			this.childLineSnapshots,
+			this.previousLines,
+			prevViewportTop,
+			[this.lineResets, this.resizeResync],
+			finalLines === undefined && !widthChanged,
+		);
+		if (evicted.dropped > 0) {
+			// Every dropped row sat above the viewport, so all row-indexed state shifts up together.
+			this.previousLines = evicted.previousLines;
+			this.previousKittyImageIds = this.lineResets.kittyImageIds;
+			prevViewportTop -= evicted.dropped;
+			viewportTop = prevViewportTop;
+			this.previousViewportTop = Math.max(0, this.previousViewportTop - evicted.dropped);
+			this.cursorRow = Math.max(0, this.cursorRow - evicted.dropped);
+			hardwareCursorRow = Math.max(0, hardwareCursorRow - evicted.dropped);
+			this.hardwareCursorRow = hardwareCursorRow;
+			this.maxLinesRendered = Math.max(0, this.maxLinesRendered - evicted.dropped);
+		}
 		const computeLineDiff = (targetRow: number): number => {
 			const currentScreenRow = hardwareCursorRow - prevViewportTop;
 			const targetScreenRow = targetRow - viewportTop;
@@ -1216,7 +1193,13 @@ export class TUI extends Container {
 
 		// Composite overlays into the rendered lines (before differential compare)
 		if (finalLines === undefined && this.overlayStack.length > 0) {
-			newLines = this.compositeOverlays(newLines, width, height);
+			// Keep overlays on the rows the terminal shows while content still reaches the viewport;
+			// a shrink past prevViewportTop (/clear, compaction, huge CoT collapse) must full-repaint.
+			const screenBottom =
+				!widthChanged && !heightChanged && this.previousLines.length > 0 && newLines.length > prevViewportTop
+					? prevViewportTop + height
+					: 0;
+			newLines = this.compositeOverlays(newLines, width, height, screenBottom);
 		}
 
 		// Extract cursor position before applying line resets (marker must be found first)

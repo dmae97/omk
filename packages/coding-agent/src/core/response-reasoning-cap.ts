@@ -20,6 +20,7 @@ import {
 } from "omk-ai";
 import { isDefaultOnEnvFlag } from "./env-flag.ts";
 import { getActiveRemainingBudget, type RemainingBudget } from "./remaining-budget.ts";
+import { createAttemptStreamBalance } from "./response-reasoning-cap-balance.ts";
 import { logReasoningCapRetry, type ReasoningCapDetails } from "./response-reasoning-cap-run-log.ts";
 
 export const DEFAULT_RESPONSE_REASONING_CAP_TOKENS = 20_000;
@@ -39,6 +40,8 @@ export interface ResponseReasoningCapConfig {
 	readonly maxWallMs: number;
 	/** Shared run clock (#63). Read on every attempt so the cap shrinks as the run goes on. */
 	readonly budget?: () => RemainingBudget | undefined;
+	/** Enforce only while a run clock is active; an interactive think is left to the user (spec 033). */
+	readonly requireRunBudget?: boolean;
 }
 
 const LOWER_EFFORT: Record<ThinkingLevel, ThinkingLevel | undefined> = {
@@ -67,6 +70,8 @@ export function resolveResponseReasoningCapConfig(
 ): ResponseReasoningCapConfig | undefined {
 	if (!isDefaultOnEnvFlag(env.OMK_RESPONSE_REASONING_CAP)) return undefined;
 	return {
+		// Unset applies to timed runs only; an explicit opt-in also caps interactive turns.
+		requireRunBudget: (env.OMK_RESPONSE_REASONING_CAP ?? "").trim() === "",
 		maxReasoningTokens: Math.floor(
 			positiveNumber(env.OMK_RESPONSE_REASONING_CAP_TOKENS, DEFAULT_RESPONSE_REASONING_CAP_TOKENS),
 		),
@@ -122,6 +127,7 @@ export function createResponseReasoningCapStreamFn(
 ): StreamFn {
 	if (!config) return inner;
 	return async (model, context, options) => {
+		if (config.requireRunBudget && !config.budget?.()) return inner(model, context, options);
 		const callerSignal = options?.signal;
 		const firstEffort = options?.reasoning;
 		const retryEffort = lowerReasoningEffort(firstEffort);
@@ -139,6 +145,7 @@ export function createResponseReasoningCapStreamFn(
 			throw error;
 		}
 		const out = createAssistantMessageEventStream();
+		const balance = createAttemptStreamBalance();
 
 		const capMs = () => resolveResponseWallCapMs(config.maxWallMs, config.budget?.());
 		const runAttempt = async (
@@ -171,12 +178,17 @@ export function createResponseReasoningCapStreamFn(
 					}
 					if (event.type === "start" && !forwardStart) continue;
 					if (event.type === "done" || event.type === "error") continue;
-					out.push(event as AssistantMessageEvent);
+					const forwarded = event as AssistantMessageEvent;
+					out.push(forwarded);
+					balance.observe(forwarded);
 				}
 			} finally {
 				clearTimeout(timer);
 			}
 			const message = await response.result();
+			// Close an open thinking block before the retry starts a new one so stream consumers stay balanced.
+			const closed = enforce && hit && !callerSignal?.aborted ? balance.closeOpenThinking() : undefined;
+			if (closed) out.push(closed);
 			const elapsedMs = performance.now() - startedAt;
 			return enforce && hit
 				? { capped: hit, reasoningTokens, elapsedMs, message }
@@ -228,7 +240,7 @@ export function createResponseReasoningCapStreamFn(
 						signal: retryController.signal,
 					});
 					const retryCapMs = capMs();
-					const retryOutcome = await runAttempt(retry, false, false, () => {});
+					const retryOutcome = await runAttempt(retry, false, !balance.hasForwardedStart(), () => {});
 					const overrunDetails = retryOutcome.overrun
 						? capDetails(retryOutcome, retryOutcome.overrun, retryCapMs)
 						: undefined;

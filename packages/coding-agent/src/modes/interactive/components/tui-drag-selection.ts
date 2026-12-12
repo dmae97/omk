@@ -193,6 +193,7 @@ export interface TuiMouseWiringOptions {
 	readonly model: FilesSidebarModel;
 	readonly getLeftGutter: (termWidth: number, termHeight: number) => number;
 	readonly getTreeViewportRows: () => number;
+	readonly isHeaderVisible?: () => boolean;
 	readonly dragSelection: TuiDragSelectionController;
 	readonly attachChatWheel: () => void;
 	readonly onToggleFiles: () => void;
@@ -243,6 +244,7 @@ export function attachTuiMouseRouting(options: TuiMouseWiringOptions): { getDrag
 				filesSidebarDisplayState(model.getMode(), ui.terminal.columns, ui.terminal.rows),
 				options.onToggleFiles,
 				options.onToggleTodos,
+				options.isHeaderVisible?.() ?? ui.viewportTop === 0,
 			);
 		if (
 			headerHit ||

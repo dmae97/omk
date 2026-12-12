@@ -169,8 +169,9 @@ export function handleOmkHeaderMouseClick(
 	filesSidebarMode: FilesSidebarDisplayState,
 	onToggleFiles: () => void,
 	onToggleTodos: () => void,
+	headerVisible = true,
 ): boolean {
-	if (mouseRow === 1) {
+	if (headerVisible && mouseRow === 1) {
 		const hit = hitTestOmkHeaderChips(mouseCol, leftGutter, filesSidebarMode);
 		if (hit === "files") {
 			onToggleFiles();

@@ -187,7 +187,36 @@ describe("response reasoning cap (spec 033)", () => {
 	});
 
 	it("default on: env unset returns the default config", () => {
-		expect(resolveResponseReasoningCapConfig({})).toMatchObject({ maxReasoningTokens: 20000 });
+		expect(resolveResponseReasoningCapConfig({})).toMatchObject({
+			maxReasoningTokens: 20000,
+			requireRunBudget: true,
+		});
+		expect(resolveResponseReasoningCapConfig({ OMK_RESPONSE_REASONING_CAP: "1" })?.requireRunBudget).toBe(false);
+	});
+
+	it("env unset leaves an interactive turn (no run clock) uncut and caps a timed run", async () => {
+		const scripts = [
+			{ thinking: [chunk, chunk, chunk, chunk], answer: "long" },
+			{ thinking: [chunk], answer: "retry" },
+		];
+		const interactive = fakeInner(scripts);
+		const { result } = await run(
+			createResponseReasoningCapStreamFn(
+				interactive.fn,
+				config({ requireRunBudget: true, budget: () => undefined }),
+			),
+		);
+		expect(interactive.calls).toHaveLength(1);
+		expect(result.content).toEqual([{ type: "text", text: "long" }]);
+		expect(result.diagnostics).toBeUndefined();
+
+		const clock = new RemainingBudget({ budgetMs: 900_000, now: () => 0, startedAt: 0 });
+		const timed = fakeInner(scripts);
+		const capped = await run(
+			createResponseReasoningCapStreamFn(timed.fn, config({ requireRunBudget: true, budget: () => clock })),
+		);
+		expect(timed.calls).toHaveLength(2);
+		expect(capped.result.content).toEqual([{ type: "text", text: "retry" }]);
 	});
 
 	it("AC5 feature off: 0/false/off return no config and the inner StreamFn itself", () => {
@@ -292,5 +321,50 @@ describe("response reasoning cap (spec 033)", () => {
 		const wrapped = createResponseReasoningCapStreamFn(failing, config());
 		await expect(wrapped(model, { messages: [] }, { reasoning: "xhigh", signal })).rejects.toThrow(/No API key/);
 		expect(listeners).toBe(0);
+	});
+
+	it("closes an unclosed thinking block from attempt 1 before forwarding retry events", async () => {
+		const inner = fakeInner([{ thinking: [chunk, chunk, chunk, chunk] }, { thinking: [chunk], answer: "retry" }]);
+		const { events } = await run(createResponseReasoningCapStreamFn(inner.fn, config()));
+		const lifecycle = events.filter(
+			(e) => e.type === "thinking_start" || e.type === "thinking_end" || e.type === "text_start",
+		);
+		expect(lifecycle.map((e) => e.type)).toEqual(["thinking_start", "thinking_end", "thinking_start", "text_start"]);
+		const closed = lifecycle[1];
+		expect(closed.type).toBe("thinking_end");
+		if (closed.type === "thinking_end") {
+			expect(closed.contentIndex).toBe(0);
+			expect(closed.content).toBe(chunk + chunk);
+		}
+	});
+
+	it("forwards the retry start event when attempt 1 hits wall_time before emitting start", async () => {
+		let calls = 0;
+		const inner: StreamFn = (_model, _context, options) => {
+			const call = ++calls;
+			const stream = createAssistantMessageEventStream();
+			const signal = options?.signal;
+			void (async () => {
+				if (call === 1) {
+					await sleep(200);
+					const aborted = { ...message(""), stopReason: "aborted" as const, errorMessage: "aborted" };
+					stream.push({ type: "error", reason: "aborted", error: aborted });
+					stream.end(aborted);
+					return;
+				}
+				if (signal?.aborted) return;
+				const final = message("recovered");
+				stream.push({ type: "start", partial: final });
+				stream.push({ type: "text_start", contentIndex: 0, partial: final });
+				stream.push({ type: "done", reason: "stop", message: final });
+				stream.end(final);
+			})();
+			return stream;
+		};
+		const { events, result } = await run(createResponseReasoningCapStreamFn(inner, config({ maxWallMs: 30 })));
+		expect(calls).toBe(2);
+		expect(events.filter((e) => e.type === "start")).toHaveLength(1);
+		expect(events.map((e) => e.type)).toEqual(["start", "text_start", "done"]);
+		expect(result.content).toEqual([{ type: "text", text: "recovered" }]);
 	});
 });

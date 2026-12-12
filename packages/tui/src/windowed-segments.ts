@@ -159,9 +159,13 @@ export function freezeAboveBudget(
 	}
 }
 
-/** Promote oldest contiguous frozen segments into `virtualChildren` once frozen history exceeds `seed`. */
-export function promoteVirtualSegments(segments: FrozenSegment[], virtualChildren: Component[], seed: number): void {
+/**
+ * Promote oldest contiguous frozen segments into `virtualChildren` once frozen history exceeds `seed`.
+ * Returns how many rows left the front of the container's output.
+ */
+export function promoteVirtualSegments(segments: FrozenSegment[], virtualChildren: Component[], seed: number): number {
 	let totalFrozenLines = 0;
+	let promotedLines = 0;
 	for (const segment of segments) totalFrozenLines += segment.lines.length;
 	while (segments.length > 0 && totalFrozenLines > seed) {
 		const first = segments[0];
@@ -169,9 +173,11 @@ export function promoteVirtualSegments(segments: FrozenSegment[], virtualChildre
 		if (totalFrozenLines - first.lines.length < seed) break;
 		segments.shift();
 		totalFrozenLines -= first.lines.length;
+		promotedLines += first.lines.length;
 		for (const child of first.children) {
 			releaseRenderCache(child);
 			virtualChildren.push(child);
 		}
 	}
+	return promotedLines;
 }

@@ -151,6 +151,7 @@ export function setupChatWheelScroll(options: ChatWheelScrollOptions): ChatWheel
 		anchor: "top-left",
 		width: (termWidth, termHeight) => getLeftGutter(termWidth, termHeight) + ui.contentWidth,
 		nonCapturing: true,
+		pinned: true,
 		visible: () => state.kind === "scrolled",
 	});
 

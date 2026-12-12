@@ -54,6 +54,19 @@ export interface BuiltSystemPrompt {
 	cacheBoundary: number;
 }
 
+const CANONICAL_BUILTIN_TOOL_ORDER = new Map<string, number>(
+	["read", "bash", "edit", "write", "grep", "find", "ls", "diagnostics"].map((name, index) => [name, index]),
+);
+
+function compareVisibleToolNames(a: string, b: string): number {
+	const rankA = CANONICAL_BUILTIN_TOOL_ORDER.get(a);
+	const rankB = CANONICAL_BUILTIN_TOOL_ORDER.get(b);
+	if (rankA !== undefined && rankB !== undefined) return rankA - rankB;
+	if (rankA !== undefined) return -1;
+	if (rankB !== undefined) return 1;
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /** Build the system prompt plus its stable provider-cache boundary. */
 export function buildSystemPromptPlan(options: BuildSystemPromptOptions): BuiltSystemPrompt {
 	const {
@@ -132,10 +145,12 @@ export function buildSystemPromptPlan(options: BuildSystemPromptOptions): BuiltS
 	const docsPath = getDocsPath();
 	const examplesPath = getExamplesPath();
 
-	// Build tools list based on selected tools.
+	// Build tools list based on selected tools in deterministic order for prompt cache stability.
 	// A tool appears in Available tools only when the caller provides a one-line snippet.
 	const tools = selectedTools || ["read", "bash", "edit", "write", "diagnostics"];
-	const visibleTools = tools.filter((name) => !!toolSnippets?.[name]);
+	const visibleTools = Array.from(new Set(tools.filter((name) => !!toolSnippets?.[name]))).sort(
+		compareVisibleToolNames,
+	);
 	const toolsList =
 		visibleTools.length > 0 ? visibleTools.map((name) => `- ${name}: ${toolSnippets![name]}`).join("\n") : "(none)";
 

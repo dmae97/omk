@@ -207,6 +207,7 @@ import {
 } from "./theme/theme.ts";
 import { checkTmuxKeyboardSetup } from "./tmux-keyboard.ts";
 import type { TmuxStatusRail } from "./tmux-status-rail.ts";
+import { TtyStderrGuard } from "./tty-stderr-guard.ts";
 import { buildDiagnosticsViewForCommand, createTuiDiagnostics } from "./tui-diagnostics.ts";
 import { captureTuiRuntime, inspectTuiRuntime } from "./tui-runtime-info.ts";
 
@@ -411,6 +412,7 @@ export class InteractiveMode {
 	/** Optional tmux pane that takes over the pinned rail (`OMK_TMUX_STATUS_RAIL=1`). */
 	private tmuxStatusRail: TmuxStatusRail | undefined;
 	private readonly statusPanelActivity = new StatusPanelActivity(() => this.ui.requestRender());
+	private readonly stderrGuard = new TtyStderrGuard();
 	private statusSidebarPinned = false;
 	// Footer slot: always mounted. It hides the bottom bar only while the pinned
 	// rail is actually visible, so narrow terminals never lose the status line.
@@ -860,6 +862,7 @@ export class InteractiveMode {
 				width: CONTROL_PANEL_SIDEBAR_WIDTH,
 				maxHeight: "100%",
 				nonCapturing: true,
+				pinned: true,
 				visible: (termWidth, termHeight) =>
 					this.customHeader === undefined &&
 					this.toolOutputExpanded &&
@@ -931,6 +934,7 @@ export class InteractiveMode {
 		this.setupEditorSubmitHandler();
 
 		// Start the UI before initializing extensions so session_start handlers can use interactive dialogs
+		this.stderrGuard?.install();
 		this.ui.start();
 		this.isInitialized = true;
 
@@ -3873,6 +3877,7 @@ export class InteractiveMode {
 			() => this.hybridControlPane?.dispose(),
 			() => this.hybridFooter?.dispose(),
 			() => this.ui.stop(),
+			() => this.stderrGuard?.uninstall(),
 		]) {
 			try {
 				step();
@@ -3961,6 +3966,7 @@ export class InteractiveMode {
 		process.once("SIGCONT", () => {
 			clearInterval(suspendKeepAlive);
 			process.removeListener("SIGINT", ignoreSigint);
+			this.stderrGuard?.install();
 			this.ui.start();
 			this.ui.requestRender(true);
 		});
@@ -3968,6 +3974,7 @@ export class InteractiveMode {
 		try {
 			// Stop the TUI (restore terminal to normal mode)
 			this.ui.stop();
+			this.stderrGuard?.uninstall();
 
 			// Send SIGTSTP to process group (pid=0 means all processes in group)
 			process.kill(0, "SIGTSTP");
@@ -4136,6 +4143,7 @@ export class InteractiveMode {
 
 			// Stop TUI to release terminal
 			this.ui.stop();
+			this.stderrGuard?.uninstall();
 
 			// Split by space to support editor arguments (e.g., "code --wait")
 			const [editor, ...editorArgs] = editorCmd.split(" ");
@@ -4169,6 +4177,7 @@ export class InteractiveMode {
 			}
 
 			// Restart TUI
+			this.stderrGuard?.install();
 			this.ui.start();
 			// Force full re-render since external editor uses alternate screen
 			this.ui.requestRender(true);
@@ -6495,5 +6504,6 @@ export class InteractiveMode {
 			}
 			this.isInitialized = false;
 		}
+		this.stderrGuard?.uninstall();
 	}
 }

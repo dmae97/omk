@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { performance } from "node:perf_hooks";
 import { type RepoFileEntry, type RepoFilePreview, readSafeRepoFile } from "../../../core/repo-files-fs.ts";
 import { FilesSidebarDirStore } from "./files-sidebar-store.ts";
 import {
@@ -15,6 +16,8 @@ import {
 
 export * from "./files-sidebar-tree.ts";
 
+const ROOT_RECOVERY_COOLDOWN_MS = 5_000;
+
 export class FilesSidebarModel {
 	private rootDir: string;
 	private rootName: string;
@@ -28,13 +31,21 @@ export class FilesSidebarModel {
 	private scrollFollowsSelection = true;
 	private readonly store = new FilesSidebarDirStore();
 	private readonly previewState = new FilesPreviewState();
+	private readonly now: () => number;
 	private errorMessage: string | null = null;
+	private lastLoadErrorAt = Number.NEGATIVE_INFINITY;
 
-	constructor(rootDir: string, initialMode: FilesSidebarMode = "open", width = FILES_SIDEBAR_DEFAULT_WIDTH) {
+	constructor(
+		rootDir: string,
+		initialMode: FilesSidebarMode = "open",
+		width = FILES_SIDEBAR_DEFAULT_WIDTH,
+		now: () => number = () => performance.now(),
+	) {
 		this.rootDir = rootDir;
 		this.rootName = basename(rootDir) || rootDir;
 		this.mode = initialMode;
 		this.sidebarWidth = Math.max(FILES_SIDEBAR_MIN_WIDTH, Math.min(FILES_SIDEBAR_MAX_WIDTH, width));
+		this.now = now;
 		this.loadDir("", false);
 	}
 
@@ -106,6 +117,7 @@ export class FilesSidebarModel {
 			this.rootName = name;
 		});
 		this.errorMessage = res.error;
+		this.lastLoadErrorAt = res.error !== null ? this.now() : Number.NEGATIVE_INFINITY;
 		return res.entries;
 	}
 
@@ -138,6 +150,14 @@ export class FilesSidebarModel {
 	}
 
 	getVisibleRows(): VisibleTreeRow[] {
+		if (
+			!this.filter.trim() &&
+			this.store.dirCache.size === 0 &&
+			this.errorMessage !== null &&
+			this.now() - this.lastLoadErrorAt >= ROOT_RECOVERY_COOLDOWN_MS
+		) {
+			this.loadDir("", true);
+		}
 		const rawRows = this.store.buildRawRows(this.rootDir, this.filter, this.includeHidden);
 		if (rawRows.length === 0) {
 			this.selectedIndex = 0;

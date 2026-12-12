@@ -73,6 +73,8 @@ export class WindowedContainer extends Container {
 	private seedViewportRows?: () => number;
 	private seedScreens?: number;
 	private lastPrefixSeedLines?: number;
+	/** Rows promoted out of the front of the output since the TUI last asked (see `takeEvictedFrontLines`). */
+	private evictedFrontLines = 0;
 	/** Bound `isChildSettled` for the extracted segment helpers. */
 	private readonly settled = (child: Component): boolean => this.isChildSettled(child);
 
@@ -183,6 +185,14 @@ export class WindowedContainer extends Container {
 		this.segments = [];
 		this.virtualChildren = [];
 		this.frozenWidth = -1;
+		this.evictedFrontLines = 0;
+	}
+
+	/** Rows dropped from the front of the output since the last call; the TUI splices its previous frame to match. */
+	takeEvictedFrontLines(): number {
+		const lines = this.evictedFrontLines;
+		this.evictedFrontLines = 0;
+		return lines;
 	}
 
 	/**
@@ -242,7 +252,8 @@ export class WindowedContainer extends Container {
 		// because frozen rows arrive as a few hundred segment arrays.
 		const out = parts.length < 8192 ? ([] as string[]).concat(...parts) : parts.flat();
 		freezeAboveBudget(this.segments, this.children, this.settled, parts, partStarts, live, liveLines, budget);
-		if (seed !== undefined) promoteVirtualSegments(this.segments, this.virtualChildren, seed);
+		if (seed !== undefined)
+			this.evictedFrontLines += promoteVirtualSegments(this.segments, this.virtualChildren, seed);
 		return out;
 	}
 

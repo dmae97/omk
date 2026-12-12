@@ -259,6 +259,9 @@ const TOOL_PHASE: Readonly<Record<string, Phase>> = {
 	ls: "explore",
 	edit: "edit",
 	write: "edit",
+	replace: "edit",
+	replace_match: "edit",
+	insert: "edit",
 	diagnostics: "verify",
 };
 
@@ -284,10 +287,10 @@ export function resolvePhase(
 	return previous;
 }
 
-const HIGH_PHASES: ReadonlySet<Phase> = new Set<Phase>(["plan", "debug", "verify"]);
+const HIGH_PHASES: ReadonlySet<Phase> = new Set<Phase>(["plan", "edit", "debug", "verify"]);
 export type EffortGroup = "low" | "high";
 
-/** High = plan/debug/verify; everything else, and no phase, is low. */
+/** High = plan/edit/debug/verify; everything else, and no phase, is low. */
 export function effortGroupOf(phase: Phase | undefined): EffortGroup {
 	return phase !== undefined && HIGH_PHASES.has(phase) ? "high" : "low";
 }

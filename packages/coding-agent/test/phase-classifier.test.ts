@@ -53,7 +53,13 @@ describe("phase classifier rules (spec 037 R1.2)", () => {
 
 	it("maps non-bash tools and gives no signal for other tools", () => {
 		expect(["read", "grep", "find", "ls"].map(toolPhase)).toEqual(["explore", "explore", "explore", "explore"]);
-		expect(["edit", "write"].map(toolPhase)).toEqual(["edit", "edit"]);
+		expect(["edit", "write", "replace", "replace_match", "insert"].map(toolPhase)).toEqual([
+			"edit",
+			"edit",
+			"edit",
+			"edit",
+			"edit",
+		]);
 		expect(toolPhase("diagnostics")).toBe("verify");
 		expect(["update_todo", "subagent", "mcp", "toString", "__proto__"].map(toolPhase)).toEqual([
 			undefined,
@@ -126,10 +132,14 @@ describe("phase resolution (spec 037 section 2)", () => {
 		expect(resolvePhase(undefined, undefined, undefined)).toBeUndefined();
 	});
 
-	it("groups plan/debug/verify high and everything else low", () => {
-		expect((["plan", "debug", "verify"] as const).map(effortGroupOf)).toEqual(["high", "high", "high"]);
-		expect((["explore", "edit", "build", "run", undefined] as const).map(effortGroupOf)).toEqual([
-			"low",
+	it("groups plan/edit/debug/verify high and everything else low", () => {
+		expect((["plan", "edit", "debug", "verify"] as const).map(effortGroupOf)).toEqual([
+			"high",
+			"high",
+			"high",
+			"high",
+		]);
+		expect((["explore", "build", "run", undefined] as const).map(effortGroupOf)).toEqual([
 			"low",
 			"low",
 			"low",

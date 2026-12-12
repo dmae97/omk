@@ -1,3 +1,5 @@
+import { spliceOut } from "./tui-eviction.ts";
+
 /**
  * How far back a clearing repair repaint may reach, in viewport screens.
  * Bounds the scrollback churn of fixing rows that already scrolled off
@@ -105,6 +107,13 @@ export class ResizeResync {
 		// Copy so subsequent in-place line-reset/cursor mutations cannot corrupt the baseline.
 		this.currentBase = base.slice();
 		return base;
+	}
+
+	/** Drop `[start, start + count)` from both tracked frames in lockstep with front-row eviction. */
+	evictRange(start: number, count: number): void {
+		if (count <= 0) return;
+		this.previousBase = spliceOut(this.previousBase, start, count);
+		this.currentBase = spliceOut(this.currentBase, start, count);
 	}
 
 	/** How the last after() call chose its start, for OMK_DEBUG_REDRAW. */

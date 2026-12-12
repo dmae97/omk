@@ -67,6 +67,7 @@ export function setupStatusSidebar(options: StatusSidebarSetup) {
 		width: statusSidebarWidth,
 		maxHeight: "100%",
 		nonCapturing: true,
+		pinned: true,
 		visible,
 	});
 	// Keep the overlay and reserved content width on the same visibility policy.

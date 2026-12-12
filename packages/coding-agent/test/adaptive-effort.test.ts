@@ -17,6 +17,7 @@ import {
 import { Type } from "typebox";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	ADAPTIVE_EFFORT_DOWNGRADE_MAX_ENV,
 	ADAPTIVE_EFFORT_MAX_SEEN_CODE_UNITS,
 	ADAPTIVE_EFFORT_MAX_SEEN_IDS,
 	createAdaptiveEffortStreamFn,
@@ -399,9 +400,10 @@ describe("low-group level and clamping (spec 037 R3.4)", () => {
 	} as Model<Api>;
 
 	it.each([
-		["grok-4.7 at max", grok47, "max", "high"],
+		["grok-4.7 at max (preserved by default)", grok47, "max", undefined],
+		["grok-4.7 at ultra (preserved by default)", grok47, "ultra", undefined],
 		["grok-4.7 at xhigh", grok47, "xhigh", "high"],
-		["a model mapping max separately", claudeLike, "max", "high"],
+		["a model mapping max separately (preserved by default)", claudeLike, "max", undefined],
 		["a model without high", noHigh, "xhigh", "medium"],
 		["grok-4.7 at medium (ceiling below high)", grok47, "medium", undefined],
 		["grok-4.7 at high", grok47, "high", undefined],
@@ -409,6 +411,13 @@ describe("low-group level and clamping (spec 037 R3.4)", () => {
 		["reasoning off", grok47, undefined, undefined],
 	] as const)("%s", (_label, model, ceiling, expected) => {
 		expect(lowGroupEffort(model as Model<Api>, ceiling as ThinkingLevel | undefined)).toBe(expected);
+	});
+
+	it("downgrades max/ultra in low group only when OMK_ADAPTIVE_EFFORT_DOWNGRADE_MAX=1", () => {
+		const env: NodeJS.ProcessEnv = { [ADAPTIVE_EFFORT_DOWNGRADE_MAX_ENV]: "1" };
+		expect(lowGroupEffort(grok47, "max", env)).toBe("high");
+		expect(lowGroupEffort(claudeLike, "max", env)).toBe("high");
+		expect(lowGroupEffort(grok45, "max", env)).toBeUndefined();
 	});
 
 	it("passes options unchanged with lowerClamped and no switch counted when nothing lower can be sent", async () => {

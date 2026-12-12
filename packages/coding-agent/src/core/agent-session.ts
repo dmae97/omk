@@ -1858,12 +1858,21 @@ export class AgentSession {
 		this.agent.state.tools = tools;
 		this._applyToolTimeoutCategoryDefaults(validToolNames);
 
-		// Rebuild base system prompt with new tool set
-		this._baseSystemPrompt = this._rebuildSystemPrompt(validToolNames);
-		// MCP republishing its tools mid-run lands here; follow-up runs skip before_agent_start, so keep its overlay.
-		this.agent.state.systemPrompt = this._baseSystemPrompt + this._extensionSystemPromptSuffix;
-		this.agent.state.systemPromptCacheBoundary = this._baseSystemPromptCacheBoundary;
-		this.agent.state.systemPromptCacheBoundaryBypass = false;
+		// Rebuild base system prompt with new tool set; preserve cache state when the assembled prompt is unchanged.
+		const nextBaseSystemPrompt = this._rebuildSystemPrompt(validToolNames);
+		const nextSystemPrompt = nextBaseSystemPrompt + this._extensionSystemPromptSuffix;
+		const promptChanged =
+			nextBaseSystemPrompt !== this._baseSystemPrompt ||
+			nextSystemPrompt !== this.agent.state.systemPrompt ||
+			this.agent.state.systemPromptCacheBoundary !== this._baseSystemPromptCacheBoundary ||
+			this.agent.state.systemPromptCacheBoundaryBypass !== false;
+		this._baseSystemPrompt = nextBaseSystemPrompt;
+		if (promptChanged) {
+			// MCP republishing its tools mid-run lands here; follow-up runs skip before_agent_start, so keep its overlay.
+			this.agent.state.systemPrompt = nextSystemPrompt;
+			this.agent.state.systemPromptCacheBoundary = this._baseSystemPromptCacheBoundary;
+			this.agent.state.systemPromptCacheBoundaryBypass = false;
+		}
 		this._recordPromptCachePlan("tool-set");
 	}
 

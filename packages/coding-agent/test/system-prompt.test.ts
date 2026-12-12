@@ -46,6 +46,37 @@ describe("buildSystemPrompt", () => {
 			expect(prompt).toContain("- write:");
 		});
 
+		test("orders Available tools deterministically regardless of selectedTools permutation", () => {
+			const toolSnippets = {
+				read: "Read files",
+				bash: "Run shell commands",
+				write: "Write files",
+				grep: "Search files",
+				diagnostics: "Run diagnostics",
+				zeta_tool: "Zeta helper",
+				alpha_tool: "Alpha helper",
+			};
+			const first = buildSystemPrompt({
+				selectedTools: ["read", "bash", "write", "diagnostics", "zeta_tool", "grep", "alpha_tool"],
+				toolSnippets,
+				contextFiles: [],
+				skills: [],
+				cwd: process.cwd(),
+			});
+			const second = buildSystemPrompt({
+				selectedTools: ["alpha_tool", "grep", "zeta_tool", "diagnostics", "write", "bash", "read"],
+				toolSnippets,
+				contextFiles: [],
+				skills: [],
+				cwd: process.cwd(),
+			});
+
+			expect(first).toBe(second);
+			expect(first).toContain(
+				"Available tools:\n- read: Read files\n- bash: Run shell commands\n- write: Write files\n- grep: Search files\n- diagnostics: Run diagnostics\n- alpha_tool: Alpha helper\n- zeta_tool: Zeta helper",
+			);
+		});
+
 		test("instructs models to resolve OMK docs and examples under absolute base paths", () => {
 			const prompt = buildSystemPrompt({
 				contextFiles: [],

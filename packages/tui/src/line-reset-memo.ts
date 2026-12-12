@@ -1,4 +1,5 @@
 import { isImageLine } from "./terminal-image.ts";
+import { spliceOut } from "./tui-eviction.ts";
 import { normalizeTerminalOutput } from "./utils.ts";
 
 /** Reset SGR and close any open OSC 8 hyperlink at segment boundaries. */
@@ -94,5 +95,17 @@ export class LineResetMemo {
 		this.ids = ids;
 		this.kittyImageIds = kittyImageIds;
 		return lines;
+	}
+
+	/** Drop `[start, start + count)` from the cached frame in lockstep with front-row eviction. */
+	evictRange(start: number, count: number): void {
+		if (count <= 0) return;
+		this.raw = spliceOut(this.raw, start, count);
+		this.out = spliceOut(this.out, start, count);
+		if (this.ids === null) return;
+		this.ids = spliceOut(this.ids, start, count);
+		const kittyImageIds = new Set<number>();
+		for (const rowIds of this.ids) for (const id of rowIds) kittyImageIds.add(id);
+		this.kittyImageIds = kittyImageIds;
 	}
 }

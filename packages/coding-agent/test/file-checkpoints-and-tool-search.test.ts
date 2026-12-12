@@ -223,6 +223,52 @@ describe("Unit 4B: On-demand tool_search & DeferredToolActivator", () => {
 		expect(after.some((t) => t.name.startsWith("heavy_beta__"))).toBe(true);
 		expect(after.some((t) => t.name.startsWith("heavy_alpha__"))).toBe(false);
 	});
+
+	it("defers bulky MCP groups upfront on large-context models when OMK_TOOL_SEARCH=1 while keeping adaptorch pinned", () => {
+		const largeContextTools: AgentTool[] = [
+			...Array.from({ length: 4 }, (_, i) => makeMcpTool("adaptorch", `route_${i}`, "AdaptOrch topology router")),
+			...Array.from({ length: 40 }, (_, i) => makeMcpTool("openseo", `op_${i}`, "SEO bulk tool ".repeat(60))),
+			...Array.from({ length: 40 }, (_, i) => makeMcpTool("github", `op_${i}`, "GitHub repo tool ".repeat(60))),
+		];
+		const activator = new DeferredToolActivator();
+		const env: NodeJS.ProcessEnv = { [TOOL_SEARCH_ENV]: "1" };
+
+		const admission = new SessionTurnAdmission({
+			model: () =>
+				({
+					id: "gpt-6.2-sol",
+					provider: "openai-codex",
+					api: "openai-codex-responses",
+					contextWindow: 872_000,
+					maxTokens: 128_000,
+					reasoning: true,
+					input: ["text"],
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+					name: "gpt-6.2-sol",
+					baseUrl: "https://example.invalid",
+				}) as never,
+			state: () => ({ systemPrompt: "sys", messages: [], tools: largeContextTools }),
+			contextWindow: (_p, w) => w,
+			compactionSettings: () => ({ enabled: true, reserveTokens: 16_384, keepRecentTokens: 20_000 }),
+			latestCompactionTimestamp: () => undefined,
+			toolGroup: (name) => (name.includes("__") ? mcpToolGroup(name) : undefined),
+			compact: async () => {},
+			notify: () => {},
+			activatedToolGroups: () => activator.activeGroups(),
+			env,
+		});
+
+		const initial = admission.fitTools(largeContextTools, []);
+		expect(initial.some((t) => t.name.startsWith("adaptorch__"))).toBe(true);
+		expect(initial.some((t) => t.name.startsWith("openseo__"))).toBe(false);
+		expect(initial.some((t) => t.name.startsWith("github__"))).toBe(false);
+
+		activator.activateGroups(["github"]);
+		const afterActivate = admission.fitTools(largeContextTools, []);
+		expect(afterActivate.some((t) => t.name.startsWith("adaptorch__"))).toBe(true);
+		expect(afterActivate.some((t) => t.name.startsWith("github__"))).toBe(true);
+		expect(afterActivate.some((t) => t.name.startsWith("openseo__"))).toBe(false);
+	});
 });
 
 describe("Unit 4C: Subagent loop guard normalized error recurrence", () => {
