@@ -130,7 +130,11 @@ export function explainLinuxSandboxFailure(input: {
 	}
 	const detail = input.functional && !input.functional.ok ? ` (bwrap: ${input.functional.detail})` : "";
 	if (host?.apparmorRestrictsUserns) {
-		return `AppArmor blocks unprivileged user namespaces for bwrap${detail}. Fix: allow bwrap with an AppArmor profile that grants userns (see docs/sandbox-setup.md), then restart OMK. ${AUDIT_ESCAPE}`;
+		return (
+			`AppArmor may be blocking bwrap${detail}. Fix: check for a matching denial with ` +
+			`\`journalctl -k -b --since '5 minutes ago' --grep='apparmor="DENIED"'\`. ` +
+			"See https://github.com/dmae97/omk/blob/main/packages/coding-agent/docs/sandboxing.md and rerun omk doctor."
+		);
 	}
 	if (host?.inContainer) {
 		return `This container does not allow user namespaces${detail}. Fix: run OMK on the host, or give the container a seccomp profile that permits unshare. ${AUDIT_ESCAPE}`;
