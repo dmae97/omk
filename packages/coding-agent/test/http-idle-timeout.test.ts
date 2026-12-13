@@ -51,6 +51,10 @@ describe("formatHttpIdleTimeoutMs", () => {
 });
 
 describe("DEFAULT_HTTP_IDLE_TIMEOUT_MS", () => {
+	it("is disabled, so a long reasoning stream is not cut", () => {
+		expect(DEFAULT_HTTP_IDLE_TIMEOUT_MS).toBe(0);
+	});
+
 	it("is one of the choices", () => {
 		expect(HTTP_IDLE_TIMEOUT_CHOICES.some((choice) => choice.timeoutMs === DEFAULT_HTTP_IDLE_TIMEOUT_MS)).toBe(true);
 	});

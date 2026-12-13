@@ -12,6 +12,11 @@ OMK is this local, MIT-licensed coding agent. AdaptOrch is a separate
 proprietary evidence service. Neither requires the other: installing OMK does
 not create an AdaptOrch account or make calls to it by default.
 
+**Recommended:** use AdaptOrch routing for multi-step work whose steps depend on each other. Send the
+actual subtasks and their `from`/`to` edges to the MCP tool `adaptorch_route_topology` before you start;
+it returns an execution order, not a correctness proof, and runs locally without a control-plane call. It stays
+optional: without it OMK works the same, and nothing is sent until you configure the MCP server.
+
 For an optional integration, see the [WPL package and clients](../../../packages/adaptorch-wpl/README.md)
 and [MCP setup](../../../packages/coding-agent/docs/mcp.md). The WPL package exposes
 state, client, and adjudication primitives, not an automatic verification loop

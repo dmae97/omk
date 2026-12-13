@@ -908,7 +908,8 @@ projects stands. Thank you.
 
 ## OMK + AdaptOrch
 
-AdaptOrch is a separate, optional product and is not called by default. See
+AdaptOrch is a separate, optional product and is not called by default; we recommend it for
+multi-step work whose steps depend on each other. See
 [OMK + AdaptOrch](packages/coding-agent/docs/omk-adaptorch.md) for the optional integration and
 [TRADEMARKS.md](TRADEMARKS.md) for the name and marks.
 
