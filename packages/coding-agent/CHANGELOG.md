@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Adaptive effort (`OMK_ADAPTIVE_EFFORT`, default on) sends a configured `max` or `ultra` as `xhigh` in the plan, verify and debug phases. On the same prompt `max` used about 7x the output tokens and about 6x the time of `xhigh` (self-measured, one prompt, claude-opus-5-5, adaptive effort off). `OMK_ADAPTIVE_EFFORT=0` sends the configured level for every call.
+- Adaptive effort (`OMK_ADAPTIVE_EFFORT`, default on) sends a configured `max` or `ultra` as `xhigh` in the plan and verify phases (and in debug after the 4-stretch limit). On the same prompt `max` used about 7x the output tokens and about 6x the time of `xhigh` (self-measured, one prompt, claude-opus-5-5, adaptive effort off). `OMK_ADAPTIVE_EFFORT=0` sends the configured level for every call.
 - Debug calls, where the same command keeps failing, send the full configured `max`/`ultra`, for at most 4 stretches per session.
 - `httpIdleTimeoutMs` defaults to `0` (disabled), where it was `300000`, so a long reasoning stream is not cut. A positive value restores a limit.
 - Docs recommend AdaptOrch routing (`adaptorch_route_topology`) for multi-step work whose steps depend on each other. AdaptOrch stays a separate, optional product and is not called by default.

@@ -6,7 +6,7 @@
  *
  * The configured effort (`options.reasoning`) is the ceiling. Calls in the high group
  * (plan/debug/verify) send the ceiling, except that `max` and `ultra` go out as `xhigh` (measured:
- * `max` spends about 5x the output tokens of `xhigh` on the same prompt) unless the call is in the
+ * `max` spends about 7x the output tokens of `xhigh` on the same prompt) unless the call is in the
  * debug phase, where the same command keeps failing and the full ceiling is sent, for at most 4
  * stretches per wrapper; calls in the low group (explore, edit, build, run, or no phase yet) send
  * `high`, or the ceiling if lower, or the next supported level below. The group changes only after 2 consecutive classifications in the new group, at most
@@ -116,7 +116,7 @@ function lastAssistant(context: Context): AssistantMessage | undefined {
 	return undefined;
 }
 
-/** bash reports a non-zero exit in its result text and leaves `isError` false (3,571 of 3,829 sampled results). */
+/** bash reports non-zero exits in the result text while leaving `isError` false. */
 const NONZERO_EXIT = /Command exited with code (?!0\b)\d+/;
 
 function toolFailed(context: Context, toolCallId: string): boolean {
@@ -182,8 +182,8 @@ class AdaptiveEffortState {
 	 * True while a stretch of debug calls in the high group should get the full `max`/`ultra` ceiling.
 	 * A stretch ends at the first non-debug call; at most MAX_DEBUG_ESCALATIONS stretches start.
 	 */
-	escalate(fields: LlmCallPhaseFields): boolean {
-		if (fields.effortGroup !== "high" || fields.phase !== "debug") {
+	escalate(fields: LlmCallPhaseFields, canEscalate: boolean): boolean {
+		if (!canEscalate || fields.effortGroup !== "high" || fields.phase !== "debug") {
 			this.escalating = false;
 			return false;
 		}
@@ -258,8 +258,8 @@ export function createAdaptiveEffortStreamFn(inner: StreamFn, options: AdaptiveE
 			return inner(model, context, streamOptions);
 		}
 		record(fields);
-		const escalated = state.escalate(fields);
-		const effort = fields.effortGroup === "low" ? low : escalated ? undefined : high;
+		const escalated = state.escalate(fields, high !== undefined);
+		const effort = fields.effortGroup === "low" ? (low ?? high) : escalated ? undefined : high;
 		if (effort === undefined) return inner(model, context, streamOptions);
 		return inner(model, context, { ...streamOptions, reasoning: effort });
 	};

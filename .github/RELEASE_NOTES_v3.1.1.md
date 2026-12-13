@@ -6,7 +6,7 @@ Patch release on top of OMK 3.1.0. It cuts runaway reasoning on `max`, fixes the
 
 - **`max` is spent where it pays off.**
   - On the same prompt, `max` used about 7x the output tokens and about 6x the time of `xhigh` (self-measured, one prompt, claude-opus-5-5, adaptive effort off).
-  - Adaptive effort (`OMK_ADAPTIVE_EFFORT`, default on) now sends a configured `max` or `ultra` as `xhigh` in the plan, verify and debug phases, and as `high` in explore, edit, build and run, as before.
+  - Adaptive effort (`OMK_ADAPTIVE_EFFORT`, default on) now sends a configured `max` or `ultra` as `xhigh` in the plan and verify phases (and in debug after the 4-stretch limit), and as `high` in explore, edit, build and run, as before.
   - Debug calls, where the same command keeps failing, send the full configured level. That restoration is limited to 4 stretches per session.
   - `OMK_ADAPTIVE_EFFORT=0` sends the configured level for every call.
 - **Failures are detected from bash exit text.** bash reports a non-zero exit in the result text and leaves `isError` false, so repeated failures were not classified as debug. A trailing `Command exited with code N` with N non-zero now counts as a failure.

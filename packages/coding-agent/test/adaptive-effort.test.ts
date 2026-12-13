@@ -412,12 +412,19 @@ describe("debug stretches restore the max ceiling", () => {
 		expect(sent.at(-1)).not.toBe("max");
 	});
 
-	it("does nothing when the ceiling is xhigh", async () => {
+	it("does nothing when the ceiling is xhigh and keeps escalation quota intact for later max calls", async () => {
 		const a = adaptive();
 		const conv = conversation();
 		await a.call(conv.context(), { reasoning: "xhigh" }, opus);
-		for (let i = 0; i < 4; i++) await a.call(conv.next(FAIL), { reasoning: "xhigh" }, opus);
+		for (let i = 0; i < MAX_DEBUG_ESCALATIONS; i++) {
+			await a.call(conv.next(FAIL), { reasoning: "xhigh" }, opus);
+			await a.call(conv.next(FAIL), { reasoning: "xhigh" }, opus);
+			await a.call(conv.next(HIGH_TURN), { reasoning: "xhigh" }, opus);
+		}
 		expect(new Set(a.inner.reasoning().slice(2))).toEqual(new Set(["xhigh"]));
+		await a.call(conv.next(FAIL), ceiling, opus);
+		await a.call(conv.next(FAIL), ceiling, opus);
+		expect(a.inner.reasoning().at(-1)).toBe("max");
 	});
 
 	it("treats a non-zero exit in the bash result text as a failure, so a repeat is debug", async () => {
