@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.1.1] - 2026-12-13
+
+### Changed
+
+- Adaptive effort (`OMK_ADAPTIVE_EFFORT`, default on) sends a configured `max` or `ultra` as `xhigh` in the plan and verify phases (and in debug after the 4-stretch limit). On the same prompt `max` used about 7x the output tokens and about 6x the time of `xhigh` (self-measured, one prompt, claude-opus-5-5, adaptive effort off). `OMK_ADAPTIVE_EFFORT=0` sends the configured level for every call.
+- Debug calls, where the same command keeps failing, send the full configured `max`/`ultra`, for at most 4 stretches per session.
+- `httpIdleTimeoutMs` defaults to `0` (disabled), where it was `300000`, so a long reasoning stream is not cut. A positive value restores a limit.
+- Docs recommend AdaptOrch routing (`adaptorch_route_topology`) for multi-step work whose steps depend on each other. AdaptOrch stays a separate, optional product and is not called by default.
+
+### Fixed
+
+- Adaptive effort now treats a trailing `Command exited with code N` (N non-zero) in a bash result as a failure. bash leaves `isError` false for non-zero exits, so repeated failures were never classified as debug (218 of 3,829 sampled bash results).
+
 ## [3.1.0] - 2026-12-09
 
 ### Added

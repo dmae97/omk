@@ -5,9 +5,11 @@
  * is never imported and requests are byte-identical to main.
  *
  * The configured effort (`options.reasoning`) is the ceiling. Calls in the high group
- * (plan/debug/verify) pass `options` through unchanged; calls in the low group (explore, edit,
- * build, run, or no phase yet) send `high`, or the ceiling if lower, or the next supported level
- * below. The group changes only after 2 consecutive classifications in the new group, at most
+ * (plan/debug/verify) send the ceiling, except that `max` and `ultra` go out as `xhigh` (measured:
+ * `max` spends about 7x the output tokens of `xhigh` on the same prompt) unless the call is in the
+ * debug phase, where the same command keeps failing and the full ceiling is sent, for at most 4
+ * stretches per wrapper; calls in the low group (explore, edit, build, run, or no phase yet) send
+ * `high`, or the ceiling if lower, or the next supported level below. The group changes only after 2 consecutive classifications in the new group, at most
  * 4 times per wrapper (one per session). Only `options.reasoning` ever changes: `model`,
  * `context.systemPrompt`, `context.tools` and `context.messages` are passed through as is, so
  * the prompt cache prefix stays the same (spec 037 section 5).
@@ -39,7 +41,10 @@ import { activeTodoKind } from "./todo-runtime-state.ts";
 export const ADAPTIVE_EFFORT_ENV = "OMK_ADAPTIVE_EFFORT";
 export const SWITCH_AFTER_CLASSIFICATIONS = 2;
 export const MAX_EFFORT_SWITCHES = 4;
+/** Times per wrapper a `max`/`ultra` ceiling may be restored for a stretch of debug calls. */
+export const MAX_DEBUG_ESCALATIONS = 4;
 const LOW_GROUP_TARGET: ThinkingLevel = "high";
+const HIGH_GROUP_MAX_TARGET: ThinkingLevel = "xhigh";
 const LEVELS: readonly ThinkingLevel[] = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 const RECENT_CALLS = 5;
 /** Once saturated, preserve correctness by disabling adaptation rather than forgetting seen IDs. */
@@ -64,15 +69,20 @@ function providerValue(model: Model<Api>, level: ThinkingLevel): string | null {
 }
 
 /**
- * The level the low group sends, or `undefined` when nothing lower than the ceiling can be sent
- * (`lowerClamped`): no ceiling, no supported level at or below the target, or the target goes
- * out with the same provider value as the ceiling (ceiling `high` or below, grok-4.5 at `max`).
+ * The highest supported level at or below `target` that goes out with a different provider value
+ * than the ceiling, or `undefined` when nothing lower than the ceiling can be sent: no ceiling, no
+ * supported level at or below the target, or the target goes out with the same provider value as
+ * the ceiling (ceiling `high` or below, grok-4.5 at `max`).
  */
-export function lowGroupEffort(model: Model<Api>, ceiling: ThinkingLevel | undefined): ThinkingLevel | undefined {
+function downgradedEffort(
+	model: Model<Api>,
+	ceiling: ThinkingLevel | undefined,
+	target: ThinkingLevel,
+): ThinkingLevel | undefined {
 	if (ceiling === undefined) return undefined;
 	const ceilingIndex = LEVELS.indexOf(ceiling);
 	if (ceilingIndex < 0) return undefined;
-	const targetIndex = Math.min(ceilingIndex, LEVELS.indexOf(LOW_GROUP_TARGET));
+	const targetIndex = Math.min(ceilingIndex, LEVELS.indexOf(target));
 	// Distinct provider values only; of levels sharing one, the lowest is kept (xhigh/max/ultra → xhigh).
 	const seen = new Set<string>();
 	let chosen: ThinkingLevel | undefined;
@@ -87,6 +97,17 @@ export function lowGroupEffort(model: Model<Api>, ceiling: ThinkingLevel | undef
 	return providerValue(model, chosen) === effortSentFor(model, ceiling) ? undefined : chosen;
 }
 
+/** The level the low group sends; `undefined` when it would equal the ceiling (`lowerClamped`). */
+export function lowGroupEffort(model: Model<Api>, ceiling: ThinkingLevel | undefined): ThinkingLevel | undefined {
+	return downgradedEffort(model, ceiling, LOW_GROUP_TARGET);
+}
+
+/** The level the high group sends: `xhigh` for a `max`/`ultra` ceiling, otherwise the ceiling (`undefined`). */
+export function highGroupEffort(model: Model<Api>, ceiling: ThinkingLevel | undefined): ThinkingLevel | undefined {
+	if (ceiling !== "max" && ceiling !== "ultra") return undefined;
+	return downgradedEffort(model, ceiling, HIGH_GROUP_MAX_TARGET);
+}
+
 function lastAssistant(context: Context): AssistantMessage | undefined {
 	for (let i = context.messages.length - 1; i >= 0; i--) {
 		const message = context.messages[i];
@@ -95,9 +116,16 @@ function lastAssistant(context: Context): AssistantMessage | undefined {
 	return undefined;
 }
 
+/** bash reports non-zero exits in the result text while leaving `isError` false. */
+const NONZERO_EXIT = /Command exited with code (?!0\b)\d+/;
+
 function toolFailed(context: Context, toolCallId: string): boolean {
 	return context.messages.some(
-		(message) => message.role === "toolResult" && message.toolCallId === toolCallId && message.isError === true,
+		(message) =>
+			message.role === "toolResult" &&
+			message.toolCallId === toolCallId &&
+			(message.isError === true ||
+				message.content.some((part) => part.type === "text" && NONZERO_EXIT.test(part.text.slice(-300)))),
 	);
 }
 
@@ -145,6 +173,25 @@ class AdaptiveEffortState {
 			signal = phase;
 		}
 		return signal;
+	}
+
+	private escalating = false;
+	private escalations = 0;
+
+	/**
+	 * True while a stretch of debug calls in the high group should get the full `max`/`ultra` ceiling.
+	 * A stretch ends at the first non-debug call; at most MAX_DEBUG_ESCALATIONS stretches start.
+	 */
+	escalate(fields: LlmCallPhaseFields, canEscalate: boolean): boolean {
+		if (!canEscalate || fields.effortGroup !== "high" || fields.phase !== "debug") {
+			this.escalating = false;
+			return false;
+		}
+		if (!this.escalating && this.escalations < MAX_DEBUG_ESCALATIONS) {
+			this.escalating = true;
+			this.escalations++;
+		}
+		return this.escalating;
 	}
 
 	/** One classification per outer call: resolve the phase, apply hysteresis and the switch cap. */
@@ -196,7 +243,8 @@ export function createAdaptiveEffortStreamFn(inner: StreamFn, options: AdaptiveE
 			return inner(model, context, streamOptions);
 		}
 		const low = lowGroupEffort(model, streamOptions?.reasoning);
-		const fields = state.classify(context, todoKind(), low === undefined);
+		const high = highGroupEffort(model, streamOptions?.reasoning);
+		const fields = state.classify(context, todoKind(), low === undefined && high === undefined);
 		if (!fields) {
 			record(undefined);
 			if (!reportedLimit) {
@@ -210,7 +258,9 @@ export function createAdaptiveEffortStreamFn(inner: StreamFn, options: AdaptiveE
 			return inner(model, context, streamOptions);
 		}
 		record(fields);
-		if (fields.effortGroup === "high" || low === undefined) return inner(model, context, streamOptions);
-		return inner(model, context, { ...streamOptions, reasoning: low });
+		const escalated = state.escalate(fields, high !== undefined);
+		const effort = fields.effortGroup === "low" ? (low ?? high) : escalated ? undefined : high;
+		if (effort === undefined) return inner(model, context, streamOptions);
+		return inner(model, context, { ...streamOptions, reasoning: effort });
 	};
 }

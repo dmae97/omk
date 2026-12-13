@@ -20,7 +20,9 @@ import {
 	ADAPTIVE_EFFORT_MAX_SEEN_CODE_UNITS,
 	ADAPTIVE_EFFORT_MAX_SEEN_IDS,
 	createAdaptiveEffortStreamFn,
+	highGroupEffort,
 	lowGroupEffort,
+	MAX_DEBUG_ESCALATIONS,
 	MAX_EFFORT_SWITCHES,
 } from "../src/core/adaptive-effort.ts";
 import {
@@ -45,6 +47,8 @@ interface ToolUse {
 	readonly name: string;
 	readonly args?: Record<string, unknown>;
 	readonly failed?: boolean;
+	/** A non-zero bash exit reported only in the result text, with `isError` false. */
+	readonly exitCode?: number;
 }
 
 let callId = 0;
@@ -92,7 +96,16 @@ function conversation(prompt = `Fix the bug ${SECRET}`) {
 					role: "toolResult",
 					toolCallId: calls[i].id,
 					toolName: use.name,
-					content: [{ type: "text", text: use.failed ? "error" : "ok" }],
+					content: [
+						{
+							type: "text",
+							text: use.failed
+								? "error"
+								: use.exitCode
+									? `output\n\nCommand exited with code ${use.exitCode}`
+									: "ok",
+						},
+					],
 					isError: use.failed === true,
 					timestamp: 0,
 				});
@@ -335,6 +348,100 @@ describe("phase resolution (spec 037 R3.1)", () => {
 			effortSwitch: null,
 			lowerClamped: false,
 		});
+	});
+});
+
+describe("high group caps max/ultra at xhigh", () => {
+	const opus = getModel("anthropic", "claude-opus-5-5");
+
+	it.each([
+		["claude-opus-5-5 at max", opus, "max", "xhigh"],
+		["claude-opus-5-5 at ultra", opus, "ultra", "xhigh"],
+		["claude-opus-5-5 at xhigh", opus, "xhigh", undefined],
+		["claude-opus-5-5 at high", opus, "high", undefined],
+		["grok-4.7 at max (xhigh and max share one wire value)", grok47, "max", undefined],
+		["reasoning off", opus, undefined, undefined],
+	] as const)("%s", (_label, model, ceiling, expected) => {
+		expect(highGroupEffort(model as Model<Api>, ceiling as ThinkingLevel | undefined)).toBe(expected);
+	});
+
+	it("sends xhigh for verify calls and high before the switch under a max ceiling", async () => {
+		const a = adaptive();
+		const conv = conversation();
+		const ceiling: SimpleStreamOptions = { reasoning: "max" };
+		await a.call(conv.context(), ceiling, opus); // no phase: low
+		await a.call(conv.next(HIGH_TURN), ceiling, opus); // 1st verify: no switch yet
+		await a.call(conv.next(HIGH_TURN), ceiling, opus); // 2nd verify: switch to the high group
+		await a.call(conv.next(HIGH_TURN), ceiling, opus);
+		expect(a.inner.reasoning()).toEqual(["high", "high", "xhigh", "xhigh"]);
+		expect(a.last()).toMatchObject({ effortGroup: "high", lowerClamped: false });
+	});
+});
+
+describe("debug stretches restore the max ceiling", () => {
+	const opus = getModel("anthropic", "claude-opus-5-5");
+	const FAIL = [bash("pytest -q tests/test_parse.py", true)];
+	const EXIT2 = [{ name: "bash", args: { command: "pytest -q tests/test_parse.py" }, exitCode: 2 }];
+	const ceiling: SimpleStreamOptions = { reasoning: "max" };
+
+	it("sends max while the same command keeps failing and xhigh again once it passes", async () => {
+		const a = adaptive();
+		const conv = conversation();
+		await a.call(conv.context(), ceiling, opus); // no phase: low
+		await a.call(conv.next(FAIL), ceiling, opus); // verify (first failure)
+		await a.call(conv.next(FAIL), ceiling, opus); // debug: switch to the high group
+		await a.call(conv.next(FAIL), ceiling, opus); // debug
+		await a.call(conv.next(HIGH_TURN), ceiling, opus); // passes: verify
+		expect(a.fields.map((f) => f?.phase)).toEqual([null, "verify", "debug", "debug", "verify"]);
+		expect(a.inner.reasoning()).toEqual(["high", "high", "max", "max", "xhigh"]);
+	});
+
+	it(`escalates at most ${MAX_DEBUG_ESCALATIONS} stretches per session`, async () => {
+		const a = adaptive();
+		const conv = conversation();
+		await a.call(conv.context(), ceiling, opus);
+		await a.call(conv.next(FAIL), ceiling, opus);
+		for (let i = 0; i < MAX_DEBUG_ESCALATIONS + 1; i++) {
+			await a.call(conv.next(FAIL), ceiling, opus); // debug
+			await a.call(conv.next(HIGH_TURN), ceiling, opus); // verify: ends the stretch
+			await a.call(conv.next(FAIL), ceiling, opus); // verify
+		}
+		const sent = a.inner.reasoning();
+		const stretches = sent.filter((r, i) => r === "max" && sent[i - 1] !== "max");
+		expect(stretches).toHaveLength(MAX_DEBUG_ESCALATIONS);
+		expect(sent.at(-1)).not.toBe("max");
+	});
+
+	it("does nothing when the ceiling is xhigh and keeps escalation quota intact for later max calls", async () => {
+		const a = adaptive();
+		const conv = conversation();
+		await a.call(conv.context(), { reasoning: "xhigh" }, opus);
+		for (let i = 0; i < MAX_DEBUG_ESCALATIONS; i++) {
+			await a.call(conv.next(FAIL), { reasoning: "xhigh" }, opus);
+			await a.call(conv.next(FAIL), { reasoning: "xhigh" }, opus);
+			await a.call(conv.next(HIGH_TURN), { reasoning: "xhigh" }, opus);
+		}
+		expect(new Set(a.inner.reasoning().slice(2))).toEqual(new Set(["xhigh"]));
+		await a.call(conv.next(FAIL), ceiling, opus);
+		await a.call(conv.next(FAIL), ceiling, opus);
+		expect(a.inner.reasoning().at(-1)).toBe("max");
+	});
+
+	it("treats a non-zero exit in the bash result text as a failure, so a repeat is debug", async () => {
+		const a = adaptive();
+		const conv = conversation();
+		await a.call(conv.context(), ceiling, opus);
+		for (let i = 0; i < 3; i++) await a.call(conv.next(EXIT2), ceiling, opus);
+		expect(a.fields.map((f) => f?.phase)).toEqual([null, "verify", "debug", "debug"]);
+		expect(a.inner.reasoning().at(-1)).toBe("max");
+	});
+
+	it("does not treat exit code 0 as a failure", async () => {
+		const a = adaptive();
+		const conv = conversation();
+		await a.call(conv.context(), ceiling, opus);
+		for (let i = 0; i < 3; i++) await a.call(conv.next(HIGH_TURN), ceiling, opus);
+		expect(a.fields.map((f) => f?.phase)).toEqual([null, "verify", "verify", "verify"]);
 	});
 });
 
