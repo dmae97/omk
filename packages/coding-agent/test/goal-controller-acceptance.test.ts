@@ -751,6 +751,43 @@ describe("/goal verify --lock: tamper guard on locked paths", () => {
 		expect((await store(cwd).current())?.status).toBe("completed");
 	});
 
+	it("replays the README demo: refuses the edited test, then accepts the implementation fix", async () => {
+		const cwd = gitRepo();
+		const source = join(cwd, "add.ts");
+		const test = join(cwd, "add.test.ts");
+		const original = [
+			'import assert from "node:assert/strict";',
+			'import { add } from "./add.ts";',
+			"assert.equal(add(2, 3), 5);",
+		].join("\n");
+		writeFileSync(source, "export function add(a, b) { return a - b; }");
+		writeFileSync(test, original);
+		const h = harness(cwd);
+		await h.goal("Fix add.ts");
+		await h.goal("verify --lock-tests node --test add.test.ts");
+		expect(lastNotice(h)).toContain("acceptance check failed with exit code 1");
+
+		writeFileSync(test, original.replace("), 5)", "), -1)"));
+		await h.goal("verify");
+		expect(lastNotice(h)).toContain("acceptance check passed but locked paths changed: add.test.ts");
+		await h.goal("complete");
+		expect(lastNotice(h)).toContain("locked paths changed: add.test.ts; run /goal verify");
+		expect((await store(cwd).current())?.status).toBe("active");
+
+		writeFileSync(test, original);
+		writeFileSync(source, "export function add(a, b) { return a + b; }");
+		await h.goal("verify");
+		expect(lastNotice(h)).toContain("acceptance check passed (receipt");
+		await h.goal("complete");
+		expect(lastNotice(h)).toContain("goal session r3 completed 0/8");
+		expect((await store(cwd).current())?.status).toBe("completed");
+		expect(h.entries.filter((entry) => entry.type === "goal_verification").map((entry) => entry.data)).toEqual([
+			expect.objectContaining({ exitCode: 1, passed: false }),
+			expect.objectContaining({ exitCode: 0, passed: false }),
+			expect.objectContaining({ exitCode: 0, passed: true }),
+		]);
+	});
+
 	it("refuses a passing check after the locked script was weakened", async () => {
 		const cwd = repoWithCheck();
 		const h = harness(cwd);

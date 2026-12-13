@@ -1,15 +1,15 @@
 # Bash sandbox setup
 
-OMK runs every local bash command inside an operating-system sandbox and refuses to run it when no
-sandbox can start (`OMK_BASH_SANDBOX` defaults to `enforce`). This page gets the sandbox working on
-each platform. `omk doctor` shows the current state in one line, with the fix for this machine.
+By default OMK runs built-in local Bash commands inside an OS sandbox.
+If the sandbox cannot start, OMK blocks the command. Run `omk doctor` to
+check the backend and active mode.
 
 ```bash
 omk doctor
 #   ✓ bash sandbox   linux backend ready (enforce, 10 ms probe)
 ```
 
-OMK proves the sandbox works before the first command: on Linux it starts `bwrap` once with the same
+On Linux OMK checks the backend by starting `bwrap` with the same
 namespace flags it uses for real commands. A binary on `PATH` that cannot create namespaces is
 reported as unavailable instead of failing later on your first `!ls`.
 
@@ -27,40 +27,12 @@ Install bubblewrap from your distribution:
 
 Restart OMK afterwards; the sandbox is detected once per session.
 
-### Ubuntu 23.10 and later: AppArmor user-namespace restriction
+### Ubuntu and restricted runners
 
-Ubuntu sets `kernel.apparmor_restrict_unprivileged_userns=1`. An unprivileged program may still
-create a user namespace, but AppArmor's default `unprivileged_userns` profile denies it any
-capabilities inside. Ubuntu 24.04 ships no AppArmor profile for `bwrap` (a `bwrap-userns-restrict`
-profile first ships in 25.10). When the restriction is on and OMK's probe start of `bwrap` fails,
-`omk doctor` reports `AppArmor blocks unprivileged user namespaces for bwrap`; when the probe passes,
-nothing needs to change.
-
-Ubuntu's documented remedy is a per-program profile that grants `userns`:
-
-```bash
-sudo tee /etc/apparmor.d/bwrap > /dev/null <<'EOF'
-abi <abi/4.0>,
-include <tunables/global>
-
-profile bwrap /usr/bin/bwrap flags=(unconfined) {
-  userns,
-
-  include if exists <local/bwrap>
-}
-EOF
-sudo apparmor_parser -r /etc/apparmor.d/bwrap
-```
-
-Trade-off: any program that runs `bwrap` can then create user namespaces with capabilities. Prefer
-this over disabling the restriction system-wide (`sysctl kernel.apparmor_restrict_unprivileged_userns=0`),
-which removes the protection for every program.
-
-### Containers and hardened kernels
-
-Docker's default seccomp profile blocks the namespace calls bubblewrap makes, and some kernels set
-`user.max_user_namespaces=0`. `omk doctor` names which one applies. Run OMK on the host, give the
-container a seccomp profile that permits `unshare`, or raise `user.max_user_namespaces`.
+If `bwrap` is installed but the probe fails, follow the
+[Ubuntu 24.04 and container troubleshooting guide](sandboxing.md).
+It reproduces the probe and distinguishes AppArmor denials from namespace
+limits and container policy. Keep enforcement enabled while diagnosing the failure.
 
 ## macOS
 
