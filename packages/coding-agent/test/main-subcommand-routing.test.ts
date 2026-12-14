@@ -62,6 +62,7 @@ describe("runCommand() handlers stay behind the gate", () => {
 		[["stats", "--help"]],
 		[["sdk", "session", "--help"]],
 		[["router-feedback", "--help"]],
+		[["eval", "--help"]],
 	])("%j is handled and passes the gate", async (args) => {
 		const { runCommand } = await import("../src/commands/run-command.ts");
 		expect(mayBeRunCommand(args)).toBe(true);

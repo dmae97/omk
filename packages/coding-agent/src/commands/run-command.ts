@@ -3,6 +3,7 @@ import type { VerifiedRunRuntime } from "../core/verified-run/session-port.ts";
 import { runAdaptOrchDoctorCli } from "./adaptorch-doctor-cli.ts";
 import { runCodexUltraCommand } from "./codex-ultra.ts";
 import { runDoctorProviderCli } from "./doctor-provider-cli.ts";
+import { runEvalCli } from "./eval-cli.ts";
 import { runExploreCommand } from "./explore.ts";
 import { runHarnessDoctorCli } from "./harness-doctor-cli.ts";
 import { runOnboardDoctorCli } from "./onboard-doctor-cli.ts";
@@ -29,6 +30,7 @@ const COMMANDS: ReadonlyArray<(args: string[]) => CliOutcome | Promise<CliOutcom
 	runStatsCli,
 	runSdkSessionCli,
 	runRouterFeedbackCli,
+	runEvalCli,
 ];
 
 /** Each handler owns a distinct prefix; preserve the first handled outcome. */
