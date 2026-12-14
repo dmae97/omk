@@ -14,6 +14,7 @@ import {
 	recordGoalCheckpointCommand,
 } from "../../goal-resume-ack.ts";
 import { GoalResumePreflightSession } from "../../goal-resume-preflight-session.ts";
+import { type CompleteCriticFn, createGoalCriticGate } from "../../goal-verify/goal-critic-gate.ts";
 import type { ExtensionAPI } from "../types.ts";
 import { GoalAutonomy } from "./goal-autonomy.ts";
 import { goalPath, registerGoalCompactionPin } from "./goal-compaction-pin.ts";
@@ -35,6 +36,8 @@ export interface GoalControllerOptions {
 	readonly testHooks?: GoalAcceptanceTestHooks;
 	/** Test seam for active detached child processes checked by H3 resume preflight. */
 	readonly getActiveChildCount?: () => number;
+	/** Test seam for opt-in fresh-context independent critic completion (`OMK_GOAL_CRITIC=1`). */
+	readonly completeCritic?: CompleteCriticFn;
 }
 
 export default function goalController(omk: ExtensionAPI, options: GoalControllerOptions = {}): void {
@@ -45,6 +48,7 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 		getActiveChildCount: options.getActiveChildCount ?? getTrackedDetachedChildCount,
 	});
 	const flow = new GoalAcceptanceFlow(omk, acceptance, continueGoal, options.testHooks);
+	const criticGate = createGoalCriticGate(omk, acceptance, continueGoal, options.completeCritic);
 	// Spec 104 (`OMK_REQUIRED_TOOLS` only): publishes the active goal's declared required tools.
 	const requiredTools = new GoalRequiredTools(omk, acceptance);
 	// Spec 119: only with `OMK_GOAL_AUTONOMY=1`; off adds no handler, entry or prompt change (G0).
@@ -235,7 +239,7 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 				}
 			}
 			if (current.status === "active" && acceptance.approvedCommand(current) !== undefined) {
-				await flow.settle(store, current, decision, ctx);
+				await criticGate.runSettle(decision, ctx, () => flow.settle(store, current, decision, ctx));
 				return;
 			}
 			// Keep the goal active after no progress so the next prompt or /goal resume continues.

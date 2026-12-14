@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { runOnboardDoctorCli } from "../src/commands/onboard-doctor-cli.ts";
 import {
 	computeDeterministicLockSnapshot,
 	diffLockSnapshots,
@@ -57,5 +58,36 @@ describe("Rust 3-hotpath capability bridge and deterministic lock snapshot", () 
 		const s3 = computeDeterministicLockSnapshot(dir, ["a.test.ts", "b.test.ts"]);
 		expect(diffLockSnapshots(s1, s3)).toEqual(["a.test.ts", "b.test.ts"]);
 		expect(s3.entries["b.test.ts"]).toMatch(/^symlink:/);
+	});
+
+	it("surfaces Rust 3-hotpath inventory through omk doctor --json sandbox check data", async () => {
+		const dir = makeTempDir();
+		const fakeBin = join(dir, "omk-execution-host");
+		writeFileSync(fakeBin, "elf", "utf8");
+		const lines: string[] = [];
+		const outcome = await runOnboardDoctorCli(["doctor", "--json"], {
+			writeLine: (line) => lines.push(line),
+			agentDir: join(dir, "agent"),
+			cwd: dir,
+			env: { HOME: dir, OMK_BASH_SANDBOX: "off", OMK_RUST_EXECUTION_HOST: fakeBin },
+		});
+		expect(outcome.handled).toBe(true);
+		const report = JSON.parse(lines.join("\n")) as {
+			checks: Array<{
+				id: string;
+				data?: { rustHotpaths?: { hotpaths: Array<{ kind: string; backend: string; binaryPath?: string }> } };
+			}>;
+		};
+		const sandbox = report.checks.find((c) => c.id === "sandbox");
+		expect(sandbox?.data?.rustHotpaths?.hotpaths.map((h) => h.kind)).toEqual([
+			"sandbox_launcher",
+			"file_indexer",
+			"lock_diff_engine",
+		]);
+		expect(sandbox?.data?.rustHotpaths?.hotpaths[0]).toMatchObject({
+			kind: "sandbox_launcher",
+			backend: "rust",
+			binaryPath: fakeBin,
+		});
 	});
 });

@@ -16,6 +16,7 @@ import {
 import { ModelRegistry } from "../core/model-registry.ts";
 import type { CheckNode, CheckResult } from "../core/onboarding/check-dag.ts";
 import { AMBIENT_CREDENTIAL_PROVIDERS } from "../core/provider-default-models.ts";
+import { probeRustHotpaths } from "../core/rust-hotpath-bridge.ts";
 import { resolveBashSandboxMode } from "../core/sandbox/default-policy.ts";
 import { detectPlatformSandboxBackend } from "../core/sandbox/macos-probe.ts";
 import { MIN_NODE, nodeVersionOk } from "../node-version.ts";
@@ -160,16 +161,31 @@ const sandboxCheck: CheckNode<DoctorContext> = {
 	deadlineMs: 4000,
 	run: ({ env }) => {
 		const mode = resolveBashSandboxMode(env);
-		if (mode === "off") return { status: "warn", summary: "disabled by OMK_BASH_SANDBOX=off" };
+		const rustHotpaths = probeRustHotpaths(env);
+		if (mode === "off") {
+			return { status: "warn", summary: "disabled by OMK_BASH_SANDBOX=off", data: { rustHotpaths } };
+		}
 		const started = performance.now();
 		const backend = detectPlatformSandboxBackend();
 		const elapsed = Math.round(performance.now() - started);
-		if (backend.backendAvailable)
-			return { status: "pass", summary: `${backend.platform} backend ready (${mode}, ${elapsed} ms probe)` };
+		if (backend.backendAvailable) {
+			return {
+				status: "pass",
+				summary: `${backend.platform} backend ready (${mode}, ${elapsed} ms probe)`,
+				data: { rustHotpaths },
+			};
+		}
 		const reason = backend.unavailableReason ?? "no sandbox backend";
 		const [summary, fix] = reason.split(" Fix: ");
-		if (mode === "audit") return { status: "warn", summary: `audit mode without isolation: ${summary}` };
-		return { status: "fail", summary: `shell is blocked: ${summary}`, ...(fix ? { fix } : {}) };
+		if (mode === "audit") {
+			return { status: "warn", summary: `audit mode without isolation: ${summary}`, data: { rustHotpaths } };
+		}
+		return {
+			status: "fail",
+			summary: `shell is blocked: ${summary}`,
+			...(fix ? { fix } : {}),
+			data: { rustHotpaths },
+		};
 	},
 };
 
