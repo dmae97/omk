@@ -36,7 +36,7 @@ runtime behavior.
 | 017 | [Resource promotion evidence](017-resource-promotion-evidence/spec.md) | Report released in v0.98.0; adaptive-default promotion remains blocked |
 | 018 | [Type-aware compaction](018-type-aware-compaction/spec.md) | Explicit-rule default-compactor slice released in v0.98.0 |
 | 019 | [Cross-session verified memory](019-cross-session-verified-memory/spec.md) | Full automatic memory proposed and promotion-blocked; explicit source-quote slice is documented separately |
-| 020 | [Live lane and shard authority](020-live-lane-shard-authority/spec.md) | Proposed; implementation blocked on canonical production caller |
+| 020 | [Live lane and shard authority](020-live-lane-shard-authority/spec.md) | Partial; live lane authority (`subagent-lane-authority.ts`) is wired for subagent `parallel` and `graph` dispatch, while `workload-shard-executor.ts` and `autoShard` remain unwired |
 | 021 | [Advisory selection integrity](021-advisory-selection-integrity/spec.md) | v0.98.3 opt-in SDK; no automatic TUI judge |
 
 ## Point-in-time specification inventory
@@ -118,6 +118,7 @@ using one as a statement about the present runtime.
 | 119 | [Goal autonomy](119-goal-autonomy/spec.md) |
 | 120 | [Rust core through the headless candidate](120-rust-core/spec.md) |
 | 121 | [Evidence-driven harness improvements](121-evidence-driven-harness/spec.md) |
+| 122 | [Runtime hardening roadmap](122-runtime-hardening-roadmap/spec.md) |
 
 Additional records:
 

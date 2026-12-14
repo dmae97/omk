@@ -6,7 +6,7 @@ description: "Production wiring contract for live subagent lanes, shard authorit
 
 **Specification ID**: `020-live-lane-shard-authority`
 **Created**: 2026-08-27
-**Status**: Proposed and implementation-blocked; internal mechanisms have no production caller
+**Status**: Partial; live lane authority is wired for subagent `parallel` and `graph` dispatch, while `workload-shard-executor.ts` and `resourceGovernor.autoShard` remain unwired
 **Constitution**: [specs/constitution.md](../constitution.md)
 **Input**: Remaining v0.98.x live-lane and opt-in shard authority work
 **OMK Preset**: `omk`
@@ -21,6 +21,12 @@ description: "Production wiring contract for live subagent lanes, shard authorit
 | Ownership safety | Planner computes batches, no live authority | Conflicting write scopes never overlap | Existing path-conflict semantics unchanged | same planned command | lane schedule evidence |
 | Settlement | Child/shard counters exist but have no production signal call | Every direct child/shard increments before launch and decrements exactly once after terminal cleanup | `prompt_settled` never emits with active child/shard count | planned settlement integration test | event trace |
 | Sharding | Deterministic executor internal; no `autoShard` setting | Explicit opt-in, known simple-argv sharder only | Unsupported/complex/deploy/publish/migration commands never rewritten | planned shard integration tests | shard journal and aggregate receipt |
+
+## Current Implementation Status
+
+Live lane authority is now wired in `packages/coding-agent/src/core/subagent-lane-authority.ts`. `AgentSession._getSubagentLaneAuthority()` binds the parent resource admission decision, shared `WorkloadPermitPool`, and prompt-settlement child counters, and `packages/coding-agent/examples/extensions/subagent/index.ts` invokes `laneAuthority.dispatchLanes()` for `parallel` and `graph` subagent runs.
+
+Sharding remains unwired and internal. `packages/coding-agent/src/core/workload-shard-executor.ts` is exercised only by tests, and `resourceGovernor.autoShard` is not implemented.
 
 ## Current Blocker
 

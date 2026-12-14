@@ -1,5 +1,13 @@
 # OMK 하네스 고도화 로드맵
 
+## 현재 기준선 (`v3.1.2`)
+
+현재 저장소 패키지의 기준 버전은 `v3.1.2`다 (`packages/coding-agent/package.json`).
+
+- 활성 런타임 강화 로드맵(R1~R8)은 [Runtime hardening roadmap (Spec 122)](specs/122-runtime-hardening-roadmap/spec.md)에서 관리한다.
+- `v3.1.2`에 포함된 opt-in Pareto 하네스 5개 알고리즘과 기본값, 로컬 결정적 벤치마크 계약은 [Pareto Harness Algorithms and Benchmarks](packages/coding-agent/docs/pareto-harness.md)를 기준으로 본다.
+- 아래 `§0`(2026-09-13, `0.98.3`/`0.98.5` 시점)과 `§1~§15`(및 `§16` 당시 배포 준비 기록)는 과거 실험과 설계 판단을 보존한 아카이브다. 현재 구현 상태나 최신 릴리스 기준으로 읽지 않는다.
+
 ## 0. 현재 작업 범위 — 2026-09-13
 
 검토 기준은 `ca75f4e5cc`와 남아 있던 TB 선택기·감사기 변경이다. 공개 패키지의 로컬
