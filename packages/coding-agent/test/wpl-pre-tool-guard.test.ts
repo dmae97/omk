@@ -115,4 +115,43 @@ describe("WPL Pre-Tool Guard extension", () => {
 		expect(wallBlocked.block).toBe(true);
 		expect(wallBlocked.reason).toContain("max_wall_sec");
 	});
+
+	it("fails closed on malformed policy JSON and inspects bash command path tokens against forbidden_globs", () => {
+		const dir = makeTempDir();
+		const badPolicy = join(dir, "bad.json");
+		writeFileSync(badPolicy, "{ invalid json", "utf8");
+		const badHandlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+		createWplPreToolGuardExtension({
+			env: { [WPL_TOOL_GUARD_ENV]: "1", [WPL_POLICY_PATH_ENV]: badPolicy },
+			cwd: dir,
+		})({
+			on: (name: string, fn: (event: unknown, ctx: unknown) => unknown) => badHandlers.set(name, fn),
+			events: { emit: vi.fn() },
+		} as never);
+		const failClosed = badHandlers.get("tool_call")!(
+			{ toolName: "read", input: { path: "src/a.ts" } },
+			{ cwd: dir },
+		) as {
+			block: boolean;
+			reason: string;
+		};
+		expect(failClosed.block).toBe(true);
+		expect(failClosed.reason).toContain("fail-closed");
+
+		const bashHandlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+		createWplPreToolGuardExtension({
+			env: { [WPL_TOOL_GUARD_ENV]: "1" },
+			cwd: dir,
+			policy: { forbidden_globs: ["**/*.env*", ".git/**"] },
+		})({
+			on: (name: string, fn: (event: unknown, ctx: unknown) => unknown) => bashHandlers.set(name, fn),
+			events: { emit: vi.fn() },
+		} as never);
+		const bashBlocked = bashHandlers.get("tool_call")!(
+			{ toolName: "bash", input: { command: "cat config/.env.prod" } },
+			{ cwd: dir },
+		) as { block: boolean; reason: string };
+		expect(bashBlocked.block).toBe(true);
+		expect(bashBlocked.reason).toContain("forbidden_globs");
+	});
 });

@@ -82,14 +82,20 @@ export function parseWplScopePolicy(raw: unknown): WplRuntimeScopePolicy {
 	};
 }
 
-export function loadWplScopePolicyFromDisk(cwd: string, env: NodeJS.ProcessEnv = process.env): WplRuntimeScopePolicy {
+export interface LoadedWplPolicy {
+	readonly policy: WplRuntimeScopePolicy;
+	readonly parseError?: string;
+}
+
+export function loadWplScopePolicyFromDisk(cwd: string, env: NodeJS.ProcessEnv = process.env): LoadedWplPolicy {
 	const configured = env[WPL_POLICY_PATH_ENV]?.trim();
 	const candidate = configured ? resolve(cwd, configured) : resolve(cwd, ".omk", "work-packet.json");
-	if (!existsSync(candidate)) return { forbidden_globs: [".git/hooks/**", ".git/config"] };
+	if (!existsSync(candidate)) return { policy: { forbidden_globs: [".git/hooks/**", ".git/config"] } };
 	try {
-		return parseWplScopePolicy(JSON.parse(readFileSync(candidate, "utf8")));
-	} catch {
-		return { forbidden_globs: [".git/hooks/**", ".git/config"] };
+		return { policy: parseWplScopePolicy(JSON.parse(readFileSync(candidate, "utf8"))) };
+	} catch (error) {
+		const msg = error instanceof Error ? error.message : String(error);
+		return { policy: {}, parseError: `malformed Work Packet policy at ${candidate}: ${msg}` };
 	}
 }
 
@@ -100,6 +106,16 @@ function extractTargetPaths(toolName: string, input: unknown, cwd: string): stri
 	if (toolName === "apply_patch" && typeof rec.patch === "string") {
 		for (const m of rec.patch.matchAll(/^\*\*\* (?:Update|Add|Delete) File:\s*(.+)$/gm)) {
 			if (m[1]?.trim()) rawPaths.push(m[1].trim());
+		}
+	} else if (toolName === "bash" && typeof rec.command === "string") {
+		for (const token of rec.command.split(/\s+/)) {
+			const cleaned = token.replace(/^['"`(]+|['"`,;)|&]+$/g, "");
+			if (
+				cleaned &&
+				(cleaned.includes("/") || cleaned.includes(".env") || cleaned === ".." || cleaned.startsWith("."))
+			) {
+				rawPaths.push(cleaned);
+			}
 		}
 	} else if (typeof rec.path === "string" && rec.path.trim()) {
 		rawPaths.push(rec.path.trim());
@@ -124,7 +140,7 @@ export function createWplPreToolGuardExtension(options: WplPreToolGuardOptions =
 		const nowMs = options.nowMs ?? Date.now;
 		const startedAt = nowMs();
 		let turnsElapsed = 0;
-		let cachedPolicy = options.policy;
+		let cachedLoaded: LoadedWplPolicy | undefined = options.policy ? { policy: options.policy } : undefined;
 
 		omk.on("turn_start", () => {
 			turnsElapsed += 1;
@@ -132,8 +148,14 @@ export function createWplPreToolGuardExtension(options: WplPreToolGuardOptions =
 
 		omk.on("tool_call", (event, ctx) => {
 			const cwd = options.cwd ?? ctx.cwd;
-			const policy = cachedPolicy ?? loadWplScopePolicyFromDisk(cwd, env);
-			cachedPolicy = policy;
+			const loaded = cachedLoaded ?? loadWplScopePolicyFromDisk(cwd, env);
+			cachedLoaded = loaded;
+			if (loaded.parseError) {
+				const reason = `WPL guard fail-closed on ${event.toolName}: ${loaded.parseError}`;
+				omk.events.emit(HARNESS_WPL_GUARD_EVENT, { toolName: event.toolName, reason });
+				return { block: true, reason };
+			}
+			const policy = loaded.policy;
 			const wallSec = (nowMs() - startedAt) / 1000;
 
 			if (policy.max_turns !== undefined && turnsElapsed > policy.max_turns) {
