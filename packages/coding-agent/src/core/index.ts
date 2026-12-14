@@ -109,6 +109,26 @@ export {
 	type WorkingIndicatorOptions,
 } from "./extensions/index.ts";
 export {
+	buildFreshCriticContext,
+	type CompleteCriticFn,
+	type CriticFindingSeverity,
+	type CriticVerdictFinding,
+	type CriticVerdictStatus,
+	captureBoundedGitDiff,
+	criticVerdictAllowsCompletion,
+	DEFAULT_CRITIC_MAX_DIFF_CHARS,
+	DEFAULT_CRITIC_MAX_ROUNDS,
+	DEFAULT_CRITIC_TIMEOUT_MS,
+	GOAL_CRITIC_ENV,
+	INDEPENDENT_CRITIC_VERDICT_SCHEMA,
+	type IndependentCriticInput,
+	type IndependentCriticVerdict,
+	isGoalCriticEnabled,
+	parseCriticVerdictFailClosed,
+	type RunIndependentCriticOptions,
+	runIndependentCritic,
+} from "./goal-verify/independent-critic.ts";
+export {
 	classifyProviderError,
 	type ProviderErrorClassification,
 	type ProviderErrorInput,
@@ -142,6 +162,15 @@ export {
 	writeQuarantineBytesDurably,
 } from "./run-journal-store.ts";
 export {
+	computeDeterministicLockSnapshot,
+	diffLockSnapshots,
+	type LockDigestSnapshot,
+	probeRustHotpaths,
+	type RustHotpathInventory,
+	type RustHotpathKind,
+	type RustHotpathStatus,
+} from "./rust-hotpath-bridge.ts";
+export {
 	classifySessionTermination,
 	formatSessionTermination,
 	type SessionTermination,
@@ -150,3 +179,15 @@ export {
 	type SessionTerminationKind,
 } from "./session-termination.ts";
 export { createSyntheticSourceInfo } from "./source-info.ts";
+export {
+	DEFAULT_MEMORY_ADMISSION_POLICY,
+	detectMemoryAdversarialContent,
+	evaluateVerifiedReceiptAdmission,
+	type MemoryAdmissionCandidate,
+	type MemoryAdmissionCategory,
+	type MemoryAdmissionDecisionKind,
+	type MemoryAdmissionPolicy,
+	type MemoryAdmissionVerdict,
+	type MemoryAdversarialScan,
+	type MemoryProvenanceTrust,
+} from "./verified-memory-admission.ts";

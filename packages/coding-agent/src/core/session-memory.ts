@@ -13,6 +13,11 @@ import {
 	PromptInputCapacityError,
 } from "./prompt-budget.ts";
 import { serializePromptToolSchemas } from "./prompt-tool-projection.ts";
+import {
+	evaluateVerifiedReceiptAdmission,
+	type MemoryAdmissionCandidate,
+	type MemoryAdmissionPolicy,
+} from "./verified-memory-admission.ts";
 import { memoryContextPair } from "./verified-memory-context.ts";
 import type { MemoryAdmission } from "./verified-memory-record.ts";
 import { VerifiedMemoryStore } from "./verified-memory-store.ts";
@@ -63,6 +68,17 @@ export class SessionMemory {
 	}
 	remember(input: unknown): MemoryAdmission {
 		return this.getStore().remember(input);
+	}
+	/** Spec 019 verified_receipt_only gate: screens provenance, receipt binding, and InjecMEM before persisting. */
+	rememberVerifiedReceipt(
+		candidate: MemoryAdmissionCandidate,
+		sourceInput: unknown,
+		policy?: MemoryAdmissionPolicy,
+	): MemoryAdmission {
+		const verdict = evaluateVerifiedReceiptAdmission(candidate, policy);
+		if (verdict.decision === "reject") return { verdict: "escalate", reason: verdict.reason };
+		if (verdict.decision === "abstain") return { verdict: "abstain", reason: verdict.reason };
+		return this.getStore().remember(sourceInput);
 	}
 	forget(id: string): void {
 		this.getStore().forget(id);
