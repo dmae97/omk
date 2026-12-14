@@ -125,6 +125,18 @@ function parseTimeout(value: unknown, settingName: string, defaultValue: number)
 	return value;
 }
 
+export const MAX_TOOL_CONCURRENCY_ENV = "OMK_MAX_TOOL_CONCURRENCY";
+const MAX_ENV_TOOL_CONCURRENCY = 16;
+
+function parseEnvConcurrency(raw: string | undefined): number | undefined {
+	const trimmed = raw?.trim();
+	if (!trimmed) return undefined;
+	if (!/^[1-9]\d*$/.test(trimmed)) {
+		throw new AgentToolSettingsError(MAX_TOOL_CONCURRENCY_ENV);
+	}
+	return Math.min(MAX_ENV_TOOL_CONCURRENCY, Number.parseInt(trimmed, 10));
+}
+
 function parseConcurrency(value: unknown): number | undefined {
 	if (value === undefined) {
 		return DEFAULT_MAX_TOOL_CONCURRENCY;
@@ -194,11 +206,20 @@ export function resolveAgentToolSettings(
 	const envScheduler = parseScheduler(env.OMK_TOOL_SCHEDULER, "OMK_TOOL_SCHEDULER");
 	const settingsScheduler = parseScheduler(settings.toolScheduler, "agent.toolScheduler");
 
+	const envConcurrency = parseEnvConcurrency(env[MAX_TOOL_CONCURRENCY_ENV]);
+	const explicitReadOnlyBash = env[BASH_READONLY_CLAIMS_ENV]?.trim().toLowerCase();
+	const allowReadOnlyBashClaims =
+		explicitReadOnlyBash === "1"
+			? true
+			: explicitReadOnlyBash === "0" || explicitReadOnlyBash === "false" || explicitReadOnlyBash === "off"
+				? false
+				: env.OMK_HARNESS_V32?.trim() === "1";
+
 	return {
 		toolScheduler: envScheduler ?? settingsScheduler ?? DEFAULT_TOOL_SCHEDULER,
-		maxToolConcurrency: parseConcurrency(settings.maxToolConcurrency),
+		maxToolConcurrency: envConcurrency ?? parseConcurrency(settings.maxToolConcurrency),
 		strictExtensionClaims: true,
-		allowReadOnlyBashClaims: env[BASH_READONLY_CLAIMS_ENV]?.trim() === "1",
+		allowReadOnlyBashClaims,
 		toolTimeoutMs: parseTimeout(settings.toolTimeoutMs, "agent.toolTimeoutMs", DEFAULT_TOOL_TIMEOUT_MS),
 		toolTimeouts: resolveToolTimeouts(globalSettings, projectSettings, settings),
 	};
