@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { detectMcpDescriptorPromptInjection } from "./mcp-descriptor-injection.ts";
+import { detectMemoryAdversarialContent } from "./verified-memory-admission.ts";
 
 export const MAX_MEMORY_SOURCE_BYTES = 256 * 1024;
 export const MAX_MEMORY_QUOTE_BYTES = 2048;
@@ -73,6 +74,9 @@ export function readMemorySourceSnapshot(root: string, path: string) {
 		const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, length));
 		if (text.includes("\0")) throw new Error("memory source binary refused");
 		if (detectMcpDescriptorPromptInjection(text).patternHits > 0) throw new Error("memory source requires review");
+		const adversarial = detectMemoryAdversarialContent(text);
+		if (adversarial.credentialHits.length > 0) throw new Error("memory source credential refused");
+		if (adversarial.injectionHits.length > 0) throw new Error("memory source requires review");
 		const lines = Object.freeze(text.split("\n"));
 		const assertCurrent = (): void => {
 			const stat = lstatSync(target, { bigint: true });
