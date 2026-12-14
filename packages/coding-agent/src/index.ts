@@ -601,3 +601,13 @@ export { convertToPng } from "./utils/image-convert.ts";
 export { formatDimensionNote, type ResizedImage, resizeImage } from "./utils/image-resize.ts";
 // Shell utilities
 export { getShellConfig } from "./utils/shell.ts";
+// Pareto harness algorithms (Tool Morphing, Stall-Entropy Escalation, 2-Stage/AST Verify, Core-4/4-Tier Compaction, Coupling Gate, Worktree Race, TUI IDE Plugin)
+export * from "./core/compaction/tiered-observation-compaction.ts";
+export * from "./core/core4-lazy-schema.ts";
+export * from "./core/goal-verify/index.ts";
+export * from "./core/harness-loop/index.ts";
+export * from "./core/pareto-session-bridge.ts";
+export * from "./core/subagent-coupling-gate.ts";
+export * from "./core/tool-morphing/index.ts";
+export * from "./core/worktree-race.ts";
+export * from "./modes/interactive/tui-ide-plugin.ts";

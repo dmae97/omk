@@ -64,6 +64,15 @@ export type {
 } from "./b2c-verdict.ts";
 export { B2C_VERDICT_SCHEMA_VERSION } from "./b2c-verdict.ts";
 export type {
+	CouplingGateDecision,
+	CouplingGateInput,
+	FileDependencyNode,
+} from "./coupling-gate.ts";
+export {
+	evaluateParallelWriteCoupling,
+	MAX_PARALLEL_WRITE_COUPLING,
+} from "./coupling-gate.ts";
+export type {
 	DeepWallPhase,
 	DeepWallResult,
 	DeepWallRunnerEvidence,

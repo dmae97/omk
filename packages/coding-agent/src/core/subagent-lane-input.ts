@@ -39,6 +39,8 @@ export interface LaunchSubagentLanesInput {
 	/** The actual child launcher (process spawn, SDK session, or test double). */
 	readonly launchLane: (context: SubagentLaneContext) => Promise<SubagentLaneExecutionResult>;
 	readonly permitWaitTimeoutMs?: number;
+	/** Optional repository cwd used by the AdaptOrch coupling-density write gate (`OMK_COUPLING_GATE=1`). */
+	readonly couplingGateCwd?: string;
 }
 
 export type { LaneOutcome };

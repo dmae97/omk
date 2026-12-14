@@ -17,7 +17,11 @@ import {
 	resolveFrontierHarness,
 	resolveFrontierModelTier,
 } from "./frontier-harness/index.ts";
-import { ALL_HARNESS_FLAG_SPECS, resolveConfiguredGlobalHarnessFlagValues } from "./harness-flag-extended.ts";
+import {
+	ALL_HARNESS_FLAG_SPECS,
+	resolveConfiguredGlobalHarnessFlagValues,
+	resolveEffectiveOptInFlag,
+} from "./harness-flag-extended.ts";
 import { resolvePromptPreset } from "./prompt-preset.ts";
 
 export const HARNESS_DOCTOR_SCHEMA_VERSION = "omk-harness-doctor-1" as const;
@@ -207,15 +211,12 @@ export function collectHarnessDoctorReport(options: CollectHarnessDoctorOptions 
 	const configuredGlobal = resolveConfiguredGlobalHarnessFlagValues(options.globalHarnessFlags);
 	const builtins = collectBuiltins(env, options.toolSchedulerSetting);
 	const optIns: OptInHarnessStatus[] = ALL_HARNESS_FLAG_SPECS.map((spec) => {
-		const envRaw = env[spec.envVar]?.trim();
-		const globalVal = envRaw ? null : (configuredGlobal.get(spec.envVar) ?? null);
-		const value = envRaw || globalVal;
-		const source: HarnessFlagSource = envRaw ? "env" : globalVal !== null ? "global-settings" : "default";
+		const { effectiveValue, source } = resolveEffectiveOptInFlag(spec.envVar, env, configuredGlobal);
 		return {
 			key: spec.key,
 			envVar: spec.envVar,
-			enabled: isEffectiveOptInEnabled(spec.envVar, value),
-			effectiveValue: value,
+			enabled: isEffectiveOptInEnabled(spec.envVar, effectiveValue),
+			effectiveValue,
 			source,
 		};
 	});

@@ -1,4 +1,5 @@
 import type { ResourceAdmissionDecision } from "./resource-admission.ts";
+import { applyCouplingGateToPlan, isCouplingGateEnabled } from "./subagent-coupling-gate.ts";
 import type { LaunchSubagentLanesInput } from "./subagent-lane-input.ts";
 
 /** Infinity is an intentional observe-mode authority; NaN and negative values are not. */
@@ -22,14 +23,18 @@ export function snapshotLaneLaunchInput(input: LaunchSubagentLanesInput): Launch
 	if (input.configuredMaxParallelLanes !== undefined) {
 		assertLaneCap(input.configuredMaxParallelLanes, "configuredMaxParallelLanes");
 	}
-	assertLaneCap(input.plan.route.width, "planWidth", false);
-	if (input.plan.blockers.length > 0 || input.plan.spawnGate.outcome !== "allowed") {
+	const gatedPlan =
+		input.couplingGateCwd && isCouplingGateEnabled()
+			? applyCouplingGateToPlan(input.couplingGateCwd, input.plan).plan
+			: input.plan;
+	assertLaneCap(gatedPlan.route.width, "planWidth", false);
+	if (gatedPlan.blockers.length > 0 || gatedPlan.spawnGate.outcome !== "allowed") {
 		throw new RangeError("lane.plan_not_admitted");
 	}
-	if (!Array.isArray(input.plan.batches)) throw new RangeError("lane.invalid_batch");
+	if (!Array.isArray(gatedPlan.batches)) throw new RangeError("lane.invalid_batch");
 	const ids = new Set<string>();
 	// Array.from visits holes that map would silently preserve past admission.
-	const batches = Array.from(input.plan.batches, (batch) => {
+	const batches = Array.from(gatedPlan.batches, (batch) => {
 		if (!batch || !Array.isArray(batch.laneIds)) throw new RangeError("lane.invalid_batch");
 		const laneIds = Array.from(batch.laneIds, (id) => {
 			if (typeof id !== "string" || id.length === 0 || ids.has(id))
@@ -41,7 +46,7 @@ export function snapshotLaneLaunchInput(input: LaunchSubagentLanesInput): Launch
 	});
 	const heavyLaneIds = input.heavyLaneIds === undefined ? undefined : new Set(input.heavyLaneIds);
 	const preferredLaneOrder =
-		input.plan.preferredLaneOrder === undefined ? undefined : [...input.plan.preferredLaneOrder];
+		gatedPlan.preferredLaneOrder === undefined ? undefined : [...gatedPlan.preferredLaneOrder];
 	if (
 		preferredLaneOrder &&
 		(preferredLaneOrder.length !== ids.size ||
@@ -57,8 +62,8 @@ export function snapshotLaneLaunchInput(input: LaunchSubagentLanesInput): Launch
 		...input,
 		decision: snapshotLaneDecision(input.decision),
 		plan: Object.freeze({
-			...input.plan,
-			route: Object.freeze({ ...input.plan.route }),
+			...gatedPlan,
+			route: Object.freeze({ ...gatedPlan.route }),
 			batches: Object.freeze(batches),
 			...(preferredLaneOrder ? { preferredLaneOrder: Object.freeze(preferredLaneOrder) } : {}),
 		}),

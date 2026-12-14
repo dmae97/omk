@@ -23,6 +23,8 @@ import {
 	preflightGoalAcceptance,
 } from "./goal-restart-recovery.ts";
 import { captureGoalWorkspace, type GoalAcceptanceResult, GoalVerifier, goalKeyOf } from "./goal-verification.ts";
+import { auditGitWorkspaceForRewardHacking, isGoalAstAuditEnabled } from "./goal-verify/anti-reward-hack.ts";
+import { runGoalTwoStageCheck } from "./goal-verify/two-stage-runner.ts";
 
 export type { GoalCheckOutcome, GoalVerifierFactory } from "./goal-acceptance-types.ts";
 
@@ -129,8 +131,20 @@ export class GoalAcceptance {
 		this.running = controller;
 		try {
 			const stop = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
-			const ran = await this.verifierFor(cwd, key).run(command, stop, onOutput);
-			const lockViolation = ran.passed ? lockedPathViolation(cwd, contract.locked) : undefined;
+			const verifier = this.verifierFor(cwd, key);
+			const ran = await runGoalTwoStageCheck({
+				cwd,
+				command,
+				stop,
+				onOutput,
+				runCommand: (cmd, sig, onOut) => verifier.run(cmd, sig, onOut),
+			});
+			const pathViolation = ran.passed ? lockedPathViolation(cwd, contract.locked) : undefined;
+			const astAudit =
+				ran.passed && pathViolation === undefined && isGoalAstAuditEnabled()
+					? auditGitWorkspaceForRewardHacking(cwd)
+					: undefined;
+			const lockViolation = pathViolation ?? (astAudit?.tampered ? astAudit.feedback : undefined);
 			const result: GoalAcceptanceResult =
 				lockViolation === undefined ? ran : { ...ran, passed: false, lockViolation };
 			if (result.status !== "aborted" && this.contracts.get(key) === contract) {

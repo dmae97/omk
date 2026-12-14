@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerEvidenceArtifact, TOOL_OUTPUT_LOG_CONSUMERS } from "../evidence-lifecycle.ts";
 import { HeadCapture, headTailTruncation } from "./output-head-tail.ts";
+import { spillTier3BulkStdout } from "./tier3-obs-spill.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, type TruncationResult, truncateTail } from "./truncate.ts";
 
 export interface OutputAccumulatorOptions {
@@ -15,6 +16,9 @@ export interface OutputAccumulatorOptions {
 	 * (bash passes `OMK_EXEC_TRUNCATE_MIDDLE` default-on, `0`/`false`/`off` opts out).
 	 */
 	headTail?: boolean;
+	/** TIER_3_BULK_STDOUT: fold >3 KB outputs to top 15 + bottom 25 lines and spill raw log to `<tmpdir>/omk-obs-<uid>/<sha256>.log`. */
+	tier3BulkSpill?: boolean;
+	tier3ObsDir?: string;
 }
 
 export interface OutputSnapshot {
@@ -61,6 +65,8 @@ export class OutputAccumulator {
 	private finished = false;
 
 	private readonly head: HeadCapture | undefined;
+	private readonly tier3BulkSpill: boolean;
+	private readonly tier3ObsDir: string | undefined;
 
 	private tempFilePath: string | undefined;
 	private tempFileStream: WriteStream | undefined;
@@ -71,6 +77,8 @@ export class OutputAccumulator {
 		this.maxRollingBytes = Math.max(this.maxBytes * 2, 1);
 		this.tempFilePrefix = options.tempFilePrefix ?? "omk-output";
 		this.head = options.headTail === true ? new HeadCapture(this.maxBytes, this.maxLines) : undefined;
+		this.tier3BulkSpill = options.tier3BulkSpill === true;
+		this.tier3ObsDir = options.tier3ObsDir;
 	}
 
 	append(data: Buffer): void {
@@ -121,6 +129,18 @@ export class OutputAccumulator {
 
 		if (options.persist || (options.persistIfTruncated && truncation.truncated)) {
 			this.ensureTempFile();
+		}
+
+		// Only apply TIER_3_BULK_STDOUT on finalized, complete (un-trimmed) output so the spill file holds the full raw log.
+		if (this.tier3BulkSpill && this.finished && this.totalDecodedBytes === this.tailBytes) {
+			const spilled = spillTier3BulkStdout(this.getSnapshotText(), { obsDir: this.tier3ObsDir });
+			if (spilled.spilled) {
+				return {
+					content: spilled.content,
+					truncation: { ...truncation, content: spilled.content, truncated: true },
+					fullOutputPath: spilled.spillPath ?? this.tempFilePath,
+				};
+			}
 		}
 
 		if (this.head && truncated) {

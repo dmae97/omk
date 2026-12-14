@@ -18,6 +18,7 @@ import { enableDefaultProcessMouseMode, setProcessMouseMode } from "./components
 import { formatCopyToast } from "./components/files-sidebar-render.ts";
 import { attachTuiMouseRouting, setupTuiDragSelection } from "./components/tui-drag-selection.ts";
 import { dispatchFilesCommand, dispatchTodosCommand } from "./todos-visibility.ts";
+import { isTuiIdePluginEnabled, mountLeanTodosOnMode } from "./tui-ide-plugin.ts";
 
 export { runFilesSlashCommand } from "./todos-visibility.ts";
 
@@ -32,9 +33,9 @@ export interface FilesSidebarSetupOptions {
 }
 
 export interface FilesSidebarController {
-	readonly model: FilesSidebarModel;
-	readonly sidebar: FilesSidebarComponent;
-	readonly preview: FilePreviewDrawerComponent;
+	readonly model?: FilesSidebarModel;
+	readonly sidebar?: FilesSidebarComponent;
+	readonly preview?: FilePreviewDrawerComponent;
 	/** What the header should show: the saved mode, or "narrow" when the terminal cannot fit the sidebar. */
 	getDisplayState(): FilesSidebarDisplayState;
 	toggle(): void;
@@ -49,7 +50,13 @@ export interface FilesSidebarController {
 	handleTodosCommand(arg: string): string;
 }
 
-export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSidebarController {
+export type ActiveFilesSidebarController = FilesSidebarController & {
+	readonly model: FilesSidebarModel;
+	readonly sidebar: FilesSidebarComponent;
+	readonly preview: FilePreviewDrawerComponent;
+};
+
+export function setupFilesSidebar(options: FilesSidebarSetupOptions): ActiveFilesSidebarController {
 	const { ui, settingsManager, getCwd, getEditor, insertTextIntoEditor, onStateChange } = options;
 	const initialMode: FilesSidebarMode = settingsManager.getShowFilesSidebar() ? "open" : "hidden";
 	const model = new FilesSidebarModel(getCwd(), initialMode);
@@ -165,7 +172,7 @@ export function setupFilesSidebar(options: FilesSidebarSetupOptions): FilesSideb
 	});
 	getDragVisual = mouseRouting.getDragVisual;
 
-	const controller: FilesSidebarController = {
+	const controller: ActiveFilesSidebarController = {
 		model,
 		sidebar,
 		preview,
@@ -246,7 +253,8 @@ export function mountFilesSidebarOnMode(
 	keyBinder: FilesKeyBinder,
 	onStateChange: () => void,
 	footer?: { setTodosVisibilityGetter?(fn: () => boolean): void },
-): FilesSidebarController {
+): FilesSidebarController | undefined {
+	if (!isTuiIdePluginEnabled()) return mountLeanTodosOnMode(ui, settingsManager, keyBinder, onStateChange, footer);
 	const ctrl = setupFilesSidebar({
 		ui,
 		settingsManager,

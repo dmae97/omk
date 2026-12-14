@@ -1,7 +1,19 @@
 import type { ContextFile } from "./context-file.ts";
+import {
+	buildCore4InitialPromptPrefix,
+	type DeferredCapabilityCategory,
+	isCore4LazySchemaEnabled,
+} from "./core4-lazy-schema.ts";
 import { SKILL_SEARCH_TOOL_NAME } from "./skill-search-mode.ts";
 import type { Skill } from "./skills.ts";
 import { type BuildSystemPromptOptions, type BuiltSystemPrompt, buildSystemPromptPlan } from "./system-prompt.ts";
+import {
+	formatMorphedPromptAppendix,
+	isToolMorphingEnabled,
+	type MorphModelRef,
+	resolveModelMorphFamily,
+	resolveMorphDialectSpec,
+} from "./tool-morphing/index.ts";
 
 export function normalizePromptSnippet(text: string | undefined): string | undefined {
 	if (!text) return undefined;
@@ -41,12 +53,35 @@ export interface SessionSystemPromptInput {
 	 * merely has the name `skill_search` (extension, MCP) never switches the prompt to search mode.
 	 */
 	readonly skillSearch?: boolean;
+	readonly model?: MorphModelRef;
+	readonly env?: NodeJS.ProcessEnv;
 }
 
 export interface SessionSystemPromptAssembly {
 	readonly options: BuildSystemPromptOptions;
 	readonly prompt: string;
 	readonly cacheBoundary: number;
+}
+
+function classifySkillCategory(skill: Skill): DeferredCapabilityCategory {
+	const name = skill.name.toLowerCase();
+	if (name.startsWith("pstack") || name.includes("poteto")) return "pstack";
+	if (name.includes("book-to-skill")) return "book-to-skill";
+	if (name.includes("subagent")) return "subagent";
+	return "extension";
+}
+
+function formatCore4DynamicTail(input: SessionSystemPromptInput, appendSystemPrompt: string | undefined): string[] {
+	const tail: string[] = [];
+	if (appendSystemPrompt) tail.push(appendSystemPrompt);
+	for (const file of input.contextFiles) {
+		const tag = file.isGlobal ? "parent_instructions" : "project_instructions";
+		tail.push(`<${tag} path="${file.path}">\n${file.content}\n</${tag}>`);
+	}
+	if (input.activeSkillNames && input.activeSkillNames.length > 0) {
+		tail.push(`<active_skills>${input.activeSkillNames.join(", ")}</active_skills>`);
+	}
+	return tail;
 }
 
 /**
@@ -84,8 +119,30 @@ export function assembleSessionSystemPrompt(input: SessionSystemPromptInput): Se
 		// Spec 050: search mode only when the session decided it and our fixed tool is active.
 		...(input.skillSearch === true && validToolNames.includes(SKILL_SEARCH_TOOL_NAME) ? { skillSearch: true } : {}),
 	};
+
+	const env = input.env ?? process.env;
+	if (!input.customPrompt && isCore4LazySchemaEnabled(env)) {
+		const family = resolveModelMorphFamily(input.model);
+		const dialect = resolveMorphDialectSpec(input.model);
+		const core4 = buildCore4InitialPromptPrefix({
+			cwd: input.cwd,
+			editToolName: isToolMorphingEnabled(env) ? dialect.toolName : "edit",
+			deferredCatalog: input.skills.map((skill) => ({
+				name: skill.name,
+				category: classifySkillCategory(skill),
+				summary: skill.description ?? "",
+			})),
+			activeTailSchemas: formatCore4DynamicTail(input, appendSystemPrompt),
+		});
+		const prompt = isToolMorphingEnabled(env) ? formatMorphedPromptAppendix(family, core4.prompt) : core4.prompt;
+		return { options, prompt, cacheBoundary: core4.cacheBoundary };
+	}
+
 	const built: BuiltSystemPrompt = buildSystemPromptPlan(options);
-	return { options, prompt: built.prompt, cacheBoundary: built.cacheBoundary };
+	const prompt = isToolMorphingEnabled(env)
+		? formatMorphedPromptAppendix(resolveModelMorphFamily(input.model), built.prompt)
+		: built.prompt;
+	return { options, prompt, cacheBoundary: built.cacheBoundary };
 }
 
 export function defaultActiveSkillNames(skills: readonly Skill[], names: readonly string[]): string[] {

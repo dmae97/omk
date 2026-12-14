@@ -2,10 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { isTieredCompactionEnabled } from "../src/core/compaction/tiered-observation-compaction.ts";
+import { isCore4LazySchemaEnabled } from "../src/core/core4-lazy-schema.ts";
 import { resolveDeliverableGuardMode } from "../src/core/deliverable-guard.ts";
 import { isEditOscillationGuardEnabled } from "../src/core/edit-oscillation-guard.ts";
 import { resolveFinishCheckExtraTurn, resolveFinishCheckReverify } from "../src/core/finish-check.ts";
 import { goalResumePreflightEnabled } from "../src/core/goal-resume-preflight.ts";
+import { isGoalAstAuditEnabled, isGoalTwoStageVerifyEnabled } from "../src/core/goal-verify/index.ts";
 import {
 	ALL_HARNESS_FLAG_SPECS,
 	applyExtendedGlobalHarnessFlagsToEnv,
@@ -15,12 +18,16 @@ import {
 	resolveExtendedHarnessFlagEnv,
 } from "../src/core/harness-flag-extended.ts";
 import { collectOptInHarnessFlags } from "../src/core/harness-flag-snapshot.ts";
+import { isAutoEscalationEnabled } from "../src/core/harness-loop/index.ts";
 import { isProgressDiagramEnabled } from "../src/core/progress-diagram.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
+import { isCouplingGateEnabled } from "../src/core/subagent-coupling-gate.ts";
 import { resolveTodoVerify } from "../src/core/todo-state.ts";
 import { isToolCircuitBreakerEnabled } from "../src/core/tool-circuit-breaker.ts";
+import { isCrossProviderHandoffEnabled, isToolMorphingEnabled } from "../src/core/tool-morphing/index.ts";
 import { isToolResultBudgetEnabled } from "../src/core/tool-result-budget.ts";
 import { isReadDedupEnabled } from "../src/core/tools/read-dedup.ts";
+import { isWorktreeRaceEnabled } from "../src/core/worktree-race.ts";
 
 const tempDirs: string[] = [];
 
@@ -45,10 +52,10 @@ describe("Extended global harnessFlags settings", () => {
 		expect(resolveExtendedHarnessFlagEnv(undefined, baseEnv)).toBe(baseEnv);
 		expect(applyExtendedGlobalHarnessFlagsToEnv(undefined, baseEnv)).toEqual([]);
 		expect(Object.keys(baseEnv)).toEqual(["PATH"]);
-		expect(ALL_HARNESS_FLAG_SPECS).toHaveLength(22);
+		expect(ALL_HARNESS_FLAG_SPECS).toHaveLength(32);
 	});
 
-	it("activates all 11 extended opt-in flags from global settings.json and ignores project settings.json", () => {
+	it("activates all 21 extended opt-in flags from global settings.json and ignores project settings.json", () => {
 		const { agentDir, cwd } = makeDirs();
 		fs.writeFileSync(
 			path.join(agentDir, "settings.json"),
@@ -65,6 +72,16 @@ describe("Extended global harnessFlags settings", () => {
 					finishCheckExtraTurn: true,
 					finishCheckReverify: true,
 					progressDiagram: "compact",
+					paretoHarness: true,
+					toolMorphing: true,
+					crossProviderHandoff: true,
+					autoEscalation: true,
+					goalVerifyTwoStage: true,
+					goalAstAudit: true,
+					core4LazySchema: true,
+					tieredCompaction: true,
+					couplingGate: true,
+					worktreeRace: true,
 				},
 			}),
 		);
@@ -94,6 +111,15 @@ describe("Extended global harnessFlags settings", () => {
 		expect(resolveFinishCheckReverify(env.OMK_FINISH_CHECK_REVERIFY)).toBe(true);
 		expect(isProgressDiagramEnabled(env)).toBe(true);
 		expect(env.OMK_PROGRESS_DIAGRAM).toBe("compact");
+		expect(isToolMorphingEnabled(env)).toBe(true);
+		expect(isCrossProviderHandoffEnabled(env)).toBe(true);
+		expect(isAutoEscalationEnabled(env)).toBe(true);
+		expect(isGoalTwoStageVerifyEnabled(env)).toBe(true);
+		expect(isGoalAstAuditEnabled(env)).toBe(true);
+		expect(isCore4LazySchemaEnabled(env)).toBe(true);
+		expect(isTieredCompactionEnabled(env)).toBe(true);
+		expect(isCouplingGateEnabled(env)).toBe(true);
+		expect(isWorktreeRaceEnabled(env)).toBe(true);
 
 		const activeSnapshot = collectOptInHarnessFlags(env);
 		for (const spec of EXTENDED_HARNESS_FLAG_SPECS) {
