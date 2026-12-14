@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { findEnvKeys, getProviders } from "omk-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runOnboardDoctorCli } from "../src/commands/onboard-doctor-cli.ts";
+import { classifySandboxBackendProbe } from "../src/core/sandbox/backend.ts";
+import * as sandbox from "../src/core/sandbox/macos-probe.ts";
 
 describe("omk doctor", () => {
 	let root: string;
@@ -17,6 +19,7 @@ describe("omk doctor", () => {
 		agentDir = join(root, "agent");
 	});
 	afterEach(() => {
+		vi.restoreAllMocks();
 		vi.unstubAllEnvs();
 		rmSync(root, { recursive: true, force: true });
 	});
@@ -51,6 +54,25 @@ describe("omk doctor", () => {
 			"network",
 		]);
 		expect(report.checks.find((check) => check.id === "network")?.status).toBe("skip");
+	});
+
+	it("keeps bash blocked and shows how to check for an AppArmor denial after a failed bwrap probe", async () => {
+		vi.spyOn(sandbox, "detectPlatformSandboxBackend").mockReturnValue(
+			classifySandboxBackendProbe({
+				platform: "linux",
+				bubblewrapAvailable: true,
+				userNamespacesEnabled: true,
+				functional: { ok: false, detail: "Operation not permitted" },
+				host: { apparmorRestrictsUserns: true, inContainer: false },
+			}),
+		);
+		const { exitCode, output } = await run(["doctor"]);
+		expect(exitCode).toBe(1);
+		expect(output).toMatch(/✗ bash sandbox\s+shell is blocked: .*Operation not permitted/);
+		expect(output).toContain("AppArmor may");
+		expect(output).toMatch(/fix: .*journalctl -k -b .*apparmor/);
+		expect(output).toContain("https://github.com/dmae97/omk/blob/main/packages/coding-agent/docs/sandboxing.md");
+		expect(output).not.toContain("OMK_BASH_SANDBOX=audit");
 	});
 
 	it("reads an existing auth.json without modifying the agent directory", async () => {

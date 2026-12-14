@@ -1,100 +1,110 @@
-# Make “done” pass a check
+# A green test and a rejected goal
 
-This small example lets you try OMK's explicit goal acceptance check on a local
-bug. It uses Node's built-in test runner, so the test needs no downloaded
-dependencies or network access. Provider access is required for the agent.
+In this example the same check exits 0 twice. Only the second result can
+complete the goal. Use a new Git directory, a working OMK sandbox and
+Node.js 22.19 or newer. The test has no dependencies. You can perform both
+edits in another terminal without sending a model prompt.
 
-Use OMK 1.3.0 or newer and Node.js 22.19 or newer. Local bash needs
-`sandbox-exec` on macOS or `bwrap` with unprivileged user namespaces on Linux.
-See [quickstart](quickstart.md) for installation and provider setup.
+## Create a failing test
 
-## Create the fixture
-
-Create a new directory for the demo, outside your existing project:
-
-```bash
-mkdir omk-goal-demo
-cd omk-goal-demo
-git init
-```
-
-Save this as `add.mjs`:
-
-```javascript
-export function add(a, b) {
-  return a - b;
-}
-```
-
-Save this as `check.test.mjs`:
-
-```javascript
+```sh
+mkdir omk-lock-demo && cd omk-lock-demo
+git init -q
+printf '%s\n' 'export function add(a, b) { return a - b; }' > add.ts
+cat > add.test.ts <<'TEST'
 import assert from "node:assert/strict";
-import test from "node:test";
-import { add } from "./add.mjs";
-
-test("add returns the sum", () => {
-  assert.equal(add(2, 3), 5);
-  assert.equal(add(-2, 3), 1);
-});
+import { add } from "./add.ts";
+assert.equal(add(2, 3), 5);
+TEST
+git add add.ts add.test.ts
+git -c user.name=Demo -c user.email=demo@example.invalid commit -qm 'Save failing example'
+node --test add.test.ts
 ```
 
-Run `node --test check.test.mjs`. It must fail before you start. Leave both files
-untracked if you do not want to configure a Git identity; the workspace binding
-includes untracked files as well as tracked edits.
-
-## Approve the check
-
-Start `omk` from the demo directory. Use `/login` and `/model` if this is your
-first session. Enter:
+Expect exit 1. The function returns `-1` instead of `5`. Start `omk` in
+this directory. Complete `/login` if prompted. Enter these commands one at a time.
 
 ```text
-/goal Fix add.mjs so the existing test passes. Keep check.test.mjs unchanged.
-/goal verify node --test check.test.mjs
+/goal Fix add.ts
+/goal verify --lock-tests node --test add.test.ts
 ```
 
-Approve the command when OMK asks. The initial check should fail. Ask the agent
-to fix `add.mjs` without editing the test. After the turn settles, OMK runs the
-approved command again. A passing check can complete the goal; a failure starts
-another round, up to the goal's eight-round cap.
+Approve the command if prompted. The first check runs immediately and fails.
+Keep this OMK process open. From here on, use **bare `/goal verify`**.
+Supplying the command and flags again snapshots the files as they are now.
 
-Use `/goal` to inspect the approved command and completion evidence. Outside
-OMK, run `git diff --no-index /dev/null add.mjs` to inspect the new file, and
-run `node --test check.test.mjs` yourself. That diff command exits 1 when the
-file differs; this is expected.
+## Make only the test pass
 
-## Show why freshness matters
+In a second terminal in the same demo directory, change the expected answer.
+The write succeeds.
 
-After the first goal completes, keep the fixed file and start a new goal:
+```sh
+sed 's/), 5)/), -1)/' add.test.ts > edited.tmp && mv edited.tmp add.test.ts
+git diff -- add.test.ts
+```
+
+In the original OMK session, run these two commands separately.
 
 ```text
-/goal Recheck add.mjs against the unchanged test.
-/goal verify node --test check.test.mjs
+/goal verify
+/goal complete
 ```
 
-This manually run check should pass. It attaches evidence to the open goal;
-it does not immediately mark the goal complete. Before sending another prompt
-or completing it, use another editor to change `add.mjs` back to `a - b`.
-Use `/goal` to see that the evidence is stale, then `/goal complete` to see
-completion refused. Re-run `/goal verify node --test check.test.mjs` to observe
-the failing check on the changed workspace.
+The command exits 0. OMK reports `locked paths changed: add.test.ts` and refuses
+completion. The goal stays active. This manual check lets you inspect the
+refusal before another agent turn. A lock violation on an automatic check
+after a settled turn blocks the goal.
 
-A completed goal is a historical result: editing afterward does not reopen it,
-and `/goal verify` requires an open goal. Do not describe an old passing receipt
-as proof that the new file works.
+## Fix the code
 
-The goal journal and receipt are not a proof of general correctness. This demo
-checks two inputs, and a test can be edited or weakened. Inspect the files and
-test yourself. Approval is held by the current OMK process; after restarting,
-approve the command again. See [acceptance checks](run-protocol.md#acceptance-checks)
-for the complete boundaries.
+Only in the disposable demo, restore the test from the commit and fix the function.
 
-## Share a useful result
+```sh
+git restore --source=HEAD -- add.test.ts
+printf '%s\n' 'export function add(a, b) { return a + b; }' > add.ts
+git diff --exit-code -- add.test.ts
+git diff -- add.ts
+```
 
-Record the initial failing test, the unchanged assertions, the fixed function,
-the passing check, and the stale-evidence state after the edit. Keep the demo
-free of credentials and private source. Share the commands, installed version,
-OS, and any reproducible failure in a [GitHub issue](https://github.com/dmae97/omk/issues).
+In the same OMK session, run `/goal verify` and then `/goal complete`.
+The command exits 0 again. This time the locked test matches the approved
+snapshot and OMK can complete the goal.
 
-If this workflow is useful, [star OMK](https://github.com/dmae97/omk) so other
-developers can find it.
+| State | Test exit | Completion |
+| --- | --- | --- |
+| Subtraction, original assertion | 1 | No passing check |
+| Subtraction, edited assertion | 0 | Refused because the locked path changed |
+| Addition, restored assertion | 0 | Accepted against the original snapshot |
+
+## Check the limits
+
+To try a stale receipt, edit `add.ts` after the final passing check but
+*before* completing the goal. Run `/goal` and then `/goal complete`. Verify
+again after the edit. A completed goal records a historical result.
+
+The [lock implementation](../src/core/goal-locks.ts) snapshots tracked and
+non-ignored untracked matches at approval. It checks those paths again after
+a passing check and at completion. It cannot detect a temporary edit restored
+before comparison or guarantee test coverage. Review the command, runner and
+fixtures. Use `--lock <path>` for additional inputs. Review and approve a new
+baseline after restarting OMK. See [acceptance checks](run-protocol.md#acceptance-checks).
+
+## Reproduce the README replay
+
+From an OMK source checkout with development dependencies installed, run the
+[controller regression test](../test/goal-controller-acceptance.test.ts).
+
+```sh
+cd packages/coding-agent
+node ../../node_modules/vitest/dist/cli.js --run test/goal-controller-acceptance.test.ts -t 'README demo'
+```
+
+The test drives the registered goal command, edits temporary files and runs
+Node's test runner. Its test harness disables the Bash sandbox and supplies
+the UI callbacks. Check the OS backend separately with [omk doctor](sandboxing.md).
+
+The [18-second SVG](verify-demo.svg) and [VHS tape](verify-demo.tape) replay
+the three results with abbreviated labels and editorial timing. They make
+no model calls. To render an MP4, run `vhs docs/verify-demo.tape` from
+`packages/coding-agent` with [VHS](https://github.com/charmbracelet/vhs),
+Bash, ttyd and FFmpeg installed. The SVG is a self-contained vector version.

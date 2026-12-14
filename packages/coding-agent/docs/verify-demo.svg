@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="372" viewBox="0 0 1080 372" role="img" aria-labelledby="title desc">
+  <title id="title">Two passing runs. Only one accepted goal.</title>
+  <desc id="desc">An 18-second annotated replay of the OMK goal controller test. The original addition test fails. Editing its expected result produces exit 0, but a changed test hash blocks completion. Restoring the test and fixing add.ts completes the goal.</desc>
+  <style>
+    text { font: 24px "SFMono-Regular",Consolas,"Liberation Mono","DejaVu Sans Mono",monospace; fill: #18263a }
+    .cmd { font-weight: bold; fill: #153d77 }
+    .meta { font: 600 17px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing: 1.4px; fill: #425674 }
+    .exit { text-anchor: end; fill: #374961 }
+    .red { font-weight: bold; fill: #a11d32 }
+    .green { font-weight: bold; fill: #086043 }
+    .rule { stroke: #d0d9e4 }
+    .rail { fill: #1856a5 }
+    @media (prefers-reduced-motion: no-preference) {
+      .rail { animation: sweep 18s linear infinite }
+      .first { animation: first 18s ease-out infinite }
+      .edit { animation: edit 18s ease-out infinite }
+      .deny { animation: deny 18s ease-out infinite }
+      .fix { animation: fix 18s ease-out infinite }
+      .pass { animation: pass 18s ease-out infinite }
+    }
+    @keyframes sweep { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+    @keyframes first { 0%,10% { opacity: 0 } 12%,100% { opacity: 1 } }
+    @keyframes edit { 0%,21% { opacity: 0 } 23%,100% { opacity: 1 } }
+    @keyframes deny { 0%,32% { opacity: 0 } 34%,100% { opacity: 1 } }
+    @keyframes fix { 0%,54% { opacity: 0 } 56%,100% { opacity: 1 } }
+    @keyframes pass { 0%,71% { opacity: 0 } 73%,100% { opacity: 1 } }
+  </style>
+  <rect x=".75" y=".75" width="1078.5" height="370.5" rx="14" fill="#fbfcfe" stroke="#b9c7da" stroke-width="1.5"/>
+  <path d="M1 51H1079" class="rule"/>
+  <text x="29" y="32" class="meta">OMK  /  GOAL VERIFICATION</text>
+  <text x="1050" y="32" text-anchor="end" class="meta">TEST REPLAY  ·  18 S</text>
+  <svg x="1" y="49" width="1078" height="3">
+    <rect width="1078" height="3" class="rail"/>
+  </svg>
+  <text x="29" y="89" class="cmd">&gt; /goal Fix add.ts</text>
+  <text x="29" y="123" class="cmd">&gt; /goal verify --lock-tests node --test add.test.ts</text>
+  <g class="first">
+    <text x="58" y="164">add(2, 3) returned -1<tspan x="564">expected 5</tspan></text>
+    <text x="1048" y="164" class="exit">exit 1  FAIL</text>
+  </g>
+  <g class="edit">
+    <rect x="14" y="184" width="1052" height="80" rx="7" fill="#fff0f1"/>
+    <text x="29" y="215">edit add.test.ts<tspan x="564">expected 5 → -1</tspan></text>
+    <text x="1048" y="215" class="exit">exit 0</text>
+  </g>
+  <g class="deny">
+    <text x="29" y="249" class="red">DENIED<tspan x="163">/goal complete</tspan><tspan x="458">locked paths changed: add.test.ts</tspan></text>
+  </g>
+  <g class="fix">
+    <rect x="14" y="275" width="1052" height="82" rx="7" fill="#e3f6ed"/>
+    <text x="29" y="307">restore add.test.ts, fix add.ts<tspan x="564">a - b → a + b</tspan></text>
+    <text x="1048" y="307" class="exit">exit 0</text>
+  </g>
+  <g class="pass">
+    <text x="29" y="342" class="green">PASS<tspan x="163">/goal complete</tspan><tspan x="458">original test passed, goal completed</tspan></text>
+  </g>
+</svg>
