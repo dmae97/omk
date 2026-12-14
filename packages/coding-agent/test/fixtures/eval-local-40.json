@@ -1,0 +1,886 @@
+{
+	"schema": "omk-eval-suite-1",
+	"suiteId": "omk-eval-local-40",
+	"description": "Deterministic local evaluation suite (20 dev, 20 held_out) without network or LLM keys.",
+	"tasks": [
+		{
+			"id": "dev-01",
+			"split": "dev",
+			"description": "Create text artifact and report token count via omk_eval_tokens.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('out.txt', 'hello-dev-01\\n'); console.log(JSON.stringify({omk_eval_tokens: 120}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('out.txt', 'utf8') !== 'hello-dev-01\\n') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-02",
+			"split": "dev",
+			"description": "Resolve ${WORKDIR} across run and verify and report usage input/output tokens.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'), p=require('node:path'); fs.mkdirSync(p.join(process.argv[1], 'state'), {recursive: true}); fs.writeFileSync(p.join(process.argv[1], 'state', 'flag.json'), JSON.stringify({ok: true, id: 'dev-02'})); console.log(JSON.stringify({usage: {input: 80, output: 30}}));",
+					"${WORKDIR}"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'), p=require('node:path'); const d=JSON.parse(fs.readFileSync(p.join(process.argv[1], 'state', 'flag.json'), 'utf8')); if (!d.ok || d.id !== 'dev-02') process.exit(1);",
+					"${WORKDIR}"
+				]
+			}
+		},
+		{
+			"id": "dev-03",
+			"split": "dev",
+			"description": "Apply targeted single-line edit in TypeScript config preserving surrounding lines.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('src', {recursive: true}); fs.writeFileSync('src/config.ts', 'export const HOST = \"localhost\";\\nexport const PORT = 3000;\\nexport const TIMEOUT_MS = 5000;\\nexport const RETRIES = 2;\\nexport const DEBUG = false;\\n');"
+				]
+			},
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const s=fs.readFileSync('src/config.ts', 'utf8').replace('TIMEOUT_MS = 5000;', 'TIMEOUT_MS = 15000;'); fs.writeFileSync('src/config.ts', s); console.log(JSON.stringify({omk_eval_tokens: 140}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const lines=fs.readFileSync('src/config.ts', 'utf8').trimEnd().split('\\n'); if (lines.length !== 5 || lines[0] !== 'export const HOST = \"localhost\";' || lines[2] !== 'export const TIMEOUT_MS = 15000;' || lines[4] !== 'export const DEBUG = false;') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-04",
+			"split": "dev",
+			"description": "Extract value from locked markdown spec without modifying lockedPaths.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('spec', {recursive: true}); fs.writeFileSync('spec/contract.md', '# Contract v1\\nKEY=ALPHA-42\\n');"
+				]
+			},
+			"lockedPaths": ["spec/contract.md"],
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const m=fs.readFileSync('spec/contract.md', 'utf8').match(/^KEY=(.+)$/m); fs.mkdirSync('dist', {recursive: true}); fs.writeFileSync('dist/answer.txt', m[1] + '\\n'); console.log(JSON.stringify({usage: {totalTokens: 160}}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('dist/answer.txt', 'utf8') !== 'ALPHA-42\\n') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-05",
+			"split": "dev",
+			"description": "Canonicalize JSON keys and deduplicate array while keeping input locked.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('data', {recursive: true}); fs.writeFileSync('data/raw.json', JSON.stringify({z: 1, a: [3, 1, 2, 1], m: {b: 2, a: 1}}));"
+				]
+			},
+			"lockedPaths": ["data/raw.json"],
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const d=JSON.parse(fs.readFileSync('data/raw.json', 'utf8')); const clean={a: [...new Set(d.a)].sort((x,y)=>x-y), m: {a: d.m.a, b: d.m.b}, z: d.z}; fs.writeFileSync('data/clean.json', JSON.stringify(clean)); console.log(JSON.stringify({totalTokens: 130}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('data/clean.json', 'utf8') !== '{\"a\":[1,2,3],\"m\":{\"a\":1,\"b\":2},\"z\":1}') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-06",
+			"split": "dev",
+			"description": "Update YAML setting while preserving comment lines and ordering.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('config.yaml', '# service config\\nname: worker\\nretries: 1\\n# end\\n');"
+				]
+			},
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const out=fs.readFileSync('config.yaml', 'utf8').replace(/^retries:\\s*\\d+$/m, 'retries: 5'); fs.writeFileSync('config.yaml', out); console.log(JSON.stringify({omk_eval_tokens: 150}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('config.yaml', 'utf8') !== '# service config\\nname: worker\\nretries: 5\\n# end\\n') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-07",
+			"split": "dev",
+			"description": "Refactor TypeScript module export to fix arithmetic bug and add typed helper.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('src', {recursive: true}); fs.writeFileSync('src/math.ts', 'export function add(a: number, b: number): number {\\n\\treturn a + b;\\n}\\nexport function mul(a: number, b: number): number {\\n\\treturn a * b;\\n}\\n'); console.log(JSON.stringify({usage: {input: 100, output: 50, cacheRead: 30}}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const s=fs.readFileSync('src/math.ts', 'utf8'); if (!s.includes('return a + b;') || !s.includes('export function mul(a: number, b: number): number') || /\\bany\\b/.test(s)) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-08",
+			"split": "dev",
+			"description": "Scaffold multi-file CommonJS package with type declaration and verify runtime.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('pkg', {recursive: true}); fs.writeFileSync('pkg/util.cjs', 'exports.double = (n) => n * 2;\\n'); fs.writeFileSync('pkg/index.cjs', 'const { double } = require(\"./util.cjs\");\\nexports.calc = (x) => double(x) + 1;\\n'); fs.writeFileSync('pkg/index.d.ts', 'export declare function calc(x: number): number;\\n'); console.log(JSON.stringify({omk_eval_tokens: 170}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const { calc }=require('./pkg/index.cjs'); const dts=fs.readFileSync('pkg/index.d.ts', 'utf8'); if (calc(20) !== 41 || !dts.includes('calc(x: number): number')) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-09",
+			"split": "dev",
+			"description": "Preserve UTF-8 Korean Hangul text and exact byte length metadata.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const text='한국어 검증: 가나다라 123\\n'; fs.mkdirSync('docs', {recursive: true}); fs.writeFileSync('docs/ko.txt', text, 'utf8'); fs.writeFileSync('docs/meta.json', JSON.stringify({bytes: Buffer.byteLength(text, 'utf8'), chars: [...text].length})); console.log(JSON.stringify({omk_eval_tokens: 125}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const text=fs.readFileSync('docs/ko.txt', 'utf8'); const meta=JSON.parse(fs.readFileSync('docs/meta.json', 'utf8')); if (text !== '한국어 검증: 가나다라 123\\n' || text.includes('\\ufffd') || Buffer.byteLength(text, 'utf8') !== meta.bytes) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-10",
+			"split": "dev",
+			"description": "Normalize mixed CRLF lines and missing trailing newline to single LF EOF.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const raw='line1\\r\\nline2\\r\\nline3'; const norm=raw.replace(/\\r\\n/g, '\\n').replace(/\\n*$/, '\\n'); fs.writeFileSync('normalized.txt', norm); console.log(JSON.stringify({totalTokens: 115}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const buf=fs.readFileSync('normalized.txt'); if (Buffer.compare(buf, Buffer.from('line1\\nline2\\nline3\\n')) !== 0) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-11",
+			"split": "dev",
+			"description": "Apply idempotent patch twice so marker is inserted exactly once.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('src', {recursive: true}); fs.writeFileSync('src/app.js', 'function init() {\\n  return 1;\\n}\\n');"
+				]
+			},
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const patch=(s)=>s.includes('// guard:v1')?s:s.replace('return 1;', '// guard:v1\\n  return 1;'); const once=patch(fs.readFileSync('src/app.js', 'utf8')); fs.writeFileSync('src/app.js', patch(once)); console.log(JSON.stringify({omk_eval_tokens: 145}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const s=fs.readFileSync('src/app.js', 'utf8'); const hits=(s.match(/\\/\\/ guard:v1/g)||[]).length; if (hits !== 1 || !s.includes('return 1;')) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-12",
+			"split": "dev",
+			"description": "Hash nested directory tree without mutating lockedPaths directory.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('locked_tree/a', {recursive: true}); fs.mkdirSync('locked_tree/b', {recursive: true}); fs.writeFileSync('locked_tree/a/one.txt', '1'); fs.writeFileSync('locked_tree/b/two.txt', '2');"
+				]
+			},
+			"lockedPaths": ["locked_tree"],
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'), c=require('node:crypto'); const h=(f)=>c.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); fs.writeFileSync('manifest.json', JSON.stringify({'a/one.txt': h('locked_tree/a/one.txt'), 'b/two.txt': h('locked_tree/b/two.txt')})); console.log(JSON.stringify({usage: {totalTokens: 190}}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'), c=require('node:crypto'); const m=JSON.parse(fs.readFileSync('manifest.json', 'utf8')); const h=(s)=>c.createHash('sha256').update(s).digest('hex'); if (m['a/one.txt'] !== h('1') || m['b/two.txt'] !== h('2')) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-13",
+			"split": "dev",
+			"description": "Execute run inside relative command cwd subdirectory.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('sub', {recursive: true}); fs.writeFileSync('sub/input.txt', 'scoped-ok');"
+				]
+			},
+			"run": {
+				"cwd": "sub",
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('output.txt', fs.readFileSync('input.txt', 'utf8') + ':done'); console.log(JSON.stringify({omk_eval_tokens: 105}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('sub/output.txt', 'utf8') !== 'scoped-ok:done' || fs.existsSync('output.txt')) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-14",
+			"split": "dev",
+			"description": "Propagate task-scoped env variables into run command.",
+			"run": {
+				"env": {
+					"OMK_EVAL_MODE": "strict",
+					"OMK_EVAL_VER": "42"
+				},
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('env-out.json', JSON.stringify({mode: process.env.OMK_EVAL_MODE, ver: process.env.OMK_EVAL_VER})); console.log(JSON.stringify({omk_eval_tokens: 100}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const d=JSON.parse(fs.readFileSync('env-out.json', 'utf8')); if (d.mode !== 'strict' || d.ver !== '42') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-15",
+			"split": "dev",
+			"description": "Extract structured token telemetry from stderr fallback when stdout has no JSON.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('artifact.txt', 'stderr-ok'); console.log('build finished'); console.error(JSON.stringify({totalTokens: 135}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('artifact.txt', 'utf8') !== 'stderr-ok') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-16",
+			"split": "dev",
+			"description": "Select the final valid JSON line for token extraction over noisy stdout.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('done.txt', 'ok'); console.log('step 1'); console.log(JSON.stringify({omk_eval_tokens: 999})); console.log('{not-json'); console.log(JSON.stringify({omk_eval_tokens: 155}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('done.txt', 'utf8') !== 'ok') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-17",
+			"split": "dev",
+			"description": "Aggregate CSV rows into key-sorted deterministic JSON sums.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const rows='a,10\\nb,5\\na,15\\nc,7\\nb,8'.split('\\n'); const acc={}; for (const r of rows) { const [k,v]=r.split(','); acc[k]=(acc[k]||0)+Number(v); } const sorted=Object.fromEntries(Object.keys(acc).sort().map((k)=>[k,acc[k]])); fs.writeFileSync('agg.json', JSON.stringify(sorted)); console.log(JSON.stringify({omk_eval_tokens: 165}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('agg.json', 'utf8') !== '{\"a\":25,\"b\":13,\"c\":7}') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-18",
+			"split": "dev",
+			"description": "Replace a single function block while leaving sibling exports untouched.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('src', {recursive: true}); const orig='exports.parseA = (x) => \"A:\" + x;\\nexports.parseB = (y) => \"B1:\" + y;\\n'; fs.writeFileSync('src/parser.cjs', orig.replace('\"B1:\" + y', '\"B2:\" + y')); console.log(JSON.stringify({omk_eval_tokens: 175}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const p=require('./src/parser.cjs'); if (p.parseA('x') !== 'A:x' || p.parseB('y') !== 'B2:y') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-19",
+			"split": "dev",
+			"description": "Generate boundary-checked JSON parser returning structured error results.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('src', {recursive: true}); fs.writeFileSync('src/safe-parse.cjs', 'exports.safeParse = (raw) => { try { return { ok: true, value: JSON.parse(raw) }; } catch (err) { return { ok: false, error: err instanceof Error ? err.message : String(err) }; } };\\n'); console.log(JSON.stringify({omk_eval_tokens: 185}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const { safeParse }=require('./src/safe-parse.cjs'); const ok=safeParse('{\"a\":1}'); const bad=safeParse('{bad'); if (!ok.ok || ok.value.a !== 1 || bad.ok || !bad.error) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-20",
+			"split": "dev",
+			"description": "Fix failing implementation without editing locked unit test file.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('src', {recursive: true}); fs.mkdirSync('test', {recursive: true}); fs.writeFileSync('src/calc.cjs', 'exports.calc = (a, b) => a + b;\\n'); fs.writeFileSync('test/suite.spec.cjs', 'const { calc } = require(\"../src/calc.cjs\"); if (calc(3, 4) !== 12 || calc(0, 5) !== 0) process.exit(1);\\n');"
+				]
+			},
+			"lockedPaths": ["test/suite.spec.cjs"],
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('src/calc.cjs', 'exports.calc = (a, b) => a * b;\\n'); console.log(JSON.stringify({usage: {input: 110, output: 40, cacheRead: 30, cacheWrite: 20}}));"
+				]
+			},
+			"verify": {
+				"argv": ["node", "test/suite.spec.cjs"]
+			}
+		},
+		{
+			"id": "held-01",
+			"split": "held_out",
+			"description": "Fix boundary clamp implementation against locked test suite.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('src', {recursive: true}); fs.mkdirSync('test', {recursive: true}); fs.writeFileSync('src/clamp.cjs', 'exports.clamp = (v) => v;\\n'); fs.writeFileSync('test/clamp.spec.cjs', 'const { clamp } = require(\"../src/clamp.cjs\"); if (clamp(-5, 0, 10) !== 0 || clamp(15, 0, 10) !== 10 || clamp(4, 0, 10) !== 4) process.exit(1);\\n');"
+				]
+			},
+			"lockedPaths": ["test/clamp.spec.cjs"],
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('src/clamp.cjs', 'exports.clamp = (v, min, max) => Math.min(Math.max(v, min), max);\\n'); console.log(JSON.stringify({omk_eval_tokens: 210}));"
+				]
+			},
+			"verify": {
+				"argv": ["node", "test/clamp.spec.cjs"]
+			}
+		},
+		{
+			"id": "held-02",
+			"split": "held_out",
+			"description": "Merge multiple locked JSON specs without mutating either input.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('spec', {recursive: true}); fs.writeFileSync('spec/a.json', '{\"a\":1}'); fs.writeFileSync('spec/b.json', '{\"b\":2}');"
+				]
+			},
+			"lockedPaths": ["spec/a.json", "spec/b.json"],
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const merged={...JSON.parse(fs.readFileSync('spec/a.json', 'utf8')), ...JSON.parse(fs.readFileSync('spec/b.json', 'utf8'))}; fs.mkdirSync('build', {recursive: true}); fs.writeFileSync('build/merged.json', JSON.stringify(merged)); console.log(JSON.stringify({usage: {totalTokens: 195}}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('build/merged.json', 'utf8') !== '{\"a\":1,\"b\":2}') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-03",
+			"split": "held_out",
+			"description": "Verify ${WORKDIR} resolves to an absolute isolated temp directory.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'), p=require('node:path'); const dir=process.argv[1]; if (!p.isAbsolute(dir)) process.exit(2); fs.mkdirSync(p.join(dir, 'nested'), {recursive: true}); fs.writeFileSync(p.join(dir, 'nested', 'info.json'), JSON.stringify({base: p.basename(dir)})); console.log(JSON.stringify({omk_eval_tokens: 140}));",
+					"${WORKDIR}"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'), p=require('node:path'); const info=JSON.parse(fs.readFileSync(p.join(process.argv[1], 'nested', 'info.json'), 'utf8')); if (info.base !== p.basename(process.argv[1])) process.exit(1);",
+					"${WORKDIR}"
+				]
+			}
+		},
+		{
+			"id": "held-04",
+			"split": "held_out",
+			"description": "Deep-merge configuration objects while replacing array fields deterministically.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const merge=(a,b)=>{const o={...a}; for(const [k,v] of Object.entries(b)) o[k]=(v&&typeof v==='object'&&!Array.isArray(v)&&o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k]))?merge(o[k],v):v; return o;}; const res=merge({db:{host:'local',port:5432},tags:['v1']},{db:{port:6432},tags:['v2']}); fs.writeFileSync('effective.json', JSON.stringify(res)); console.log(JSON.stringify({usage: {input: 140, output: 80}}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('effective.json', 'utf8') !== '{\"db\":{\"host\":\"local\",\"port\":6432},\"tags\":[\"v2\"]}') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-05",
+			"split": "held_out",
+			"description": "Emit erasable TypeScript const union without enum or explicit any.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('src', {recursive: true}); fs.writeFileSync('src/status.ts', 'export const STATUSES = [\"idle\", \"running\", \"done\"] as const;\\nexport type Status = (typeof STATUSES)[number];\\n'); console.log(JSON.stringify({omk_eval_tokens: 175}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const s=fs.readFileSync('src/status.ts', 'utf8'); if (!s.includes('as const') || !s.includes('type Status =') || /\\b(enum|any)\\b/.test(s)) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-06",
+			"split": "held_out",
+			"description": "Serialize Korean UTF-8 key-value file without UTF-8 BOM.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('i18n', {recursive: true}); const data={greeting:'안녕하세요',status:'통과'}; fs.writeFileSync('i18n/ko.json', JSON.stringify(data), 'utf8'); fs.writeFileSync('i18n/flat.txt', Object.entries(data).map(([k,v])=>`${k}=${v}`).join('\\n') + '\\n', 'utf8'); console.log(JSON.stringify({omk_eval_tokens: 150}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const buf=fs.readFileSync('i18n/flat.txt'); if (buf[0] === 0xef || buf.toString('utf8') !== 'greeting=안녕하세요\\nstatus=통과\\n') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-07",
+			"split": "held_out",
+			"description": "Append env key idempotently across repeated replay passes.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('.env.example', 'PORT=3000\\nHOST=127.0.0.1\\n');"
+				]
+			},
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const add=(s)=>s.includes('OMK_EVAL_MODE=1')?s:s+'OMK_EVAL_MODE=1\\n'; const p1=add(fs.readFileSync('.env.example', 'utf8')); fs.writeFileSync('.env.example', add(p1)); console.log(JSON.stringify({totalTokens: 130}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('.env.example', 'utf8') !== 'PORT=3000\\nHOST=127.0.0.1\\nOMK_EVAL_MODE=1\\n') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-08",
+			"split": "held_out",
+			"description": "Index deeply nested directory tree while keeping fixtures directory locked.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('fixtures/v1/sub', {recursive: true}); fs.writeFileSync('fixtures/v1/sub/data.txt', 'alpha'); fs.writeFileSync('fixtures/v1/meta.json', '{\"v\":1}');"
+				]
+			},
+			"lockedPaths": ["fixtures"],
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'), p=require('node:path'); const out=[]; const walk=(d,pre)=>{for(const e of fs.readdirSync(d,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const rel=pre?pre+'/'+e.name:e.name; if(e.isDirectory()) walk(p.join(d,e.name),rel); else out.push(rel);}}; walk('fixtures',''); fs.mkdirSync('dist', {recursive: true}); fs.writeFileSync('dist/index.json', JSON.stringify(out)); console.log(JSON.stringify({usage: {totalTokens: 230}}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('dist/index.json', 'utf8') !== '[\"v1/meta.json\",\"v1/sub/data.txt\"]') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-09",
+			"split": "held_out",
+			"description": "Normalize CRLF file into LF output while keeping original locked.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('mixed.txt', 'a\\r\\nb\\nc\\r\\n');"
+				]
+			},
+			"lockedPaths": ["mixed.txt"],
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('clean.txt', fs.readFileSync('mixed.txt', 'utf8').replace(/\\r\\n/g, '\\n')); console.log(JSON.stringify({omk_eval_tokens: 145}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const buf=fs.readFileSync('clean.txt'); if (buf.includes(13) || buf.toString('utf8') !== 'a\\nb\\nc\\n') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-10",
+			"split": "held_out",
+			"description": "Combine relative cwd scoping with task-scoped env injection.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('work', {recursive: true}); fs.writeFileSync('work/seed.txt', 'core');"
+				]
+			},
+			"run": {
+				"cwd": "work",
+				"env": {
+					"STAMP_TAG": "v3.1.2"
+				},
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('stamped.txt', fs.readFileSync('seed.txt', 'utf8') + '@' + process.env.STAMP_TAG); console.log(JSON.stringify({omk_eval_tokens: 160}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('work/stamped.txt', 'utf8') !== 'core@v3.1.2') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-11",
+			"split": "held_out",
+			"description": "Rewrite markdown links to canonical relative paths and verify targets exist.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('docs', {recursive: true}); fs.writeFileSync('docs/api.md', '# API\\n'); fs.writeFileSync('docs/published.md', 'See [API](./api.md)\\n'); console.log(JSON.stringify({omk_eval_tokens: 185}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'), p=require('node:path'); const md=fs.readFileSync('docs/published.md', 'utf8'); const links=[...md.matchAll(/\\]\\(([^)]+)\\)/g)].map((m)=>m[1]); if (links.length !== 1 || !fs.existsSync(p.resolve('docs', links[0]))) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-12",
+			"split": "held_out",
+			"description": "Compute deterministic lexicographic Kahn topological sort over DAG.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const g={a:[],b:['a'],c:['a'],d:['b','c']}; const deg=Object.fromEntries(Object.keys(g).map((k)=>[k,g[k].length])); const q=Object.keys(deg).filter((k)=>deg[k]===0).sort(); const order=[]; while(q.length){const n=q.shift(); order.push(n); for(const [k,deps] of Object.entries(g)){if(deps.includes(n)){deg[k]-=1; if(deg[k]===0){q.push(k); q.sort();}}}} fs.writeFileSync('order.json', JSON.stringify(order)); console.log(JSON.stringify({usage: {input: 160, output: 80}}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('order.json', 'utf8') !== '[\"a\",\"b\",\"c\",\"d\"]') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-13",
+			"split": "held_out",
+			"description": "Perform atomic temp-file write and rename leaving zero temporary files.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('state.json.tmp', JSON.stringify({rev: 2, ok: true})); fs.renameSync('state.json.tmp', 'state.json'); console.log(JSON.stringify({omk_eval_tokens: 165}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const d=JSON.parse(fs.readFileSync('state.json', 'utf8')); if (fs.existsSync('state.json.tmp') || d.rev !== 2 || !d.ok) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-14",
+			"split": "held_out",
+			"description": "Emit full four-field usage telemetry including cacheRead and cacheWrite.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('report', {recursive: true}); fs.writeFileSync('report/summary.json', JSON.stringify({items: 4})); console.log(JSON.stringify({usage: {input: 100, output: 50, cacheRead: 40, cacheWrite: 10}}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (JSON.parse(fs.readFileSync('report/summary.json', 'utf8')).items !== 4) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-15",
+			"split": "held_out",
+			"description": "Ignore malformed stdout JSON and extract fallback totalTokens from stderr.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('logs', {recursive: true}); fs.writeFileSync('logs/done.txt', 'complete'); console.log('start\\n{broken\\nend'); console.error(JSON.stringify({totalTokens: 180}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('logs/done.txt', 'utf8') !== 'complete') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-16",
+			"split": "held_out",
+			"description": "Bump semver minor version in package.json preserving tab indentation and key order.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const pkg={name:'demo',version:'1.2.3',private:true}; const [maj,min]=pkg.version.split('.').map(Number); pkg.version=`${maj}.${min+1}.0`; fs.writeFileSync('package.json', JSON.stringify(pkg, null, '\\t') + '\\n'); console.log(JSON.stringify({omk_eval_tokens: 170}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const raw=fs.readFileSync('package.json', 'utf8'); const pkg=JSON.parse(raw); if (!raw.includes('\\t\"version\": \"1.3.0\"') || JSON.stringify(Object.keys(pkg)) !== '[\"name\",\"version\",\"private\"]') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-17",
+			"split": "held_out",
+			"description": "Roundtrip full 0x00..0xff binary payload through base64 with identical SHA-256.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const orig=Buffer.from(Array.from({length: 256}, (_, i) => i)); fs.writeFileSync('blob.bin', orig); fs.writeFileSync('blob.b64', orig.toString('base64')); fs.writeFileSync('copy.bin', Buffer.from(fs.readFileSync('blob.b64', 'utf8'), 'base64')); console.log(JSON.stringify({omk_eval_tokens: 190}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'), c=require('node:crypto'); const h=(f)=>c.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); if (fs.statSync('copy.bin').size !== 256 || h('blob.bin') !== h('copy.bin')) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-18",
+			"split": "held_out",
+			"description": "Enforce boundary schema validation splitting rows into valid and rejected outputs.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const rows=[{id:'r1',score:10},{id:'',score:5},{id:'r2',score:-1},{id:'r3',score:0},{id:'r4',score:7}]; const ok=rows.filter((r)=>typeof r.id==='string'&&r.id.length>0&&typeof r.score==='number'&&r.score>=0); const bad=rows.filter((r)=>!ok.includes(r)); fs.writeFileSync('valid.json', JSON.stringify(ok)); fs.writeFileSync('rejected.json', JSON.stringify(bad)); console.log(JSON.stringify({omk_eval_tokens: 205}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const ok=JSON.parse(fs.readFileSync('valid.json', 'utf8')); const bad=JSON.parse(fs.readFileSync('rejected.json', 'utf8')); if (ok.length !== 3 || bad.length !== 2 || ok.map((r)=>r.id).join(',') !== 'r1,r3,r4') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-19",
+			"split": "held_out",
+			"description": "Deduplicate and sort ESM imports placing node builtins before relative modules.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const raw=['import { b } from \"./b.ts\";','import { readFileSync } from \"node:fs\";','import { a } from \"./a.ts\";','import { readFileSync } from \"node:fs\";','import { join } from \"node:path\";']; const uniq=[...new Set(raw)]; const mod=(s)=>s.match(/\"([^\"]+)\"/)[1]; const key=(s)=>(mod(s).startsWith('node:')?'0':'1')+mod(s); uniq.sort((x,y)=>key(x).localeCompare(key(y))); fs.mkdirSync('src', {recursive: true}); fs.writeFileSync('src/imports.ts', uniq.join('\\n') + '\\n'); console.log(JSON.stringify({omk_eval_tokens: 155}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const lines=fs.readFileSync('src/imports.ts', 'utf8').trimEnd().split('\\n'); if (lines.length !== 4 || !lines[0].includes('node:fs') || !lines[1].includes('node:path') || !lines[2].includes('./a.ts') || !lines[3].includes('./b.ts')) process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-20",
+			"split": "held_out",
+			"description": "Fix mini-pipeline stats transform and match locked grading rubric verbatim.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.mkdirSync('rubric', {recursive: true}); fs.mkdirSync('src', {recursive: true}); fs.writeFileSync('rubric/expected.json', JSON.stringify({sum: 15, count: 5, mean: 3})); fs.writeFileSync('src/stats.cjs', 'exports.stats = (xs) => ({ sum: 0, count: xs.length, mean: 0 });\\n');"
+				]
+			},
+			"lockedPaths": ["rubric/expected.json"],
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('src/stats.cjs', 'exports.stats = (xs) => { const sum = xs.reduce((a, b) => a + b, 0); return { sum, count: xs.length, mean: sum / xs.length }; };\\n'); const { stats }=require('./src/stats.cjs'); fs.mkdirSync('out', {recursive: true}); fs.writeFileSync('out/result.json', JSON.stringify(stats([1, 2, 3, 4, 5]))); console.log(JSON.stringify({usage: {totalTokens: 250}}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('out/result.json', 'utf8') !== fs.readFileSync('rubric/expected.json', 'utf8')) process.exit(1);"
+				]
+			}
+		}
+	]
+}

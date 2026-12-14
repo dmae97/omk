@@ -22,6 +22,7 @@ export const RUN_COMMAND_WORDS = [
 	"router-feedback",
 	"codex-ultra",
 	"explore",
+	"eval",
 ] as const;
 
 export const QUOTA_COMMAND = "quota";

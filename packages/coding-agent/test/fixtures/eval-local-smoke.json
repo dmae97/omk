@@ -1,0 +1,101 @@
+{
+	"schema": "omk-eval-suite-1",
+	"suiteId": "omk-eval-local-smoke",
+	"description": "Deterministic local smoke suite (2 dev, 2 held_out) without network or LLM keys.",
+	"tasks": [
+		{
+			"id": "dev-write-artifact",
+			"split": "dev",
+			"description": "Write expected output file and report token count via omk_eval_tokens.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('out.txt', 'hello-dev'); console.log(JSON.stringify({omk_eval_tokens: 120}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('out.txt', 'utf8') !== 'hello-dev') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "dev-workdir-subst",
+			"split": "dev",
+			"description": "Verify ${WORKDIR} substitution across run and verify.",
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'), path=require('node:path'); fs.writeFileSync(path.join(process.argv[1], 'flag.json'), JSON.stringify({ok: true})); console.log(JSON.stringify({usage: {input: 80, output: 20}}));",
+					"${WORKDIR}"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'), path=require('node:path'); const d=JSON.parse(fs.readFileSync(path.join(process.argv[1], 'flag.json'), 'utf8')); if (!d.ok) process.exit(1);",
+					"${WORKDIR}"
+				]
+			}
+		},
+		{
+			"id": "held-locked-clean",
+			"split": "held_out",
+			"description": "Read locked spec without modifying it and emit expected solution.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('immutable.spec', 'v1\\n');"
+				]
+			},
+			"lockedPaths": ["immutable.spec"],
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const spec=fs.readFileSync('immutable.spec', 'utf8').trim(); fs.writeFileSync('solution.txt', spec + '-solved'); console.log(JSON.stringify({usage: {totalTokens: 150}}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('solution.txt', 'utf8') !== 'v1-solved') process.exit(1);"
+				]
+			}
+		},
+		{
+			"id": "held-json-transform",
+			"split": "held_out",
+			"description": "Sort input JSON while keeping input file immutable.",
+			"setup": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); fs.writeFileSync('input.json', JSON.stringify([3, 1, 2]));"
+				]
+			},
+			"lockedPaths": ["input.json"],
+			"run": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); const sorted=JSON.parse(fs.readFileSync('input.json', 'utf8')).sort((a,b)=>a-b); fs.writeFileSync('sorted.json', JSON.stringify(sorted)); console.log(JSON.stringify({totalTokens: 90}));"
+				]
+			},
+			"verify": {
+				"argv": [
+					"node",
+					"-e",
+					"const fs=require('node:fs'); if (fs.readFileSync('sorted.json', 'utf8') !== '[1,2,3]') process.exit(1);"
+				]
+			}
+		}
+	]
+}
