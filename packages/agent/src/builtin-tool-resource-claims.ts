@@ -15,7 +15,7 @@ import type {
 } from "./tool-resource-claims.ts";
 import type { AgentTool, ResolvedResourceKeys, ToolResourceAccess, ToolResourceClaim } from "./types.ts";
 
-const SEARCH_PATH_TOOLS = new Set<string>(["grep", "find", "ls", "search_files"]);
+const SEARCH_PATH_TOOLS = new Set<string>(["grep", "find", "ls", "search_files", "explore", "diagnostics"]);
 
 export function isPlainArguments(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

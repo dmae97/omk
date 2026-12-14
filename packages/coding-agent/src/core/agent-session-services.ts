@@ -6,6 +6,7 @@ import { resolvePath } from "../utils/paths.ts";
 import { AuthStorage } from "./auth-storage.ts";
 import type { SessionStartEvent, ToolDefinition } from "./extensions/index.ts";
 import { applyExtendedGlobalHarnessFlagsToEnv } from "./harness-flag-extended.ts";
+import { collectHarnessV32Extensions } from "./harness-v32-extensions.ts";
 import { ModelRegistry } from "./model-registry.ts";
 import { collectOptInHarnessExtensions } from "./opt-in-harness-extensions.ts";
 import { DefaultResourceLoader, type DefaultResourceLoaderOptions, type ResourceLoader } from "./resource-loader.ts";
@@ -148,7 +149,7 @@ export async function createAgentSessionServices(
 	applyExtendedGlobalHarnessFlagsToEnv(settingsManager.getGlobalSettings().harnessFlags);
 	const modelRegistry = options.modelRegistry ?? ModelRegistry.create(authStorage, join(agentDir, "models.json"));
 	const baseFactories = options.resourceLoaderOptions?.extensionFactories ?? [];
-	const optInExtensions = collectOptInHarnessExtensions();
+	const optInExtensions = [...collectOptInHarnessExtensions(), ...collectHarnessV32Extensions(process.env, cwd)];
 	const extensionFactories =
 		optInExtensions.length > 0
 			? [...baseFactories, ...optInExtensions]
