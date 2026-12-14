@@ -4,11 +4,13 @@
  * so G0 default sessions register zero extra handlers.
  */
 
+import { isTuiIdePluginEnabled } from "../modes/interactive/tui-ide-plugin.ts";
 import { createEditOscillationExtension } from "./edit-oscillation-extension.ts";
 import { EDIT_OSCILLATION_GUARD_ENV, isEditOscillationGuardEnabled } from "./edit-oscillation-guard.ts";
 import type { ExtensionFactory } from "./extensions/types.ts";
 import { createFileCheckpointsExtension } from "./file-checkpoint-extension.ts";
 import { FILE_CHECKPOINTS_ENV, isFileCheckpointsEnabled } from "./file-checkpoint-types.ts";
+import { AUTO_ESCALATION_ENV, createAutoEscalationExtension, isAutoEscalationEnabled } from "./harness-loop/index.ts";
 import { isProgressDiagramEnabled, PROGRESS_DIAGRAM_ENV } from "./progress-diagram.ts";
 import { createProgressDiagramExtension } from "./progress-diagram-extension.ts";
 import { isToolCircuitBreakerEnabled, TOOL_CIRCUIT_BREAKER_ENV } from "./tool-circuit-breaker.ts";
@@ -45,8 +47,13 @@ export const OPT_IN_HARNESS_EXTENSION_SPECS: readonly OptInHarnessExtensionSpec[
 	},
 	{
 		envVar: PROGRESS_DIAGRAM_ENV,
-		isEnabled: isProgressDiagramEnabled,
+		isEnabled: (env) => isTuiIdePluginEnabled(env) && isProgressDiagramEnabled(env),
 		create: (env) => createProgressDiagramExtension({ env }),
+	},
+	{
+		envVar: AUTO_ESCALATION_ENV,
+		isEnabled: isAutoEscalationEnabled,
+		create: (env) => createAutoEscalationExtension({ env }),
 	},
 ]);
 

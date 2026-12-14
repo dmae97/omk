@@ -40,6 +40,7 @@ export interface SubagentLaneAuthorityHostBinding {
 	) => SubagentOrchestrationPlan;
 	readonly spawnThreshold?: number;
 	readonly noteDetachedChild: () => () => void;
+	readonly cwd?: string;
 }
 
 /**
@@ -152,6 +153,7 @@ export function createSubagentLaneAuthority(binding: SubagentLaneAuthorityHostBi
 					signal: signal && input.signal ? AbortSignal.any([signal, input.signal]) : (signal ?? input.signal),
 					heavyLaneIds: input.heavyLaneIds,
 					permitWaitTimeoutMs: input.permitWaitTimeoutMs,
+					couplingGateCwd: binding.cwd ?? process.cwd(),
 					launchLane: async (context) => {
 						// Spec 020 Req3.1/3.2 — child counter +1 immediately before the
 						// admitted launch, -1 exactly once in terminal cleanup.

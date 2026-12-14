@@ -13,6 +13,7 @@ import { FrontierHarnessEngine, type FrontierModelRef, isFrontierHarnessEnabled 
 import { appendRunLog, RUN_LOG_DIR_ENV } from "../run-log.ts";
 import { invalidateSessionReadDedupByToolCallIds, isReadDedupEnabled } from "../tools/read-dedup.ts";
 import { isOverflowEmergencyShedEnabled, shedOversizedToolResults } from "./emergency-shed.ts";
+import { applyTieredObservationCompaction, isTieredCompactionEnabled } from "./tiered-observation-compaction.ts";
 
 export const COMPACT_MASK_STALE_ENV = "OMK_COMPACT_MASK_STALE_TOOL_OUTPUT";
 export const COMPACTION_MASK_RUN_LOG = "compaction-mask";
@@ -273,6 +274,9 @@ export function applySessionOutboundContext(
 			sessionId: sessionManager.getSessionId(),
 			env,
 		}).messages;
+	}
+	if (isTieredCompactionEnabled(env)) {
+		current = applyTieredObservationCompaction(current, { env }).messages;
 	}
 	if (model?.contextWindow && model.contextWindow > 0 && isOverflowEmergencyShedEnabled(env)) {
 		current = shedOversizedToolResults(current, model.contextWindow, { env }).messages;

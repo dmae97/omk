@@ -67,6 +67,7 @@ For the full first-run flow, see [Quickstart](quickstart.md).
 - [SDK and Session Control](sdk.md) - embed omk, reuse policy helpers, or inspect stored sessions from scripts.
 - [Run Protocol and Durable Goals](run-protocol.md) - canonical run contracts and the durable-goal lifecycle.
 - [Runtime algorithms and direction](runtime-algorithms.md) - released, opt-in, internal, working-tree, and proposed mechanisms.
+- [Pareto Harness Algorithms and Benchmarks](pareto-harness.md) - opt-in tool morphing, stall-entropy escalation, 2-stage AST verify, Core-4/4-tier compaction, coupling gate, worktree racing, and local benchmark results.
 - [Harness quality review, 2026-10-30](harness-improvements.md) - current harness test evidence, repository-wide blockers, and remaining verification gaps.
 - [AdaptOrch Preview](adaptorch-preview.md) - planning blueprint and claim boundary; not a default runtime path.
 - [Correctness Wall](correctness-wall.md) - opt-in patch-apply safety extension and evidence limits.

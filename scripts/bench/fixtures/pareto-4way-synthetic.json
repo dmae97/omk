@@ -1,0 +1,78 @@
+{
+	"syntheticFixture": true,
+	"baselineHarness": "claude-code",
+	"grader": {
+		"independent": true,
+		"graderId": "synthetic-tb41-harness-fixture-v1"
+	},
+	"runs": [
+		{
+			"harness": "claude-code",
+			"harnessVersion": "synthetic-1.0",
+			"provenance": {
+				"modelId": "glm-5.3-flash+frontier-hybrid",
+				"reasoningEffort": "medium",
+				"taskSetDigest": "sha256:synthetic-50-seed-fixture",
+				"timeoutMs": 600000,
+				"budgetCapUsd": 50
+			},
+			"trials": [
+				{ "taskId": "t1", "attempt": 1, "passed": true, "tokens": 42000, "wallTimeMs": 41000, "costUsd": 0.48 },
+				{ "taskId": "t2", "attempt": 1, "passed": true, "tokens": 51000, "wallTimeMs": 55000, "costUsd": 0.56 },
+				{ "taskId": "t3", "attempt": 1, "passed": false, "tokens": 68000, "wallTimeMs": 92000, "costUsd": 0.72 },
+				{ "taskId": "t4", "attempt": 1, "passed": false, "tokens": 64000, "wallTimeMs": 88000, "costUsd": 0.64 }
+			]
+		},
+		{
+			"harness": "codex-cli",
+			"harnessVersion": "synthetic-1.0",
+			"provenance": {
+				"modelId": "glm-5.3-flash+frontier-hybrid",
+				"reasoningEffort": "medium",
+				"taskSetDigest": "sha256:synthetic-50-seed-fixture",
+				"timeoutMs": 600000,
+				"budgetCapUsd": 50
+			},
+			"trials": [
+				{ "taskId": "t1", "attempt": 1, "passed": true, "tokens": 39000, "wallTimeMs": 39000, "costUsd": 0.44 },
+				{ "taskId": "t2", "attempt": 1, "passed": false, "tokens": 61000, "wallTimeMs": 71000, "costUsd": 0.62 },
+				{ "taskId": "t3", "attempt": 1, "passed": true, "tokens": 49000, "wallTimeMs": 47000, "costUsd": 0.51 },
+				{ "taskId": "t4", "attempt": 1, "passed": false, "tokens": 58000, "wallTimeMs": 83000, "costUsd": 0.59 }
+			]
+		},
+		{
+			"harness": "pi",
+			"harnessVersion": "synthetic-1.0",
+			"provenance": {
+				"modelId": "glm-5.3-flash+frontier-hybrid",
+				"reasoningEffort": "medium",
+				"taskSetDigest": "sha256:synthetic-50-seed-fixture",
+				"timeoutMs": 600000,
+				"budgetCapUsd": 50
+			},
+			"trials": [
+				{ "taskId": "t1", "attempt": 1, "passed": true, "tokens": 22000, "wallTimeMs": 28000, "costUsd": 0.24 },
+				{ "taskId": "t2", "attempt": 1, "passed": false, "tokens": 31000, "wallTimeMs": 46000, "costUsd": 0.34 },
+				{ "taskId": "t3", "attempt": 1, "passed": false, "tokens": 33000, "wallTimeMs": 49000, "costUsd": 0.36 },
+				{ "taskId": "t4", "attempt": 1, "passed": false, "tokens": 29000, "wallTimeMs": 44000, "costUsd": 0.31 }
+			]
+		},
+		{
+			"harness": "omk-pareto",
+			"harnessVersion": "3.1.1-pareto",
+			"provenance": {
+				"modelId": "glm-5.3-flash+frontier-hybrid",
+				"reasoningEffort": "medium",
+				"taskSetDigest": "sha256:synthetic-50-seed-fixture",
+				"timeoutMs": 600000,
+				"budgetCapUsd": 50
+			},
+			"trials": [
+				{ "taskId": "t1", "attempt": 1, "passed": true, "tokens": 18000, "wallTimeMs": 22000, "costUsd": 0.19 },
+				{ "taskId": "t2", "attempt": 1, "passed": true, "tokens": 26000, "wallTimeMs": 31000, "costUsd": 0.27 },
+				{ "taskId": "t3", "attempt": 1, "passed": true, "tokens": 29000, "wallTimeMs": 36000, "costUsd": 0.31 },
+				{ "taskId": "t4", "attempt": 1, "passed": false, "tokens": 35000, "wallTimeMs": 52000, "costUsd": 0.38 }
+			]
+		}
+	]
+}

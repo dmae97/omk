@@ -4,6 +4,7 @@ import { type LockedPathSnapshot, snapshotLockedPaths } from "../../goal-locks.t
 import { type OutputArtifact, summarizeArtifact } from "../../goal-output-recall.ts";
 import type { RecallAccessTracker } from "../../goal-output-recall-access.ts";
 import * as recallEvidence from "../../goal-output-recall-evidence.ts";
+import { inferVerifyConfig } from "../../goal-verify/autoconfig-two-stage.ts";
 import type { ExtensionCommandContext, ExtensionContext } from "../types.ts";
 import { evaluateCommandGate, getAssumeYesConfirmPolicies } from "./command-safety-gate.ts";
 import { parseRequiredToolsDeclaration, type RequiredToolsDeclaration } from "./goal-controller-required-tools.ts";
@@ -12,6 +13,8 @@ import { displayError } from "./goal-controller-text.ts";
 export interface VerifyCommandArgs extends RequiredToolsDeclaration {
 	readonly force: boolean;
 	readonly reuse: boolean;
+	/** `--auto`: infer the verification command from `package.json`, `pyproject.toml`, or `Cargo.toml`. */
+	readonly auto: boolean;
 	/** `--lock <path>` flags before the command; their files must not change before the check passes. */
 	readonly locks: readonly string[];
 	/** `--lock-tests`: lock the workspace's test files and root package.json. */
@@ -25,8 +28,9 @@ export function parseVerifyCommandText(text: string): VerifyCommandArgs {
 	const raw = text.slice("verify".length).trim();
 	const force = /(^|\s)--(?:force|rerun)(?=\s|$)/.test(raw);
 	const reuse = /(^|\s)--reuse(?=\s|$)/.test(raw);
+	const auto = /(^|\s)--auto(?=\s|$)/.test(raw);
 	// Lock flags are read only before the command, so a command's own `--lock` argument stays intact.
-	let rest = raw.replace(/(^|\s)--(?:force|rerun|reuse)(?=\s|$)/g, " ").trim();
+	let rest = raw.replace(/(^|\s)--(?:force|rerun|reuse|auto)(?=\s|$)/g, " ").trim();
 	const locks: string[] = [];
 	let lockTests = false;
 	for (let match = LEADING_LOCK_FLAG.exec(rest); match !== null; match = LEADING_LOCK_FLAG.exec(rest)) {
@@ -35,10 +39,23 @@ export function parseVerifyCommandText(text: string): VerifyCommandArgs {
 		rest = rest.slice(match[0].length);
 	}
 	const { command, tools } = parseRequiredToolsDeclaration(rest.trim());
-	if ((lockTests || locks.length > 0) && command.length === 0) {
+	if ((lockTests || locks.length > 0) && command.length === 0 && !auto) {
 		throw new DurableGoalError("invalid-input", "--lock and --lock-tests need the acceptance command");
 	}
-	return { command, tools, force, reuse, locks, lockTests };
+	return { command, tools, force, reuse, auto, locks, lockTests };
+}
+
+/** Resolve explicit command text, or infer a Zero-Config command when `--auto` is passed. */
+export function resolveVerifyCommand(args: VerifyCommandArgs, cwd: string): string {
+	if (args.command.length > 0 || !args.auto) return args.command;
+	const inferred = inferVerifyConfig(cwd);
+	if (!inferred) {
+		throw new DurableGoalError(
+			"invalid-input",
+			"--auto could not infer a verify command from package.json, pyproject.toml, or Cargo.toml",
+		);
+	}
+	return inferred.stage2Command;
 }
 
 /** Hash the files the lock flags name, or `undefined` without lock flags. */

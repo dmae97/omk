@@ -62,6 +62,7 @@ export function installTurnAdmission(session: TurnAdmissionSession): SessionTurn
 	contractListeners.get(session)?.();
 	const turnAdmission = new SessionTurnAdmission({
 		model: () => session.model,
+		cwd: () => session.sessionManager.getCwd(),
 		state: () => session.agent.state,
 		contextWindow: (pending, window) => session._effectiveTurnContextWindow([...pending], window),
 		compactionSettings: () => session.settingsManager.getCompactionSettings(),

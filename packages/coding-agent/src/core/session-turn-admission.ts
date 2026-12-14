@@ -3,6 +3,7 @@ import type { Api, Model } from "omk-ai";
 import type { CompactionSettings } from "./compaction/compaction-headroom.ts";
 import type { CompactionUsageBoundary } from "./compaction-entry-time.ts";
 import { createTokenCounterForMode, type TokenCounterAdapter } from "./context-budget-token-counter.ts";
+import { morphAndFilterToolsForTurn } from "./pareto-session-bridge.ts";
 import { admissionKey } from "./performance-upgrade/admission-key.ts";
 import { PromptInputCapacityError } from "./prompt-budget.ts";
 import { serializePromptToolSchemas } from "./prompt-tool-projection.ts";
@@ -43,6 +44,7 @@ export interface SessionTurnAdmissionHost {
 	readonly onRequiredCapabilityUnavailable?: (error: RequiredCapabilityUnavailable) => void;
 	/** Opt-in (`OMK_TOOL_SEARCH=1`): deferred tool groups promoted via `tool_search`. */
 	readonly activatedToolGroups?: () => ReadonlySet<string> | undefined;
+	readonly cwd?: () => string;
 	readonly env?: NodeJS.ProcessEnv;
 }
 
@@ -126,7 +128,24 @@ export class SessionTurnAdmission {
 			};
 			this.announce(modelName, budgetTokens, fit.withheld);
 		}
-		return withoutGroups(tools, groupOf, this.fitted.withheld);
+		const admitted = withoutGroups(tools, groupOf, this.fitted.withheld);
+		const activatedToolNames = activated
+			? new Set(
+					admitted
+						.filter((tool) => {
+							const grp = groupOf(tool.name);
+							return grp !== undefined && activated.has(grp);
+						})
+						.map((tool) => tool.name),
+				)
+			: undefined;
+		return morphAndFilterToolsForTurn({
+			tools: admitted,
+			cwd: this.host.cwd?.() ?? process.cwd(),
+			model,
+			activatedToolNames,
+			env: this.host.env,
+		});
 	}
 
 	/** Rejects the turn only when neither the tool fit nor one compaction brings it under the ceiling. */

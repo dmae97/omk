@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.1.2] - 2026-12-14
+
+### Added
+
+- Opt-in Pareto harness bundle (`OMK_PARETO_HARNESS=1` and 9 individual flags, default off so G0 flag-off sessions stay byte-identical), expanding all 10 active entries in `omk doctor harness` (`docs/pareto-harness.md`).
+- Model-family tool morphing (`OMK_TOOL_MORPHING`) and bounded `<= 1,800`-token cross-provider handoff (`OMK_CROSS_PROVIDER_HANDOFF`) wired through `SessionTurnAdmission.fitTools` and `AgentSession.setModel` (`core/tool-morphing/`, `pareto-session-bridge.ts`).
+- Deterministic Stall-Entropy auto-escalation controller and extension (`OMK_AUTO_ESCALATION`, `core/harness-loop/`) tracking `EditThrashIndex`, `VerifyStallCount`, and `PatchParseFailureStreak` with immediate de-escalation on signature change or passing verification.
+- Zero-config `/goal verify --auto` inference, 2-stage reverse-import verification (`OMK_GOAL_VERIFY_TWO_STAGE`, `<= 15 s` Stage-1 with `status: "timeout"` classification), and zero-dependency multi-language AST Anti-Reward-Hacking auditing (`OMK_GOAL_AST_AUDIT`) wired into `GoalAcceptance.check` (`core/goal-verify/`).
+- Core-4 lazy tool schema prefix (`OMK_CORE4_LAZY_SCHEMA`, `< 1,200` tokens with `AGENTS.md` preserved in dynamic tail) and 4-tier observation compaction (`OMK_TIERED_COMPACTION`, atomic per-UID `0600` `TIER_3_BULK_STDOUT` spilling wired into `bash.ts` `OutputAccumulator`).
+- Coupling-density parallel write gate (`OMK_COUPLING_GATE`, $\rho \ge 0.25$ sequential downgrade using session `cwd`) and Best-of-2 cross-family worktree racing (`OMK_WORKTREE_RACE`, dirty-state mirroring and full losing-lane PGID cleanup).
+- Optional `omk-tui-ide` plugin boundary (`OMK_TUI_IDE_PLUGIN=0` / `OMK_MINIMAL_CLI=1`) disabling Ctrl+B sidebar and progress-diagram overlays while keeping `/todos` and `Alt+T` active via `createLeanTodosOnlyController`, plus reproducible HarnessTax/Pareto benchmark CLI (`scripts/bench/harnesstax-pareto.mjs`) and owner-gated legacy npm deprecation script (`scripts/deprecate-legacy-npm.sh`).
+
+### Changed
+
+- Root `README.md` restores a centered hero header, top badge bar with the `badges`-branch npm downloads indicator, and centered verify-first demo alongside the scoped Linux sandbox probe diagnostics (#619).
+
 ## [3.1.1] - 2026-12-13
 
 ### Changed

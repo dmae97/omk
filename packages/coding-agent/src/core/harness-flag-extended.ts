@@ -23,6 +23,16 @@ export interface ExtendedHarnessFlagsSettings {
 	readonly finishCheckExtraTurn?: boolean;
 	readonly finishCheckReverify?: boolean;
 	readonly progressDiagram?: ProgressDiagramSetting;
+	readonly paretoHarness?: boolean;
+	readonly toolMorphing?: boolean;
+	readonly crossProviderHandoff?: boolean;
+	readonly autoEscalation?: boolean;
+	readonly goalVerifyTwoStage?: boolean;
+	readonly goalAstAudit?: boolean;
+	readonly core4LazySchema?: boolean;
+	readonly tieredCompaction?: boolean;
+	readonly couplingGate?: boolean;
+	readonly worktreeRace?: boolean;
 }
 
 export type ExtendedHarnessFlagKey = keyof ExtendedHarnessFlagsSettings;
@@ -64,6 +74,16 @@ export const EXTENDED_HARNESS_FLAG_SPECS: readonly ExtendedHarnessFlagSpec[] = O
 	{ key: "finishCheckExtraTurn", envVar: "OMK_FINISH_CHECK_EXTRA_TURN", kind: "boolean" },
 	{ key: "finishCheckReverify", envVar: "OMK_FINISH_CHECK_REVERIFY", kind: "boolean" },
 	{ key: "progressDiagram", envVar: "OMK_PROGRESS_DIAGRAM", kind: "progress-diagram" },
+	{ key: "paretoHarness", envVar: "OMK_PARETO_HARNESS", kind: "boolean" },
+	{ key: "toolMorphing", envVar: "OMK_TOOL_MORPHING", kind: "boolean" },
+	{ key: "crossProviderHandoff", envVar: "OMK_CROSS_PROVIDER_HANDOFF", kind: "boolean" },
+	{ key: "autoEscalation", envVar: "OMK_AUTO_ESCALATION", kind: "boolean" },
+	{ key: "goalVerifyTwoStage", envVar: "OMK_GOAL_VERIFY_TWO_STAGE", kind: "boolean" },
+	{ key: "goalAstAudit", envVar: "OMK_GOAL_AST_AUDIT", kind: "boolean" },
+	{ key: "core4LazySchema", envVar: "OMK_CORE4_LAZY_SCHEMA", kind: "boolean" },
+	{ key: "tieredCompaction", envVar: "OMK_TIERED_COMPACTION", kind: "boolean" },
+	{ key: "couplingGate", envVar: "OMK_COUPLING_GATE", kind: "boolean" },
+	{ key: "worktreeRace", envVar: "OMK_WORKTREE_RACE", kind: "boolean" },
 ]);
 
 export const ALL_HARNESS_FLAG_SPECS: readonly AnyHarnessFlagSpec[] = Object.freeze([
@@ -199,6 +219,38 @@ export function applyExtendedGlobalHarnessFlagsToEnv(
 		applied.push(spec.envVar);
 	}
 	return applied;
+}
+
+export const PARETO_BUNDLE_SUB_ENV_VARS: ReadonlySet<string> = new Set([
+	"OMK_TOOL_MORPHING",
+	"OMK_CROSS_PROVIDER_HANDOFF",
+	"OMK_AUTO_ESCALATION",
+	"OMK_GOAL_VERIFY_TWO_STAGE",
+	"OMK_GOAL_AST_AUDIT",
+	"OMK_CORE4_LAZY_SCHEMA",
+	"OMK_TIERED_COMPACTION",
+	"OMK_COUPLING_GATE",
+	"OMK_WORKTREE_RACE",
+]);
+
+/** Resolve effective opt-in value and provenance, expanding `OMK_PARETO_HARNESS=1` across unset sub-flags. */
+export function resolveEffectiveOptInFlag(
+	envVar: string,
+	env: NodeJS.ProcessEnv,
+	configuredGlobal: ReadonlyMap<string, string>,
+): { readonly effectiveValue: string | null; readonly source: "env" | "global-settings" | "default" } {
+	const envRaw = env[envVar]?.trim();
+	if (envRaw) return { effectiveValue: envRaw, source: "env" };
+	const globalVal = configuredGlobal.get(envVar) ?? null;
+	if (globalVal !== null) return { effectiveValue: globalVal, source: "global-settings" };
+	if (PARETO_BUNDLE_SUB_ENV_VARS.has(envVar)) {
+		const bundleEnv = env.OMK_PARETO_HARNESS?.trim();
+		if (bundleEnv === "1") return { effectiveValue: "1", source: "env" };
+		if (!bundleEnv && configuredGlobal.get("OMK_PARETO_HARNESS") === "1") {
+			return { effectiveValue: "1", source: "global-settings" };
+		}
+	}
+	return { effectiveValue: null, source: "default" };
 }
 
 /** Parse both core and extended global `harnessFlags` into one sanitized map of envVar -> serialized value. */

@@ -1,4 +1,19 @@
 export {
+	CANONICAL_PATCH_IR_VERSION,
+	type CanonicalCreateOp,
+	type CanonicalDeleteOp,
+	type CanonicalPatchIR,
+	type CanonicalPatchOp,
+	type CanonicalRenameOp,
+	type CanonicalReplaceOp,
+	canonicalPatchTouchedHunks,
+	computeCanonicalPatchDigest,
+	createCanonicalPatchIR,
+	type ModelMorphFamily,
+	type PatchDialect,
+	parseCanonicalPatchIR,
+} from "./canonical-patch-ir.ts";
+export {
 	explainBlockingCut,
 	isBlockingVerdict,
 	MAX_BLOCKING_CUT_CANDIDATES,

@@ -139,6 +139,7 @@ import { loadMcpServerConfigsWithReport, type McpConfigLoadReport } from "./mcp/
 import { type McpAttachOptions, McpManager, type McpServerStatus } from "./mcp/manager.ts";
 import { type McpProjectTrustSummary, projectTrustSummary } from "./mcp/trust-summary.ts";
 import { type OntologyShadowObservation, withOntologyShadowObservation } from "./ontology-shadow.ts";
+import { applyParetoModelSwitch } from "./pareto-session-bridge.ts";
 import { resolveProviderPlaybookAppend } from "./provider-playbook-append.ts";
 import { buildRuntimeProvenance } from "./runtime-provenance.ts";
 import { normalizeToolNames, toolNameSetsEqual } from "./session-tool-selection.ts";
@@ -2068,6 +2069,7 @@ export class AgentSession {
 		const defaultActiveSkills = this._getDefaultActiveSkills();
 		const assembled = promptAssembly.assembleSessionSystemPrompt({
 			cwd: this._cwd,
+			model,
 			toolNames,
 			hasTool: (name) => this._toolRegistry.has(name),
 			toolPromptSnippets: this._toolPromptSnippets,
@@ -2307,6 +2309,7 @@ export class AgentSession {
 			runId: this._activeRunId ?? `session-${this.sessionManager.getSessionId() ?? "unknown"}`,
 			promptRunId: this._promptLifecycle.activePromptRunId,
 			sessionId: this.sessionManager.getSessionId() ?? null,
+			cwd: this._cwd,
 			decision: this._lastResourceAdmission,
 			permitPool: this.workloadPermitPool,
 			inventory,
@@ -3043,21 +3046,20 @@ export class AgentSession {
 				modelPinned: this._modelPinned,
 			}) &&
 			isStickySafetyModel(model.id, model.provider)
-		) {
+		)
 			throw new Error(stickySafetyBlockMessage(model.id, model.provider));
-		}
 
 		// Grok OAuth: block selecting Imagine models as the session chat model.
 		assertTextChatModelForCompletion(model.id, model.provider);
 
 		const previousModel = this.model;
 		const thinkingLevel = this._getThinkingLevelForModelSwitch();
-		const nextSystemPrompt = this._rebuildSystemPrompt(this.getActiveToolNames(), model);
+		this._baseSystemPrompt = this._rebuildSystemPrompt(this.getActiveToolNames(), model);
 		this.agent.state.model = model;
-		this._baseSystemPrompt = nextSystemPrompt;
 		this.agent.state.systemPrompt = this._baseSystemPrompt;
 		this.agent.state.systemPromptCacheBoundary = this._baseSystemPromptCacheBoundary;
 		this.agent.state.systemPromptCacheBoundaryBypass = false;
+		applyParetoModelSwitch(this.agent, previousModel, model, this._cwd);
 		this.sessionManager.appendModelChange(model.provider, model.id);
 		if (options?.persistDefault !== false) this.settingsManager.setDefaultModelAndProvider(model.provider, model.id);
 
@@ -3074,9 +3076,7 @@ export class AgentSession {
 	 * @returns The new model info, or undefined if only one model available
 	 */
 	async cycleModel(direction: "forward" | "backward" = "forward"): Promise<ModelCycleResult | undefined> {
-		if (this._scopedModels.length > 0) {
-			return this._cycleScopedModel(direction);
-		}
+		if (this._scopedModels.length > 0) return this._cycleScopedModel(direction);
 		return this._cycleAvailableModel(direction);
 	}
 

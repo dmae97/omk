@@ -1,17 +1,30 @@
-# OMK
+<h1 align="center">OMK</h1>
 
-Fail-closed CLI harness for coding agents: OS sandboxing, locked test verification gates, and git worktree isolation.
+<p align="center">
+  Fail-closed CLI harness for coding agents: OS sandboxing, locked test verification gates, and git worktree isolation.
+</p>
 
-[![Release](https://img.shields.io/github/v/release/dmae97/omk?style=flat-square)](https://github.com/dmae97/omk/releases/latest)
-[![CI](https://github.com/dmae97/omk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dmae97/omk/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/dmae97/omk?style=flat-square)](LICENSE)
+<p align="center">
+  <a href="https://www.npmjs.com/package/open-multi-agent-kit"><img alt="npm version" src="https://img.shields.io/npm/v/open-multi-agent-kit?style=flat-square&label=npm" /></a>
+  <a href="https://www.npmjs.com/package/open-multi-agent-kit"><img alt="npm downloads per month" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdmae97%2Fomk%2Fbadges%2Fnpm-downloads.json&style=flat-square" /></a>
+  <a href="https://github.com/dmae97/omk/releases/latest"><img alt="latest GitHub release" src="https://img.shields.io/github/v/release/dmae97/omk?style=flat-square&label=release" /></a>
+  <a href="https://github.com/dmae97/omk/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/dmae97/omk/ci.yml?branch=main&style=flat-square&label=CI" /></a>
+  <a href="https://github.com/dmae97/omk/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/dmae97/omk?style=flat-square" /></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/dmae97/omk?style=flat-square" /></a>
+</p>
 
-## The test passed. OMK refused to finish.
+<h2 align="center">The test passed. OMK refused to finish.</h2>
 
-Changing the expected answer gives exit 0. With `--lock-tests`, OMK allows
-the edit but refuses completion until the original test passes on the current code.
+<p align="center">
+  Changing the expected answer gives exit 0. With <code>--lock-tests</code>, OMK allows
+  the edit but refuses completion until the original test passes on the current code.
+</p>
 
-[![18-second replay. Changing the test gives exit 0 but completion is denied. Restoring the test and fixing add.ts gives exit 0 and completion succeeds.](packages/coding-agent/docs/verify-demo.svg)](packages/coding-agent/docs/goal-demo.md)
+<p align="center">
+  <a href="packages/coding-agent/docs/goal-demo.md">
+    <img src="packages/coding-agent/docs/verify-demo.svg" alt="18-second replay. Changing the test gives exit 0 but completion is denied. Restoring the test and fixing add.ts gives exit 0 and completion succeeds." />
+  </a>
+</p>
 
 <details>
 <summary>Read the transcript and reproduce the check</summary>
@@ -104,10 +117,10 @@ switch providers or models in a session.
 OMK targets state-of-the-art quality as a CLI coding-agent harness. SOTA is not verified.
 See the [evaluation criteria](packages/coding-agent/docs/metrics.md).
 
-- [Documentation](packages/coding-agent/docs/index.md) · [Runtime architecture](packages/coding-agent/docs/runtime-architecture.md) · [Monthly npm downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdmae97%2Fomk%2Fbadges%2Fnpm-downloads.json&style=flat-square)
+- [Documentation](packages/coding-agent/docs/index.md) · [Runtime architecture](packages/coding-agent/docs/runtime-architecture.md) · [Pareto harness algorithms](packages/coding-agent/docs/pareto-harness.md) · [npm package](https://www.npmjs.com/package/open-multi-agent-kit)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Notices](NOTICE) · [Discord](https://discord.gg/zgCX5uRy4)
 - [AdaptOrch](https://adaptorch.com/) sponsors OMK. Its [integration](packages/coding-agent/docs/omk-adaptorch.md) is optional and off by default.
-- [Release notes for v3.1.1](.github/RELEASE_NOTES_v3.1.1.md)
+- [Release notes for v3.1.2](.github/RELEASE_NOTES_v3.1.2.md)
 
 ### Repository understanding
 
@@ -115,6 +128,24 @@ Optional OpenWiki retrieval uses [context budget settings](packages/coding-agent
 Generated pages are advisory. Check claims against the current source and tests.
 
 <!-- releases:start -->
+
+## Release v3.1.2
+
+### Added
+
+- Opt-in Pareto harness bundle (`OMK_PARETO_HARNESS=1` and 9 individual flags, default off so G0 flag-off sessions stay byte-identical), expanding all 10 active entries in `omk doctor harness` (`docs/pareto-harness.md`).
+- Model-family tool morphing (`OMK_TOOL_MORPHING`) and bounded `<= 1,800`-token cross-provider handoff (`OMK_CROSS_PROVIDER_HANDOFF`) wired through `SessionTurnAdmission.fitTools` and `AgentSession.setModel` (`core/tool-morphing/`, `pareto-session-bridge.ts`).
+- Deterministic Stall-Entropy auto-escalation controller and extension (`OMK_AUTO_ESCALATION`, `core/harness-loop/`) tracking `EditThrashIndex`, `VerifyStallCount`, and `PatchParseFailureStreak` with immediate de-escalation on signature change or passing verification.
+- Zero-config `/goal verify --auto` inference, 2-stage reverse-import verification (`OMK_GOAL_VERIFY_TWO_STAGE`, `<= 15 s` Stage-1 with `status: "timeout"` classification), and zero-dependency multi-language AST Anti-Reward-Hacking auditing (`OMK_GOAL_AST_AUDIT`) wired into `GoalAcceptance.check` (`core/goal-verify/`).
+- Core-4 lazy tool schema prefix (`OMK_CORE4_LAZY_SCHEMA`, `< 1,200` tokens with `AGENTS.md` preserved in dynamic tail) and 4-tier observation compaction (`OMK_TIERED_COMPACTION`, atomic per-UID `0600` `TIER_3_BULK_STDOUT` spilling wired into `bash.ts` `OutputAccumulator`).
+- Coupling-density parallel write gate (`OMK_COUPLING_GATE`, $\rho \ge 0.25$ sequential downgrade using session `cwd`) and Best-of-2 cross-family worktree racing (`OMK_WORKTREE_RACE`, dirty-state mirroring and full losing-lane PGID cleanup).
+- Optional `omk-tui-ide` plugin boundary (`OMK_TUI_IDE_PLUGIN=0` / `OMK_MINIMAL_CLI=1`) disabling Ctrl+B sidebar and progress-diagram overlays while keeping `/todos` and `Alt+T` active via `createLeanTodosOnlyController`, plus reproducible HarnessTax/Pareto benchmark CLI (`scripts/bench/harnesstax-pareto.mjs`) and owner-gated legacy npm deprecation script (`scripts/deprecate-legacy-npm.sh`).
+
+### Changed
+
+- Root `README.md` restores a centered hero header, top badge bar with the `badges`-branch npm downloads indicator, and centered verify-first demo alongside the scoped Linux sandbox probe diagnostics (#619).
+
+Release notes live in [RELEASE_NOTES_v3.1.2.md](.github/RELEASE_NOTES_v3.1.2.md).
 
 ## Release v3.1.1
 
@@ -152,30 +183,6 @@ Release notes live in [RELEASE_NOTES_v3.1.1.md](.github/RELEASE_NOTES_v3.1.1.md)
 - Eliminated visual tangling between the progress diagram widget and the built-in `Working` loader, preserved active compaction/retry loaders in `InteractiveMode.setWorkingVisible(false)`, preserved same-placement widget order in `setExtensionWidget`, and kept scrolled-off `OmkStatusHeaderComponent` lines frozen on `invalidate()` to prevent scrollback duplication (#615).
 
 Release notes live in [RELEASE_NOTES_v3.1.0.md](.github/RELEASE_NOTES_v3.1.0.md).
-
-## Release v3.0.7
-
-### Added
-
-- Native macOS Seatbelt functional probe (`macos-probe.ts`): zero-shell `/usr/bin/sandbox-exec` discovery, startup apply probe for nested-sandbox `EPERM` diagnostics, `/var`·`/tmp`·`/etc` <-> `/private/*` canonical alias expansion, standard macOS char device allowances (`/dev/zero`, `/dev/random`, `/dev/urandom`, `/dev/dtracehelper`), and valid SBPL loopback rules (`(remote ip "localhost:*")`, `(remote ip "127.0.0.1:*")`, `(remote ip "[::1]:*")`, `(local ip "localhost:*")`).
-- Native Windows command-safety rules in `command-safety-exfil.ts` and `command-safety-normalize.ts` blocking destructive drive-root commands (`rd`/`rmdir`/`del`/`erase` `/s`, `format`, `diskpart`, `Remove-Item -Recurse`), PowerShell download-to-exec pipes (`iwr`/`irm` | `iex`), `-EncodedCommand`, and Windows CLR startup-hook env prefixes, alongside Unix path-prefix, grouping, wrapper, and loader-injection hardening.
-- `/goal resume --ack` explicit acknowledgment flow (`goal-resume-ack.ts`), subagent worker `/goal` opt-out (`isSubagentWorkerEnv`), `omk:goal:settled-outcome` settlement coordination with `finishCheck`, read-only subagent lane role inference (`examples/extensions/subagent/lane-role.ts`), G0-clean opt-in `activeHarnessFlags` turn metrics (`harness-flag-snapshot.ts`), and `npm run check:harness-corpus`.
-
-### Changed
-
-- `utils/shell.ts` caches default shell resolution across calls, expands native Windows bash discovery (per-user Git Bash, Scoop, MSYS2), prefers native bash over `Windows\System32\bash.exe` (WSL shim), deduplicates Windows `PATH` case-insensitively, and unrefs detached `taskkill` cleanup processes.
-- `sandbox/env.ts` strips macOS `DYLD_*`, Windows CLR startup hooks (`COR_PROFILER*`, `CORECLR_PROFILER*`, `DOTNET_STARTUP_HOOKS`, `COMPLUS_STARTUP_HOOKS`), interpreter hooks, and DB secrets case-insensitively.
-- `utils/clipboard.ts`, `utils/open-browser.ts`, and `utils/tools-manager.ts` add `windowsHide: true`, bounded tool probe timeouts, and UTF-8-safe PowerShell `Set-Clipboard` fallback on Windows.
-- `tools/rtk-output.ts` caches missing `rtk` binaries (`ENOENT`/`EACCES`) per executable and `PATH`.
-- `phase-classifier.ts`, `progress-stall.ts`, and `prompt-preset.ts` expand `verify` command classification, detect 3+ recurring normalized errors on non-bash tools, and match user language in the `grok` preset.
-
-### Fixed
-
-- `sandbox/policy-paths.ts`, `sandbox/path-resolver.ts`, and `tools/workspace-write-guard.ts` strip Windows `\\?\` / `\\?\UNC\` extended prefixes, normalize macOS APFS NFD/NFC paths, perform case-insensitive containment and `.git`/`.omk` protection on Windows/macOS, and eliminate false `cwd.symlink` / `path.symlink` denials from Windows drive casing and macOS `/var` -> `/private/var` aliases.
-- `host-resource-snapshot.ts` prefers `process.availableMemory()` (bounded by `constrainedMemoryBytes`) over untouched-page `os.freemem()` on `darwin` to prevent false critical memory-pressure throttling on healthy Macs.
-- `tool-pair-repair.ts` enforces strict 1-to-1 contiguous tool-call/tool-result pairing while preserving valid reused IDs across separate turns.
-
-Release notes live in [RELEASE_NOTES_v3.0.7.md](.github/RELEASE_NOTES_v3.0.7.md).
 
 <!-- releases:end -->
 

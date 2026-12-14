@@ -69,9 +69,10 @@ export class GoalAcceptanceFlow {
 				"wait for the agent to finish before running the acceptance check",
 			);
 		}
-		// Spec 104 (flag on only): an explicit `--requires` declaration; nothing is inferred.
+		// Spec 104 (flag on only): an explicit `--requires` declaration; nothing is inferred unless `--auto`.
 		const args = verifyArgs.parseVerifyCommandText(text);
-		const { command, tools } = args;
+		const command = verifyArgs.resolveVerifyCommand(args, ctx.cwd);
+		const { tools } = args;
 		const previous = this.acceptance.approvedCommand(existing);
 		const previousTools = this.acceptance.requiredTools(existing);
 		const previousLocks = this.acceptance.lockedPaths(existing);
