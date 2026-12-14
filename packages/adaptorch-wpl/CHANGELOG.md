@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.1.2] - 2026-12-14
+
+### Added
+
+- `evaluateParallelWriteCoupling` and `MAX_PARALLEL_WRITE_COUPLING = 0.25` (`coupling-gate.ts`) to compute internal shared-dependency density $\rho = |E_{\text{shared}}| / |V|$ and downgrade coupled parallel write lanes to sequential execution.
+
 ## [3.1.1] - 2026-12-13
 
 ### Changed

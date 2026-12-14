@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.1.2] - 2026-12-14
+
+### Added
+
+- `CanonicalPatchIR` (`canonical-patch-ir.ts`) with validated `replace`, `create`, `delete`, and `rename` operations, workspace-relative and `.git` segment path rejection, deterministic SHA-256 digests, and `canonicalPatchTouchedHunks`.
+
 ## [3.1.1] - 2026-12-13
 
 ### Changed
