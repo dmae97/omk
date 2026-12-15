@@ -33,6 +33,13 @@ export interface ExtendedHarnessFlagsSettings {
 	readonly tieredCompaction?: boolean;
 	readonly couplingGate?: boolean;
 	readonly worktreeRace?: boolean;
+	readonly harnessV32?: boolean;
+	readonly l1AfterEdit?: boolean;
+	readonly goalCritic?: boolean;
+	readonly wplToolGuard?: boolean;
+	readonly repoMap?: boolean;
+	readonly contextFolding?: boolean;
+	readonly hashlineEdit?: boolean;
 }
 
 export type ExtendedHarnessFlagKey = keyof ExtendedHarnessFlagsSettings;
@@ -84,6 +91,13 @@ export const EXTENDED_HARNESS_FLAG_SPECS: readonly ExtendedHarnessFlagSpec[] = O
 	{ key: "tieredCompaction", envVar: "OMK_TIERED_COMPACTION", kind: "boolean" },
 	{ key: "couplingGate", envVar: "OMK_COUPLING_GATE", kind: "boolean" },
 	{ key: "worktreeRace", envVar: "OMK_WORKTREE_RACE", kind: "boolean" },
+	{ key: "harnessV32", envVar: "OMK_HARNESS_V32", kind: "boolean" },
+	{ key: "l1AfterEdit", envVar: "OMK_L1_AFTER_EDIT", kind: "boolean" },
+	{ key: "goalCritic", envVar: "OMK_GOAL_CRITIC", kind: "boolean" },
+	{ key: "wplToolGuard", envVar: "OMK_WPL_TOOL_GUARD", kind: "boolean" },
+	{ key: "repoMap", envVar: "OMK_REPO_MAP", kind: "boolean" },
+	{ key: "contextFolding", envVar: "OMK_CONTEXT_FOLDING", kind: "boolean" },
+	{ key: "hashlineEdit", envVar: "OMK_HASHLINE_EDIT", kind: "boolean" },
 ]);
 
 export const ALL_HARNESS_FLAG_SPECS: readonly AnyHarnessFlagSpec[] = Object.freeze([
@@ -136,19 +150,10 @@ export function parseExtendedHarnessFlagsSettings(raw: unknown): ExtendedHarness
 	return out;
 }
 
-function serializeExtendedValue(
-	spec: ExtendedHarnessFlagSpec,
-	value: ExtendedHarnessFlagsSettings[ExtendedHarnessFlagKey],
-): string | undefined {
-	if (spec.kind === "shadow-enforce") {
-		if (value === "shadow") return "shadow";
-		if (value === "enforce") return "enforce";
-		return undefined;
-	}
-	if (spec.kind === "deliverable-guard") {
-		if (value === "always") return "always";
-		return value === true ? "1" : undefined;
-	}
+function serializeFlagValue(spec: AnyHarnessFlagSpec, value: unknown): string | undefined {
+	if (spec.kind === "write-stale-guard") return value === "shadow" ? "shadow" : value === "enforce" ? "1" : undefined;
+	if (spec.kind === "shadow-enforce") return value === "shadow" || value === "enforce" ? value : undefined;
+	if (spec.kind === "deliverable-guard") return value === "always" ? "always" : value === true ? "1" : undefined;
 	if (spec.kind === "progress-diagram") {
 		if (value === "compact") return "compact";
 		return value === true || value === "full" ? "1" : undefined;
@@ -156,69 +161,9 @@ function serializeExtendedValue(
 	return value === true ? "1" : undefined;
 }
 
-function serializeAnyValue(spec: AnyHarnessFlagSpec, rawMap: Record<string, unknown>): string | undefined {
-	if (spec.kind === "write-stale-guard") {
-		const value = rawMap[spec.key];
-		if (value === "shadow") return "shadow";
-		if (value === "enforce") return "1";
-		return undefined;
-	}
-	if (spec.kind === "shadow-enforce") {
-		const value = rawMap[spec.key];
-		if (value === "shadow") return "shadow";
-		if (value === "enforce") return "enforce";
-		return undefined;
-	}
-	if (spec.kind === "deliverable-guard") {
-		const value = rawMap[spec.key];
-		if (value === "always") return "always";
-		return value === true ? "1" : undefined;
-	}
-	if (spec.kind === "progress-diagram") {
-		const value = rawMap[spec.key];
-		if (value === "compact") return "compact";
-		return value === true || value === "full" ? "1" : undefined;
-	}
-	return rawMap[spec.key] === true ? "1" : undefined;
-}
-
 function hasExplicitEnv(env: NodeJS.ProcessEnv, name: string): boolean {
 	const raw = env[name];
 	return typeof raw === "string" && raw.trim().length > 0;
-}
-
-/** Pure derived env view applying extended global `harnessFlags` without mutating `baseEnv`. */
-export function resolveExtendedHarnessFlagEnv(
-	raw: unknown,
-	baseEnv: NodeJS.ProcessEnv = process.env,
-): NodeJS.ProcessEnv {
-	const parsed = parseExtendedHarnessFlagsSettings(raw);
-	let derived: NodeJS.ProcessEnv | undefined;
-	for (const spec of EXTENDED_HARNESS_FLAG_SPECS) {
-		if (hasExplicitEnv(baseEnv, spec.envVar)) continue;
-		const serialized = serializeExtendedValue(spec, parsed[spec.key]);
-		if (serialized === undefined) continue;
-		derived ??= { ...baseEnv };
-		derived[spec.envVar] = serialized;
-	}
-	return derived ?? baseEnv;
-}
-
-/** Apply extended global `harnessFlags` to unset slots of `targetEnv` (explicit env always wins). */
-export function applyExtendedGlobalHarnessFlagsToEnv(
-	raw: unknown,
-	targetEnv: NodeJS.ProcessEnv = process.env,
-): readonly string[] {
-	const parsed = parseExtendedHarnessFlagsSettings(raw);
-	const applied: string[] = [];
-	for (const spec of EXTENDED_HARNESS_FLAG_SPECS) {
-		if (hasExplicitEnv(targetEnv, spec.envVar)) continue;
-		const serialized = serializeExtendedValue(spec, parsed[spec.key]);
-		if (serialized === undefined) continue;
-		targetEnv[spec.envVar] = serialized;
-		applied.push(spec.envVar);
-	}
-	return applied;
 }
 
 export const PARETO_BUNDLE_SUB_ENV_VARS: ReadonlySet<string> = new Set([
@@ -233,7 +178,68 @@ export const PARETO_BUNDLE_SUB_ENV_VARS: ReadonlySet<string> = new Set([
 	"OMK_WORKTREE_RACE",
 ]);
 
-/** Resolve effective opt-in value and provenance, expanding `OMK_PARETO_HARNESS=1` across unset sub-flags. */
+export const HARNESS_V32_BUNDLE_SUB_ENV_VARS: ReadonlySet<string> = new Set([
+	"OMK_BASH_READONLY_CLAIMS",
+	"OMK_L1_AFTER_EDIT",
+	"OMK_GOAL_CRITIC",
+	"OMK_WPL_TOOL_GUARD",
+	"OMK_REPO_MAP",
+	"OMK_CONTEXT_FOLDING",
+	"OMK_HASHLINE_EDIT",
+]);
+
+function serializeConfiguredFlag(spec: AnyHarnessFlagSpec, rawMap: Record<string, unknown>): string | undefined {
+	const value = rawMap[spec.key];
+	if (
+		value === false &&
+		((rawMap.paretoHarness === true && PARETO_BUNDLE_SUB_ENV_VARS.has(spec.envVar)) ||
+			(rawMap.harnessV32 === true && HARNESS_V32_BUNDLE_SUB_ENV_VARS.has(spec.envVar)))
+	) {
+		return "0";
+	}
+	return serializeFlagValue(spec, value);
+}
+
+/** Pure derived env view applying extended global `harnessFlags` without mutating `baseEnv`. */
+export function resolveExtendedHarnessFlagEnv(
+	raw: unknown,
+	baseEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+	const rawMap = parseExtendedHarnessFlagsSettings(raw) as Record<string, unknown>;
+	let derived: NodeJS.ProcessEnv | undefined;
+	for (const spec of EXTENDED_HARNESS_FLAG_SPECS) {
+		if (hasExplicitEnv(baseEnv, spec.envVar)) continue;
+		const serialized = serializeConfiguredFlag(spec, rawMap);
+		if (serialized === undefined) continue;
+		derived ??= { ...baseEnv };
+		derived[spec.envVar] = serialized;
+	}
+	return derived ?? baseEnv;
+}
+
+/** Apply extended global `harnessFlags` to unset slots of `targetEnv` (explicit env always wins). */
+export function applyExtendedGlobalHarnessFlagsToEnv(
+	raw: unknown,
+	targetEnv: NodeJS.ProcessEnv = process.env,
+): readonly string[] {
+	const rawMap = parseExtendedHarnessFlagsSettings(raw) as Record<string, unknown>;
+	const applied: string[] = [];
+	for (const spec of EXTENDED_HARNESS_FLAG_SPECS) {
+		if (hasExplicitEnv(targetEnv, spec.envVar)) continue;
+		const serialized = serializeConfiguredFlag(spec, rawMap);
+		if (serialized === undefined) continue;
+		targetEnv[spec.envVar] = serialized;
+		applied.push(spec.envVar);
+	}
+	return applied;
+}
+
+const BUNDLE_EXPANSIONS: readonly (readonly [string, ReadonlySet<string>])[] = [
+	["OMK_PARETO_HARNESS", PARETO_BUNDLE_SUB_ENV_VARS],
+	["OMK_HARNESS_V32", HARNESS_V32_BUNDLE_SUB_ENV_VARS],
+];
+
+/** Resolve effective opt-in value and provenance, expanding `OMK_PARETO_HARNESS=1` and `OMK_HARNESS_V32=1` across unset sub-flags. */
 export function resolveEffectiveOptInFlag(
 	envVar: string,
 	env: NodeJS.ProcessEnv,
@@ -243,12 +249,12 @@ export function resolveEffectiveOptInFlag(
 	if (envRaw) return { effectiveValue: envRaw, source: "env" };
 	const globalVal = configuredGlobal.get(envVar) ?? null;
 	if (globalVal !== null) return { effectiveValue: globalVal, source: "global-settings" };
-	if (PARETO_BUNDLE_SUB_ENV_VARS.has(envVar)) {
-		const bundleEnv = env.OMK_PARETO_HARNESS?.trim();
+	for (const [bundleVar, subVars] of BUNDLE_EXPANSIONS) {
+		if (!subVars.has(envVar)) continue;
+		const bundleEnv = env[bundleVar]?.trim();
 		if (bundleEnv === "1") return { effectiveValue: "1", source: "env" };
-		if (!bundleEnv && configuredGlobal.get("OMK_PARETO_HARNESS") === "1") {
+		if (!bundleEnv && configuredGlobal.get(bundleVar) === "1")
 			return { effectiveValue: "1", source: "global-settings" };
-		}
 	}
 	return { effectiveValue: null, source: "default" };
 }
@@ -261,7 +267,7 @@ export function resolveConfiguredGlobalHarnessFlagValues(raw: unknown): Readonly
 	};
 	const values = new Map<string, string>();
 	for (const spec of ALL_HARNESS_FLAG_SPECS) {
-		const serialized = serializeAnyValue(spec, merged);
+		const serialized = serializeConfiguredFlag(spec, merged);
 		if (serialized !== undefined) values.set(spec.envVar, serialized);
 	}
 	return values;

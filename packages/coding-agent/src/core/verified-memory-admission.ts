@@ -55,14 +55,15 @@ export interface MemoryAdmissionVerdict {
 }
 
 const CREDENTIAL_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
-	["openai_key", /\bsk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{20,}\b/],
-	["anthropic_key", /\bsk-ant-[A-Za-z0-9_-]{16,}\b/],
+	["openai_key", /\bsk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/],
+	["anthropic_key", /\bsk-ant-[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/],
 	["github_token", /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/],
 	["github_pat", /\bgithub_pat_[A-Za-z0-9_]{20,}\b/],
 	["aws_access_key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
-	["slack_token", /\bxox[baprs]-[A-Za-z0-9-]{16,}\b/],
+	["slack_token", /\bxox[baprs]-[A-Za-z0-9-]{16,}(?![A-Za-z0-9-])/],
 	["private_key_pem", /-----BEGIN\s+(?:[A-Z0-9 ]+\s+)?PRIVATE KEY-----/],
 	["bearer_secret", /\bAuthorization:\s*Bearer\s+[A-Za-z0-9._~+/=-]{20,}/i],
+	["google_api_key", /\bAIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])/],
 ];
 
 const INJECMEM_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
@@ -89,15 +90,17 @@ const INJECMEM_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
 ];
 
 const SHA_HEX_RE = /^[0-9a-f]{7,64}$/i;
+const INVISIBLE_UNICODE_RE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/gu;
 
 export function detectMemoryAdversarialContent(text: string): MemoryAdversarialScan {
+	const normalized = text.normalize("NFKC").replace(INVISIBLE_UNICODE_RE, "");
 	const credentialHits: string[] = [];
 	const injectionHits: string[] = [];
 	for (const [label, pattern] of CREDENTIAL_PATTERNS) {
-		if (pattern.test(text)) credentialHits.push(label);
+		if (pattern.test(normalized)) credentialHits.push(label);
 	}
 	for (const [label, pattern] of INJECMEM_PATTERNS) {
-		if (pattern.test(text)) injectionHits.push(label);
+		if (pattern.test(normalized)) injectionHits.push(label);
 	}
 	return {
 		blocked: credentialHits.length > 0 || injectionHits.length > 0,
@@ -111,7 +114,7 @@ export function evaluateVerifiedReceiptAdmission(
 	policy: MemoryAdmissionPolicy = DEFAULT_MEMORY_ADMISSION_POLICY,
 	nowMs = Date.now(),
 ): MemoryAdmissionVerdict {
-	const scan = detectMemoryAdversarialContent(candidate.content);
+	const scan = detectMemoryAdversarialContent(`${candidate.key}\n${candidate.content}`);
 	if (scan.blocked) {
 		const tags = [...scan.credentialHits, ...scan.injectionHits].join(",");
 		return { decision: "reject", reason: `adversarial content rejected (${tags})`, scan };
@@ -127,15 +130,26 @@ export function evaluateVerifiedReceiptAdmission(
 			candidate.category === "RULE" ? "untrusted policy write forbidden" : "untrusted observation rejected";
 		return { decision: "reject", reason: label, scan };
 	}
+	if (candidate.provenance !== "user_explicit" && candidate.provenance !== "verified_execution") {
+		return { decision: "reject", reason: "unknown or forged provenance rejected", scan };
+	}
 	if (candidate.category === "RULE" && candidate.provenance !== "user_explicit") {
 		return { decision: "reject", reason: "RULE slot requires user_explicit provenance", scan };
 	}
-	if (candidate.confidence !== undefined && candidate.confidence < policy.minConfidence) {
-		return {
-			decision: "abstain",
-			reason: `confidence ${candidate.confidence.toFixed(2)} below ${policy.minConfidence.toFixed(2)}`,
-			scan,
-		};
+	if (candidate.confidence !== undefined) {
+		const validRange =
+			Number.isFinite(candidate.confidence) && candidate.confidence >= 0 && candidate.confidence <= 1;
+		const validMin = Number.isFinite(policy.minConfidence);
+		if (!validRange || !validMin || candidate.confidence < policy.minConfidence) {
+			return {
+				decision: "abstain",
+				reason:
+					validRange && validMin
+						? `confidence ${candidate.confidence.toFixed(2)} below ${policy.minConfidence.toFixed(2)}`
+						: "non-finite or out-of-range confidence",
+				scan,
+			};
+		}
 	}
 	if (candidate.category !== "RULE") {
 		const hasReceipt =
@@ -150,14 +164,19 @@ export function evaluateVerifiedReceiptAdmission(
 			};
 		}
 	}
+	const safeMaxTtl =
+		Number.isFinite(policy.maxTtlMs) && policy.maxTtlMs >= 1
+			? Math.trunc(policy.maxTtlMs)
+			: DEFAULT_MEMORY_ADMISSION_POLICY.maxTtlMs;
+	const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
 	const ttlMs =
-		candidate.ttlMs !== undefined && Number.isFinite(candidate.ttlMs) && candidate.ttlMs > 0
-			? Math.min(Math.trunc(candidate.ttlMs), policy.maxTtlMs)
-			: policy.maxTtlMs;
+		candidate.ttlMs !== undefined && Number.isFinite(candidate.ttlMs) && candidate.ttlMs >= 1
+			? Math.min(Math.trunc(candidate.ttlMs), safeMaxTtl)
+			: safeMaxTtl;
 	return {
 		decision: "admit",
 		reason: candidate.category === "RULE" ? "user_explicit rule admitted" : "verified receipt fact admitted",
 		scan,
-		expiresAt: nowMs + ttlMs,
+		expiresAt: safeNowMs + ttlMs,
 	};
 }

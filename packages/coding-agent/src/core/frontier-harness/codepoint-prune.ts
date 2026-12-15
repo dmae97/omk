@@ -51,6 +51,19 @@ export function pruneToolResultByCodePoints(
 	message: ToolResultMessage,
 	config: CodePointPruneConfig,
 ): { readonly message: ToolResultMessage; readonly savedCodePoints: number } {
+	if (
+		!Number.isFinite(config.minCodePoints) ||
+		!Number.isFinite(config.headCodePoints) ||
+		!Number.isFinite(config.tailCodePoints) ||
+		config.minCodePoints < 0 ||
+		config.headCodePoints < 0 ||
+		config.tailCodePoints < 0
+	) {
+		return { message, savedCodePoints: 0 };
+	}
+	const minCodePoints = Math.floor(config.minCodePoints);
+	const headCodePoints = Math.floor(config.headCodePoints);
+	const tailCodePoints = Math.floor(config.tailCodePoints);
 	const blockCounts: number[] = [];
 	let total = 0;
 	for (const block of message.content) {
@@ -62,11 +75,12 @@ export function pruneToolResultByCodePoints(
 			blockCounts.push(0);
 		}
 	}
-	if (total <= config.minCodePoints) {
+	const kept = headCodePoints + tailCodePoints + countCodePoints(config.marker);
+	if (total <= minCodePoints || kept >= total) {
 		return { message, savedCodePoints: 0 };
 	}
 
-	const tailStart = Math.max(config.headCodePoints, total - config.tailCodePoints);
+	const tailStart = Math.max(headCodePoints, total - tailCodePoints);
 	let offset = 0;
 	let marked = false;
 	const content = message.content.map((block, index) => {
@@ -76,13 +90,13 @@ export function pruneToolResultByCodePoints(
 		const blockEnd = offset + len;
 		offset = blockEnd;
 
-		if (blockEnd <= config.headCodePoints || blockStart >= tailStart) {
+		if (blockEnd <= headCodePoints || blockStart >= tailStart) {
 			return block;
 		}
 
 		let text = "";
-		if (blockStart < config.headCodePoints) {
-			const headEndIdx = utf16OffsetAfterCodePoints(block.text, config.headCodePoints - blockStart);
+		if (blockStart < headCodePoints) {
+			const headEndIdx = utf16OffsetAfterCodePoints(block.text, headCodePoints - blockStart);
 			text += block.text.slice(0, headEndIdx);
 		}
 		if (!marked) {
@@ -96,6 +110,5 @@ export function pruneToolResultByCodePoints(
 		return { ...block, text };
 	});
 
-	const kept = config.headCodePoints + config.tailCodePoints + countCodePoints(config.marker);
 	return { message: { ...message, content }, savedCodePoints: Math.max(0, total - kept) };
 }

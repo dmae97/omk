@@ -2,7 +2,7 @@
   "schema": "omk.google-tools-request.v1",
   "source": {
     "scripts/fixtures/google-tools-recorder.ts": "ba93277fb7c700ce7ad41d8251fdbcf544585731a4af8546425f66c715e2659b",
-    "packages/ai/src/providers/google.ts": "58a2033705b558ed1c60307b81e8282a6beceb79ceaa71b8e48b49ed4f6c6546",
+    "packages/ai/src/providers/google.ts": "4fca2d4a9a85c59b1356cdaa682352fa8c0f4d0cf4a1f7e6d348ad48fc2bdb09",
     "packages/ai/src/providers/google-shared.ts": "d20e9bfde1d51e334db916951cd801a389dec7d2dfd480464b25fafc56c61e32",
     "packages/ai/src/providers/transform-messages.ts": "f60d2e3c7db909eb9d80d6b670bf0d7fed8aa318aac026d06f4f8a625f9a5610",
     "packages/ai/src/utils/sanitize-unicode.ts": "5749c2cf0819a900e6d84f66e989562bdf4f6bb5fb45958a82b2192f73448bde",

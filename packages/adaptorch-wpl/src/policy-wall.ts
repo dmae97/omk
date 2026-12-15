@@ -59,7 +59,7 @@ export interface FastWallResult {
 	diffPaths: string[];
 }
 
-/** Parse changed file paths from a unified diff text. */
+/** Parse changed file paths from a unified diff text (additions, modifications, deletions, renames). */
 export function parseDiffPaths(diffText: string | undefined): string[] {
 	if (diffText === undefined || diffText.trim() === "") {
 		return [];
@@ -67,10 +67,13 @@ export function parseDiffPaths(diffText: string | undefined): string[] {
 	const paths = new Set<string>();
 	const lines = diffText.split(/\r?\n/);
 	for (const line of lines) {
-		if (line.startsWith("+++ ")) {
+		if (line.startsWith("+++ ") || line.startsWith("--- ")) {
 			const raw = line.slice(4).trim();
 			if (raw === "/dev/null") continue;
-			const path = raw.startsWith("b/") ? raw.slice(2) : raw;
+			const path = raw.startsWith("b/") || raw.startsWith("a/") ? raw.slice(2) : raw;
+			if (path.length > 0) paths.add(path);
+		} else if (line.startsWith("rename from ") || line.startsWith("rename to ")) {
+			const path = line.slice(line.startsWith("rename from ") ? 12 : 10).trim();
 			if (path.length > 0) paths.add(path);
 		}
 	}
@@ -81,11 +84,21 @@ function normalizePathForMatch(path: string): string {
 	return path.replace(/\\/g, "/");
 }
 
+function canonicalSafeRelativePath(path: string): string | null {
+	if (path.includes("\0")) return null;
+	const raw = normalizePathForMatch(path);
+	if (raw.startsWith("/") || /^[A-Za-z]:/.test(raw)) return null;
+	const segments = raw.split("/").filter((s) => s.length > 0 && s !== ".");
+	if (segments.includes("..")) return null;
+	return segments.join("/");
+}
+
 /**
  * Simple glob: double-star suffix patterns and directory prefix rules.
  */
 export function pathMatchesApprovedScope(filePath: string, approvedWriteScope: string[]): boolean {
-	const normalized = normalizePathForMatch(filePath);
+	const normalized = canonicalSafeRelativePath(filePath);
+	if (normalized === null) return false;
 	for (const pattern of approvedWriteScope) {
 		const p = normalizePathForMatch(pattern.trim());
 		if (p.length === 0) continue;

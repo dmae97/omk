@@ -25,6 +25,9 @@ export interface SignWallReceiptInput {
  * Sign the composite hash of a verification digest. Caller must not log `secret`.
  */
 export function signWallReceipt(input: SignWallReceiptInput): SignedWallReceipt {
+	if (typeof input.secret !== "string" || input.secret.length === 0) {
+		throw new Error("Receipt signing secret must be a non-empty string");
+	}
 	const signedAt = input.signedAt ?? new Date().toISOString();
 	const material = [input.wallVersion, input.digest.compositeHash, signedAt].join("|");
 	const signature = createHmac("sha256", input.secret).update(material, "utf8").digest("hex");
@@ -44,6 +47,9 @@ export interface VerifyWallReceiptInput {
 
 /** Constant-time verify when lengths match. */
 export function verifyWallReceipt(input: VerifyWallReceiptInput): boolean {
+	if (typeof input.secret !== "string" || input.secret.length === 0) return false;
+	if (input.signed.algorithm !== "hmac-sha256-hex") return false;
+	if (typeof input.signed.signature !== "string" || input.signed.signature.length === 0) return false;
 	const material = [input.signed.wallVersion, input.signed.digestCompositeHash, input.signed.signedAt].join("|");
 	const expected = createHmac("sha256", input.secret).update(material, "utf8").digest("hex");
 	const a = Buffer.from(expected, "utf8");

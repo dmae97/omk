@@ -611,3 +611,10 @@ export * from "./core/subagent-coupling-gate.ts";
 export * from "./core/tool-morphing/index.ts";
 export * from "./core/worktree-race.ts";
 export * from "./modes/interactive/tui-ide-plugin.ts";
+// Harness v3.3 opt-in algorithms (RepoMap PageRank, Context Folding, Hashline Edit)
+export * from "./core/context-folding.ts";
+export * from "./core/context-folding-extension.ts";
+export * from "./core/hashline-edit.ts";
+export * from "./core/hashline-edit-extension.ts";
+export * from "./core/repo-map-extension.ts";
+export * from "./core/repo-map-pagerank.ts";

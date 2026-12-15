@@ -66,8 +66,8 @@ export class ReadDedupCache {
 	private readonly entries = new Map<string, ReadDedupEntry>();
 
 	constructor(cap = READ_DEDUP_CAP, minBytes = READ_DEDUP_MIN_BYTES) {
-		this.cap = Math.max(0, cap);
-		this.minBytes = minBytes;
+		this.cap = Number.isFinite(cap) ? Math.max(0, Math.trunc(cap)) : READ_DEDUP_CAP;
+		this.minBytes = Number.isFinite(minBytes) ? Math.max(0, Math.trunc(minBytes)) : READ_DEDUP_MIN_BYTES;
 	}
 
 	get size(): number {
@@ -125,11 +125,15 @@ export class ReadDedupCache {
 			return { kind: "reprint" };
 		}
 
-		existing.stubbedOnce = true;
-		this.touch(key, existing);
 		const sha256Prefix = sha256.slice(0, 12);
 		const text = `[Unchanged since prior read in this session: ${input.displayPath} lines ${input.startLine}-${input.endLine} (${outputBytes} bytes, sha256 ${sha256Prefix}). Content already in context; call read again with the same range if you need it reprinted.]`;
-		const savedBytes = Math.max(0, outputBytes - Buffer.byteLength(text, "utf-8"));
+		const stubBytes = Buffer.byteLength(text, "utf-8");
+		if (stubBytes >= outputBytes) {
+			return { kind: "miss" };
+		}
+		existing.stubbedOnce = true;
+		this.touch(key, existing);
+		const savedBytes = outputBytes - stubBytes;
 		return { kind: "stub", text, savedBytes, sha256Prefix };
 	}
 }

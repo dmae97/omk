@@ -3,7 +3,7 @@
   "source": {
     "scripts/fixtures/catalog-recorder.ts": "9f4bdd03305282699b57fefaef9811eea8a7dfdf639d91552dbd54131e74b1ee",
     "packages/ai/src/models.generated.ts": "533e74fe70b6322baefc0b06c38010319506c9171818ccfa7fcadacf339a1365",
-    "packages/ai/src/models.ts": "788e34c7cf8b5976fbe46ff5f3f8e8e8b854672214d7ff476e0115d62d52cc7e",
+    "packages/ai/src/models.ts": "b2d35e51db3b117f796fe04a8e814d355e69ea2963bb1f51bf09fa1ed570778f",
     "packages/ai/src/providers/grok-thinking.ts": "f4bc6166052f27deca753c134074125d36b183af0b66bd8b77fc6990fdd1fca2",
     "packages/coding-agent/src/core/model-registry.ts": "6d415e392e1dd74ef33e681cbfeaa53709852e2b0fb6e9dbb71f97f08aa658e7",
     "packages/coding-agent/src/core/model-registry-schema.ts": "cc63f02dddf2a7835ed0971533e8b60e6a337bb0646cffeda321cd24a199ac4b",

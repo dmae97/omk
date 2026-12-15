@@ -181,12 +181,15 @@ export function createGoalCriticGate(
 			};
 
 			const ownOverride = acceptance as { complete: GoalAcceptance["complete"] };
+			const hadOwnComplete = Object.hasOwn(acceptance, "complete");
+			const previousOwnComplete = ownOverride.complete;
 			ownOverride.complete = scopedComplete;
 			try {
 				return await settle();
 			} finally {
-				// Restore prototype method cleanly so no instance override lingers outside settled runs.
-				delete (acceptance as { complete?: GoalAcceptance["complete"] }).complete;
+				// Restore prior own property or prototype method cleanly so no override lingers.
+				if (hadOwnComplete) ownOverride.complete = previousOwnComplete;
+				else delete (acceptance as { complete?: GoalAcceptance["complete"] }).complete;
 			}
 		},
 	};

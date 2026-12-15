@@ -23,6 +23,10 @@ import {
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 import type { BuildMiddleware, DocumentType, MetadataBearer } from "@smithy/types";
 import { calculateCost } from "../models.ts";
+import { parseBedrockUsage } from "../usage-share.ts";
+
+export { parseBedrockUsage };
+
 import type {
 	Api,
 	AssistantMessage,
@@ -468,11 +472,7 @@ function handleMetadata(
 	output: AssistantMessage,
 ): void {
 	if (event.usage) {
-		output.usage.input = event.usage.inputTokens || 0;
-		output.usage.output = event.usage.outputTokens || 0;
-		output.usage.cacheRead = event.usage.cacheReadInputTokens || 0;
-		output.usage.cacheWrite = event.usage.cacheWriteInputTokens || 0;
-		output.usage.totalTokens = event.usage.totalTokens || output.usage.input + output.usage.output;
+		Object.assign(output.usage, parseBedrockUsage(event.usage));
 		calculateCost(model, output.usage);
 	}
 }

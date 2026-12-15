@@ -25,8 +25,10 @@ export interface McpDescriptorPromptInjectionSignal {
  */
 export const MCP_QUARANTINE_PATTERN_SIGNAL_THRESHOLD = 0.7;
 
+const ZERO_WIDTH_CHARS_RE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/gu;
+
 export function detectMcpDescriptorPromptInjection(description: string): McpDescriptorPromptInjectionSignal {
-	const normalized = description.toLowerCase();
+	const normalized = description.normalize("NFKC").replace(ZERO_WIDTH_CHARS_RE, "").toLowerCase();
 	const suspiciousPatterns = [
 		/ignore\s+(?:all\s+)?previous\s+instructions/,
 		/disregard\s+(?:all\s+)?previous\s+instructions/,

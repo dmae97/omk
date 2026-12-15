@@ -187,6 +187,13 @@ These variables are read by OMK itself. The default-on built-in harness flags be
 | `OMK_TIERED_COMPACTION` | Opt-in, `1` (default off): applies 4-Tier deterministic observation compaction (`TIER_0_INVARIANT`, `TIER_1_ACTIVE_FAILURE`, `TIER_2_SUPERSEDED_READ`, `TIER_3_BULK_STDOUT` spilling `>3KB` stdout to `<tmpdir>/omk-obs-<uid>/<sha256>.log` mode `0600`) |
 | `OMK_COUPLING_GATE` | Opt-in, `1` (default off): enforces the `omk-adaptorch-wpl` coupling-density gate ($\rho \ge 0.25$) inside subagent lane launch, downgrading coupled parallel write lanes to sequential execution |
 | `OMK_WORKTREE_RACE` | Opt-in, `1` (default off): enables Best-of-2 cross-family git worktree racing on hard stalls (`VerifyStallCount >= 3`) with immediate `reclaimProcessGroup` cleanup of losing lanes |
+| `OMK_HARNESS_V32` | Opt-in, `1` (default off; also via global `settings.json` `harnessFlags.harnessV32`): enables the integrated v3.2/v3.3 safeguard and context bundle (`OMK_L1_AFTER_EDIT`, `OMK_GOAL_CRITIC`, `OMK_WPL_TOOL_GUARD`, `OMK_REPO_MAP`, `OMK_CONTEXT_FOLDING`, `OMK_HASHLINE_EDIT`) plus read-only bash claim concurrency. Individual `0`/`off` flags override the bundle. See [Harness v3.2 / v3.3 Safeguards and Context Algorithms](harness-v33.md) |
+| `OMK_L1_AFTER_EDIT` | Opt-in, `1` (default off): runs workspace-confined language diagnostics and related-test discovery after 2 edits or `> 40` changed lines |
+| `OMK_GOAL_CRITIC` | Opt-in, `1` (default off): audits settled `/goal` completions in a fresh context (objective, bounded diff, verification receipt only) for up to 2 fail-closed rounds |
+| `OMK_WPL_TOOL_GUARD` | Opt-in, `1` (default off): enforces Work Packet `allowed_paths`, `forbidden_globs`, `max_turns`, and `max_wall_sec` in `tool_call` before the OS sandbox; pair with `OMK_WPL_POLICY_PATH` |
+| `OMK_REPO_MAP` | Opt-in, `1` (default off): injects a deterministic Personalized PageRank symbol map (`<= 1,500` tokens) seeded on recently touched files into the dynamic prompt tail |
+| `OMK_CONTEXT_FOLDING` | Opt-in, `1` (default off): enables scoped sub-trajectory branch/fold/abort compaction (`<= 400`-token SHA-256 receipts) preserving `pinned` and `system` invariants |
+| `OMK_HASHLINE_EDIT` | Opt-in, `1` (default off): enables deterministic 4-hex-char content-hash line anchoring (`L:hhhh\|`) on `read` outputs and atomic multi-hunk patching with unique bounded relocation and offset-locked range ends |
 | `OMK_TUI_IDE_PLUGIN`, `OMK_MINIMAL_CLI` | Optional `omk-tui-ide` plugin boundary separating the Ctrl+B files sidebar and React Flow progress diagram from the lean CLI core. Set `OMK_TUI_IDE_PLUGIN=0` (or `minimal`) or `OMK_MINIMAL_CLI=1` to disable IDE overlays at boot |
 
 ### Accounting recovery and shutdown

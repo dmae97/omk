@@ -77,7 +77,10 @@ export interface HeadTailResult {
 
 /** Spec 113: head + marker + tail within maxBytes / maxLines (marker counted inside the budget). */
 export function buildHeadTail(input: HeadTailInput): HeadTailResult {
-	const { totalLines, totalBytes, maxLines, maxBytes } = input;
+	const totalLines = Number.isFinite(input.totalLines) ? Math.max(0, Math.trunc(input.totalLines)) : 0;
+	const totalBytes = Number.isFinite(input.totalBytes) ? Math.max(0, Math.trunc(input.totalBytes)) : 0;
+	const maxLines = Number.isFinite(input.maxLines) ? Math.max(1, Math.trunc(input.maxLines)) : 1;
+	const maxBytes = Number.isFinite(input.maxBytes) ? Math.max(0, Math.trunc(input.maxBytes)) : 0;
 	const snapshotText = input.tailText;
 	let markerBytes = 0;
 	let result: HeadTailResult | undefined;
@@ -85,10 +88,10 @@ export function buildHeadTail(input: HeadTailInput): HeadTailResult {
 		const headBudget = Math.max(0, Math.floor((maxBytes - markerBytes) / 2));
 		const candidate = truncateStringToBytesFromStart(input.headText, headBudget);
 		const lastNewline = candidate.lastIndexOf("\n");
-		const headPartial = lastNewline === -1;
-		const head = headPartial ? candidate : candidate.slice(0, lastNewline + 1);
+		const headPartial = candidate.length > 0 && lastNewline === -1;
+		const head = headPartial ? candidate : lastNewline === -1 ? "" : candidate.slice(0, lastNewline + 1);
 		const headBytes = byteLength(head);
-		const headLines = headPartial ? 1 : countNewlines(head);
+		const headLines = head.length === 0 ? 0 : headPartial ? 1 : countNewlines(head);
 		const tailBudget = Math.max(0, maxBytes - markerBytes - headBytes - (headPartial ? 1 : 0));
 		const tailTruncation = truncateTail(snapshotText, {
 			maxLines: Math.max(0, maxLines - 1 - headLines),
@@ -118,7 +121,8 @@ export function buildHeadTail(input: HeadTailInput): HeadTailResult {
 			? `Full output: ${input.fullOutputPath} (use read with offset/limit to see the middle)`
 			: "Full output could not be saved.";
 		const marker = `[... omitted ${omittedLines} lines (${formatSize(omittedBytes)}) of ${totalLines} lines (${formatSize(totalBytes)}) ${where}. ${saved} ...]`;
-		const content = `${head}${headPartial ? "\n" : ""}${marker}\n${tail}`;
+		const headPrefix = head.length > 0 ? `${head}${headPartial ? "\n" : ""}` : "";
+		const content = tail.length > 0 ? `${headPrefix}${marker}\n${tail}` : `${headPrefix}${marker}`;
 		result = {
 			content,
 			outputLines: headLines + 1 + tailLineCount,

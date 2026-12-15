@@ -2,6 +2,7 @@ import { MODELS } from "./models.generated.ts";
 import { supportsAdaptiveThinking } from "./providers/bedrock-thinking.ts";
 import { applyGrokThinking } from "./providers/grok-thinking.ts";
 import type { Api, KnownProvider, Model, ModelPricingStatus, ModelThinkingLevel, Usage, UsageCost } from "./types.ts";
+import { nonNegativeTokenCount } from "./usage-share.ts";
 
 const modelRegistry: Map<string, Map<string, Model<Api>>> = new Map();
 
@@ -91,12 +92,16 @@ export function calculateCost<TApi extends Api>(model: Model<TApi>, usage: Usage
 		usage.cost.total = 0;
 		return usage.cost;
 	}
-	// Anthropic charges 2x base input for 1h cache writes.
-	const longWrite = usage.cacheWrite1h ?? 0;
-	const shortWrite = usage.cacheWrite - longWrite;
-	usage.cost.input = (model.cost.input / 1000000) * usage.input;
-	usage.cost.output = (model.cost.output / 1000000) * usage.output;
-	usage.cost.cacheRead = (model.cost.cacheRead / 1000000) * usage.cacheRead;
+	// Anthropic charges 2x base input for 1h cache writes; clamp 1h subset to total cacheWrite.
+	const inputTokens = nonNegativeTokenCount(usage.input);
+	const outputTokens = nonNegativeTokenCount(usage.output);
+	const cacheReadTokens = nonNegativeTokenCount(usage.cacheRead);
+	const cacheWriteTokens = nonNegativeTokenCount(usage.cacheWrite);
+	const longWrite = Math.min(cacheWriteTokens, nonNegativeTokenCount(usage.cacheWrite1h));
+	const shortWrite = cacheWriteTokens - longWrite;
+	usage.cost.input = (model.cost.input / 1000000) * inputTokens;
+	usage.cost.output = (model.cost.output / 1000000) * outputTokens;
+	usage.cost.cacheRead = (model.cost.cacheRead / 1000000) * cacheReadTokens;
 	usage.cost.cacheWrite = (model.cost.cacheWrite * shortWrite + model.cost.input * 2 * longWrite) / 1000000;
 	usage.cost.total = usage.cost.input + usage.cost.output + usage.cost.cacheRead + usage.cost.cacheWrite;
 	return usage.cost;

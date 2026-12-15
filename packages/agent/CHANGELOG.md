@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.1.3] - 2026-12-15
+
+### Fixed
+
+- Hardened read-only bash claim classification in `readonly-bash-claim.ts` with regression coverage in `readonly-bash-hardening.test.ts`.
+
 ## [3.1.2] - 2026-12-14
 
 ### Changed

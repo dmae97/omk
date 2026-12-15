@@ -36,11 +36,15 @@ export interface WorkPacketGuardVerdict {
 }
 
 function normalizePosix(raw: string): string {
-	const slashed = raw.replace(/\\/g, "/").replace(/^\.\//, "");
-	return slashed.replace(/\/+/g, "/").replace(/\/$/, "");
+	const parts = raw
+		.replace(/\\/g, "/")
+		.split("/")
+		.filter((seg) => seg.length > 0 && seg !== ".");
+	return parts.join("/");
 }
 
 function hasTraversal(raw: string): boolean {
+	if (raw.includes("\0")) return true;
 	const normalized = raw.replace(/\\/g, "/");
 	return normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized) || normalized.split("/").includes("..");
 }
@@ -86,19 +90,41 @@ export function evaluateWorkPacketPreToolGuard(
 	policy: WorkPacketScopePolicy,
 	request: WorkPacketGuardRequest,
 ): WorkPacketGuardVerdict {
-	if (policy.max_turns !== undefined && policy.max_turns >= 0 && request.turnsElapsed >= policy.max_turns) {
+	if (!Number.isFinite(request.turnsElapsed) || request.turnsElapsed < 0) {
 		return {
 			allowed: false,
 			violation: "max_turns_exceeded",
-			reason: `Work Packet turn budget exhausted (${request.turnsElapsed}/${policy.max_turns}) before ${request.toolName}.`,
+			reason: `Work Packet turn telemetry invalid (${String(request.turnsElapsed)}) before ${request.toolName}.`,
 		};
 	}
-	if (policy.max_wall_sec !== undefined && policy.max_wall_sec >= 0 && request.wallSecElapsed >= policy.max_wall_sec) {
+	if (policy.max_turns !== undefined) {
+		if (!Number.isFinite(policy.max_turns) || policy.max_turns < 0 || request.turnsElapsed >= policy.max_turns) {
+			return {
+				allowed: false,
+				violation: "max_turns_exceeded",
+				reason: `Work Packet turn budget exhausted (${request.turnsElapsed}/${policy.max_turns}) before ${request.toolName}.`,
+			};
+		}
+	}
+	if (!Number.isFinite(request.wallSecElapsed) || request.wallSecElapsed < 0) {
 		return {
 			allowed: false,
 			violation: "max_wall_sec_exceeded",
-			reason: `Work Packet wall-clock budget exhausted (${Math.round(request.wallSecElapsed)}s/${policy.max_wall_sec}s) before ${request.toolName}.`,
+			reason: `Work Packet wall-clock telemetry invalid (${String(request.wallSecElapsed)}) before ${request.toolName}.`,
 		};
+	}
+	if (policy.max_wall_sec !== undefined) {
+		if (
+			!Number.isFinite(policy.max_wall_sec) ||
+			policy.max_wall_sec < 0 ||
+			request.wallSecElapsed >= policy.max_wall_sec
+		) {
+			return {
+				allowed: false,
+				violation: "max_wall_sec_exceeded",
+				reason: `Work Packet wall-clock budget exhausted (${Math.round(request.wallSecElapsed)}s/${policy.max_wall_sec}s) before ${request.toolName}.`,
+			};
+		}
 	}
 
 	const forbidden = policy.forbidden_globs ?? [];

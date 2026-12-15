@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.1.3] - 2026-12-15
+
+### Fixed
+
+- Sanitized negative/`NaN` provider usage counts across Anthropic, OpenAI Responses (with component-sum `totalTokens` fallback), Google/Vertex, Bedrock, and `calculateCost`, clamped `cacheWrite1h <= cacheWrite` with safe-`u64` validation in both Node and Rust `native/omk-providers` reducers, and added `WeakSet` circular-reference guards to `tool-schema.ts`.
+
 ## [3.1.2] - 2026-12-14
 
 ### Changed

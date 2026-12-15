@@ -3,11 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { isTieredCompactionEnabled } from "../src/core/compaction/tiered-observation-compaction.ts";
+import { isContextFoldingEnabled } from "../src/core/context-folding.ts";
 import { isCore4LazySchemaEnabled } from "../src/core/core4-lazy-schema.ts";
 import { resolveDeliverableGuardMode } from "../src/core/deliverable-guard.ts";
 import { isEditOscillationGuardEnabled } from "../src/core/edit-oscillation-guard.ts";
 import { resolveFinishCheckExtraTurn, resolveFinishCheckReverify } from "../src/core/finish-check.ts";
 import { goalResumePreflightEnabled } from "../src/core/goal-resume-preflight.ts";
+import { isGoalCriticEnabled } from "../src/core/goal-verify/independent-critic.ts";
 import { isGoalAstAuditEnabled, isGoalTwoStageVerifyEnabled } from "../src/core/goal-verify/index.ts";
 import {
 	ALL_HARNESS_FLAG_SPECS,
@@ -19,7 +21,10 @@ import {
 } from "../src/core/harness-flag-extended.ts";
 import { collectOptInHarnessFlags } from "../src/core/harness-flag-snapshot.ts";
 import { isAutoEscalationEnabled } from "../src/core/harness-loop/index.ts";
+import { isHashlineEditEnabled } from "../src/core/hashline-edit.ts";
+import { isL1AfterEditEnabled } from "../src/core/l1-after-edit-trigger.ts";
 import { isProgressDiagramEnabled } from "../src/core/progress-diagram.ts";
+import { isRepoMapEnabled } from "../src/core/repo-map-pagerank.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
 import { isCouplingGateEnabled } from "../src/core/subagent-coupling-gate.ts";
 import { resolveTodoVerify } from "../src/core/todo-state.ts";
@@ -28,6 +33,7 @@ import { isCrossProviderHandoffEnabled, isToolMorphingEnabled } from "../src/cor
 import { isToolResultBudgetEnabled } from "../src/core/tool-result-budget.ts";
 import { isReadDedupEnabled } from "../src/core/tools/read-dedup.ts";
 import { isWorktreeRaceEnabled } from "../src/core/worktree-race.ts";
+import { isWplToolGuardEnabled } from "../src/core/wpl-pre-tool-guard-extension.ts";
 
 const tempDirs: string[] = [];
 
@@ -52,7 +58,7 @@ describe("Extended global harnessFlags settings", () => {
 		expect(resolveExtendedHarnessFlagEnv(undefined, baseEnv)).toBe(baseEnv);
 		expect(applyExtendedGlobalHarnessFlagsToEnv(undefined, baseEnv)).toEqual([]);
 		expect(Object.keys(baseEnv)).toEqual(["PATH"]);
-		expect(ALL_HARNESS_FLAG_SPECS).toHaveLength(32);
+		expect(ALL_HARNESS_FLAG_SPECS).toHaveLength(39);
 	});
 
 	it("activates all 21 extended opt-in flags from global settings.json and ignores project settings.json", () => {
@@ -82,6 +88,13 @@ describe("Extended global harnessFlags settings", () => {
 					tieredCompaction: true,
 					couplingGate: true,
 					worktreeRace: true,
+					harnessV32: true,
+					l1AfterEdit: true,
+					goalCritic: true,
+					wplToolGuard: true,
+					repoMap: true,
+					contextFolding: true,
+					hashlineEdit: true,
 				},
 			}),
 		);
@@ -120,6 +133,12 @@ describe("Extended global harnessFlags settings", () => {
 		expect(isTieredCompactionEnabled(env)).toBe(true);
 		expect(isCouplingGateEnabled(env)).toBe(true);
 		expect(isWorktreeRaceEnabled(env)).toBe(true);
+		expect(isL1AfterEditEnabled(env)).toBe(true);
+		expect(isGoalCriticEnabled(env)).toBe(true);
+		expect(isWplToolGuardEnabled(env)).toBe(true);
+		expect(isRepoMapEnabled(env)).toBe(true);
+		expect(isContextFoldingEnabled(env)).toBe(true);
+		expect(isHashlineEditEnabled(env)).toBe(true);
 
 		const activeSnapshot = collectOptInHarnessFlags(env);
 		for (const spec of EXTENDED_HARNESS_FLAG_SPECS) {

@@ -72,12 +72,20 @@ export interface ToolSchemaBudgetInput {
  */
 export function toolSchemaBudgetTokens(input: ToolSchemaBudgetInput): number {
 	const { settings, inputCeilingTokens } = input;
+	if (!Number.isFinite(inputCeilingTokens) || inputCeilingTokens <= 0) return 0;
 	const trigger = settings.enabled
 		? getCompactionHeadroomThreshold(input.contextWindow, settings, inputCeilingTokens)?.triggerTokens
 		: undefined;
 	const limit = Math.min(trigger ?? inputCeilingTokens, inputCeilingTokens);
-	const historyFloor = settings.keepRecentTokens + settings.reserveTokens;
-	return Math.max(0, limit - historyFloor - input.systemPromptTokens);
+	const keepRecent = Number.isFinite(settings.keepRecentTokens)
+		? Math.max(0, Math.floor(settings.keepRecentTokens))
+		: 0;
+	const reserve = Number.isFinite(settings.reserveTokens) ? Math.max(0, Math.floor(settings.reserveTokens)) : 0;
+	const systemPromptTokens = Number.isFinite(input.systemPromptTokens)
+		? Math.max(0, Math.floor(input.systemPromptTokens))
+		: 0;
+	const historyFloor = keepRecent + reserve;
+	return Math.max(0, limit - historyFloor - systemPromptTokens);
 }
 
 /** `notion (45 tools, ~92.7k tokens), runpod (68 tools, ~45.2k tokens)` */

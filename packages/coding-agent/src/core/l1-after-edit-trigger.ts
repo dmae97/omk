@@ -7,7 +7,8 @@
  * `str_replace`. Registers zero handlers when disabled for G0 parity.
  */
 
-import { resolve } from "node:path";
+import { lstatSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionFactory } from "./extensions/types.ts";
 import { resolveRelatedTestFiles } from "./goal-verify/autoconfig-two-stage.ts";
 import { type CollectFileDiagnostics, collectFileDiagnostics, languageForFile } from "./tools/diagnostics-checkers.ts";
@@ -79,12 +80,12 @@ export function extractEditedPaths(toolName: string, input: unknown): string[] {
 	if (!input || typeof input !== "object") return [];
 	const rec = input as Record<string, unknown>;
 	if (toolName === "apply_patch" && typeof rec.patch === "string") {
-		const paths: string[] = [];
-		for (const match of rec.patch.matchAll(/^\*\*\* (?:Update|Add) File:\s*(.+)$/gm)) {
+		const paths = new Set<string>();
+		for (const match of rec.patch.matchAll(/^\*\*\* (?:(?:Update|Add|Delete) File|Move to):\s*(.+)$/gm)) {
 			const p = match[1]?.trim();
-			if (p) paths.push(p);
+			if (p) paths.add(p);
 		}
-		return paths;
+		return [...paths];
 	}
 	return typeof rec.path === "string" && rec.path.trim().length > 0 ? [rec.path.trim()] : [];
 }
@@ -97,13 +98,18 @@ export class L1AfterEditTracker {
 	private readonly touched = new Set<string>();
 
 	constructor(config: L1AfterEditConfig = {}) {
-		this.editThreshold = Math.max(1, Math.trunc(config.editCountThreshold ?? DEFAULT_L1_EDIT_THRESHOLD));
-		this.linesThreshold = Math.max(1, Math.trunc(config.changedLinesThreshold ?? DEFAULT_L1_CHANGED_LINES_THRESHOLD));
+		const rawEdit = config.editCountThreshold ?? DEFAULT_L1_EDIT_THRESHOLD;
+		const rawLines = config.changedLinesThreshold ?? DEFAULT_L1_CHANGED_LINES_THRESHOLD;
+		this.editThreshold = Number.isFinite(rawEdit) ? Math.max(1, Math.trunc(rawEdit)) : DEFAULT_L1_EDIT_THRESHOLD;
+		this.linesThreshold = Number.isFinite(rawLines)
+			? Math.max(1, Math.trunc(rawLines))
+			: DEFAULT_L1_CHANGED_LINES_THRESHOLD;
 	}
 
 	recordEdit(paths: readonly string[], changedLines: number): L1TriggerDecision {
 		this.editCount += 1;
-		this.changedLines += Math.max(0, Math.trunc(changedLines));
+		const delta = Number.isFinite(changedLines) ? Math.max(0, Math.trunc(changedLines)) : 0;
+		this.changedLines += delta;
 		for (const p of paths) this.touched.add(p);
 		const touchedFiles = [...this.touched];
 		if (this.changedLines > this.linesThreshold) {
@@ -141,18 +147,63 @@ export interface L1AfterEditExtensionOptions {
 	readonly findRelatedTests?: (cwd: string, files: readonly string[]) => readonly string[];
 }
 
+function isOutsideRoot(relPath: string): boolean {
+	return relPath === ".." || relPath.startsWith("../") || relPath.startsWith("..\\") || isAbsolute(relPath);
+}
+
+function confineWorkspacePath(
+	rootDir: string,
+	rootReal: string | undefined,
+	rawPath: string,
+): { readonly rel: string; readonly full: string } | undefined {
+	if (!rawPath || rawPath.includes("\0")) return undefined;
+	const full = resolve(rootDir, rawPath);
+	const inside = relative(rootDir, full);
+	if (!inside || isOutsideRoot(inside)) return undefined;
+	if (rootReal !== undefined) {
+		let cursor = full;
+		while (cursor !== rootDir) {
+			try {
+				const st = lstatSync(cursor);
+				if (st.isSymbolicLink()) {
+					const resolvedLink = realpathSync(cursor);
+					if (isOutsideRoot(relative(rootReal, resolvedLink))) return undefined;
+					break;
+				}
+				const resolved = realpathSync(cursor);
+				if (isOutsideRoot(relative(rootReal, resolved))) return undefined;
+				break;
+			} catch (err) {
+				const code = (err as NodeJS.ErrnoException).code;
+				if (code !== "ENOENT" && code !== "ENOTDIR") return undefined;
+				const parent = dirname(cursor);
+				if (parent === cursor) return undefined;
+				cursor = parent;
+			}
+		}
+	}
+	return { rel: inside.replace(/\\/g, "/"), full };
+}
+
 export function createL1AfterEditExtension(options: L1AfterEditExtensionOptions = {}): ExtensionFactory {
 	const env = options.env ?? process.env;
 	return (omk: ExtensionAPI) => {
 		if (!isL1AfterEditEnabled(env)) return;
 		const tracker = new L1AfterEditTracker(options.config);
-		const timeoutMs = Math.max(500, Math.trunc(options.config?.timeoutMs ?? DEFAULT_L1_CHECK_TIMEOUT_MS));
+		const rawTimeout = options.config?.timeoutMs ?? DEFAULT_L1_CHECK_TIMEOUT_MS;
+		const timeoutMs = Number.isFinite(rawTimeout)
+			? Math.max(500, Math.trunc(rawTimeout))
+			: DEFAULT_L1_CHECK_TIMEOUT_MS;
 		const runDiagnostics = options.runDiagnostics ?? collectFileDiagnostics;
 		const findTests = options.findRelatedTests ?? ((cwd, files) => resolveRelatedTestFiles(cwd, [...files]));
 		const pendingCalls = new Map<string, { readonly paths: readonly string[]; readonly lines: number }>();
 
 		omk.on("tool_call", (event) => {
 			if (!EDIT_TOOLS.has(event.toolName)) return undefined;
+			if (pendingCalls.size >= 256) {
+				const oldest = pendingCalls.keys().next().value;
+				if (oldest !== undefined) pendingCalls.delete(oldest);
+			}
 			pendingCalls.set(event.toolCallId, {
 				paths: extractEditedPaths(event.toolName, event.input),
 				lines: countChangedLinesFromToolInput(event.toolName, event.input),
@@ -168,21 +219,37 @@ export function createL1AfterEditExtension(options: L1AfterEditExtensionOptions 
 			if (!decision.triggered || !decision.reason) return undefined;
 			tracker.reset();
 
+			const rootDir = resolve(ctx.cwd);
+			let rootReal: string | undefined;
+			try {
+				rootReal = realpathSync(rootDir);
+			} catch {
+				rootReal = undefined;
+			}
+			const safeEntries: Array<{ readonly rel: string; readonly full: string }> = [];
+			const seenRel = new Set<string>();
+			for (const rawPath of decision.touchedFiles) {
+				const confined = confineWorkspacePath(rootDir, rootReal, rawPath);
+				if (!confined || seenRel.has(confined.rel)) continue;
+				seenRel.add(confined.rel);
+				safeEntries.push(confined);
+			}
+			const safeTouchedFiles = safeEntries.map((entry) => entry.rel);
 			const preview: string[] = [];
-			for (const relPath of decision.touchedFiles.slice(0, 3)) {
-				if (!languageForFile(relPath)) continue;
-				const res = await runDiagnostics(ctx.cwd, resolve(ctx.cwd, relPath), {
+			for (const entry of safeEntries.slice(0, 3)) {
+				if (!languageForFile(entry.rel)) continue;
+				const res = await runDiagnostics(ctx.cwd, entry.full, {
 					timeoutMs,
 					bypassCache: true,
 				}).catch(() => ({ lines: [] }));
 				for (const d of res.lines.slice(0, 5)) {
-					preview.push(`${relPath}:${d.line}:${d.column} [${d.severity}] ${d.message}`);
+					preview.push(`${entry.rel}:${d.line}:${d.column} [${d.severity}] ${d.message}`);
 				}
 			}
-			const relatedTests = findTests(ctx.cwd, decision.touchedFiles).slice(0, 5);
+			const relatedTests = safeTouchedFiles.length > 0 ? findTests(ctx.cwd, safeTouchedFiles).slice(0, 5) : [];
 			const summary: L1AfterEditSummary = {
 				reason: decision.reason,
-				touchedFiles: decision.touchedFiles,
+				touchedFiles: safeTouchedFiles,
 				diagnosticCount: preview.length,
 				diagnosticPreview: preview,
 				relatedTests,

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -32,6 +32,7 @@ describe("Rust 3-hotpath capability bridge and deterministic lock snapshot", () 
 		const dir = makeTempDir();
 		const fakeBin = join(dir, "omk-execution-host");
 		writeFileSync(fakeBin, "elf", "utf8");
+		chmodSync(fakeBin, 0o755);
 		const configuredInv = probeRustHotpaths({ OMK_RUST_EXECUTION_HOST: fakeBin });
 		expect(configuredInv.hotpaths[0]).toMatchObject({
 			kind: "sandbox_launcher",
@@ -64,6 +65,7 @@ describe("Rust 3-hotpath capability bridge and deterministic lock snapshot", () 
 		const dir = makeTempDir();
 		const fakeBin = join(dir, "omk-execution-host");
 		writeFileSync(fakeBin, "elf", "utf8");
+		chmodSync(fakeBin, 0o755);
 		const lines: string[] = [];
 		const outcome = await runOnboardDoctorCli(["doctor", "--json"], {
 			writeLine: (line) => lines.push(line),

@@ -6,8 +6,9 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { ExtensionAPI, ExtensionFactory } from "./extensions/types.ts";
+import { extractTargetPaths, pathMatches } from "./wpl-scope-paths.ts";
 
 export const WPL_TOOL_GUARD_ENV = "OMK_WPL_TOOL_GUARD";
 export const WPL_POLICY_PATH_ENV = "OMK_WPL_POLICY_PATH";
@@ -27,44 +28,6 @@ export function isWplToolGuardEnabled(env: NodeJS.ProcessEnv = process.env): boo
 	if (explicit === "0" || explicit === "false" || explicit === "off") return false;
 	if (explicit === "1" || explicit === "true" || explicit === "on") return true;
 	return Boolean(env[WPL_POLICY_PATH_ENV]?.trim()) || env.OMK_HARNESS_V32?.trim() === "1";
-}
-
-function normalizePosix(raw: string): string {
-	return raw.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+/g, "/").replace(/\/$/, "");
-}
-
-function globToRegExp(glob: string): RegExp {
-	const norm = normalizePosix(glob);
-	let pattern = "^";
-	for (let i = 0; i < norm.length; i += 1) {
-		const ch = norm[i];
-		if (ch === "*" && norm[i + 1] === "*") {
-			if (norm[i + 2] === "/") {
-				pattern += "(?:.*/)?";
-				i += 2;
-			} else {
-				pattern += ".*";
-				i += 1;
-			}
-		} else if (ch === "*") {
-			pattern += "[^/]*";
-		} else if (ch === "?") {
-			pattern += "[^/]";
-		} else if (/[.+^${}()|[\]\\]/.test(ch)) {
-			pattern += `\\${ch}`;
-		} else {
-			pattern += ch;
-		}
-	}
-	return new RegExp(`${pattern}$`);
-}
-
-function pathMatches(filePath: string, rule: string): boolean {
-	const p = normalizePosix(filePath);
-	const r = normalizePosix(rule);
-	if (!r) return false;
-	if (!r.includes("*") && !r.includes("?")) return p === r || p.startsWith(`${r}/`);
-	return globToRegExp(r).test(p);
 }
 
 export function parseWplScopePolicy(raw: unknown): WplRuntimeScopePolicy {
@@ -87,43 +50,44 @@ export interface LoadedWplPolicy {
 	readonly parseError?: string;
 }
 
+function validateWplScopePolicySchema(raw: unknown): string | undefined {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "policy must be a JSON object";
+	const rec = raw as Record<string, unknown>;
+	for (const key of ["allowed_paths", "forbidden_globs"] as const) {
+		const val = rec[key];
+		if (val !== undefined && (!Array.isArray(val) || val.some((x) => typeof x !== "string" || !x.trim()))) {
+			return `${key} must be an array of non-empty strings`;
+		}
+	}
+	for (const key of ["max_turns", "max_wall_sec"] as const) {
+		const val = rec[key];
+		if (val !== undefined && (typeof val !== "number" || !Number.isFinite(val) || val < 0)) {
+			return `${key} must be a finite non-negative number`;
+		}
+	}
+	return undefined;
+}
+
 export function loadWplScopePolicyFromDisk(cwd: string, env: NodeJS.ProcessEnv = process.env): LoadedWplPolicy {
 	const configured = env[WPL_POLICY_PATH_ENV]?.trim();
 	const candidate = configured ? resolve(cwd, configured) : resolve(cwd, ".omk", "work-packet.json");
-	if (!existsSync(candidate)) return { policy: { forbidden_globs: [".git/hooks/**", ".git/config"] } };
+	if (!existsSync(candidate)) {
+		if (configured) {
+			return { policy: {}, parseError: `configured Work Packet policy not found at ${candidate}` };
+		}
+		return { policy: { forbidden_globs: [".git/hooks/**", ".git/config"] } };
+	}
 	try {
-		return { policy: parseWplScopePolicy(JSON.parse(readFileSync(candidate, "utf8"))) };
+		const parsed: unknown = JSON.parse(readFileSync(candidate, "utf8"));
+		const schemaError = validateWplScopePolicySchema(parsed);
+		if (schemaError) {
+			return { policy: {}, parseError: `invalid Work Packet policy schema at ${candidate}: ${schemaError}` };
+		}
+		return { policy: parseWplScopePolicy(parsed) };
 	} catch (error) {
 		const msg = error instanceof Error ? error.message : String(error);
 		return { policy: {}, parseError: `malformed Work Packet policy at ${candidate}: ${msg}` };
 	}
-}
-
-function extractTargetPaths(toolName: string, input: unknown, cwd: string): string[] {
-	if (!input || typeof input !== "object") return [];
-	const rec = input as Record<string, unknown>;
-	const rawPaths: string[] = [];
-	if (toolName === "apply_patch" && typeof rec.patch === "string") {
-		for (const m of rec.patch.matchAll(/^\*\*\* (?:Update|Add|Delete) File:\s*(.+)$/gm)) {
-			if (m[1]?.trim()) rawPaths.push(m[1].trim());
-		}
-	} else if (toolName === "bash" && typeof rec.command === "string") {
-		for (const token of rec.command.split(/\s+/)) {
-			const cleaned = token.replace(/^['"`(]+|['"`,;)|&]+$/g, "");
-			if (
-				cleaned &&
-				(cleaned.includes("/") || cleaned.includes(".env") || cleaned === ".." || cleaned.startsWith("."))
-			) {
-				rawPaths.push(cleaned);
-			}
-		}
-	} else if (typeof rec.path === "string" && rec.path.trim()) {
-		rawPaths.push(rec.path.trim());
-	}
-	return rawPaths.map((p) => {
-		if (isAbsolute(p)) return normalizePosix(relative(cwd, p));
-		return normalizePosix(p);
-	});
 }
 
 export interface WplPreToolGuardOptions {
@@ -172,7 +136,7 @@ export function createWplPreToolGuardExtension(options: WplPreToolGuardOptions =
 			const paths = extractTargetPaths(event.toolName, event.input, cwd);
 			const isMutating = MUTATING_TOOLS.has(event.toolName);
 			for (const p of paths) {
-				if (p.startsWith("..") || p.split("/").includes("..")) {
+				if (p.includes("\0") || p.startsWith("..") || p.split("/").includes("..")) {
 					const reason = `WPL guard blocked ${event.toolName}: path "${p}" escapes workspace.`;
 					omk.events.emit(HARNESS_WPL_GUARD_EVENT, { toolName: event.toolName, path: p, reason });
 					return { block: true, reason };

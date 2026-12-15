@@ -71,7 +71,7 @@ function maskToolResultMessage(message: ToolResultMessage): {
 		...message,
 		content: [{ type: "text", text: placeholder }, ...nonText],
 	};
-	return { message: masked, savedBytes: bytes };
+	return { message: masked, savedBytes: Math.max(0, bytes - placeholderBytes) };
 }
 
 /**
@@ -98,8 +98,10 @@ export class ObservationMasker {
 			return { messages, stats: { maskedCount: 0, maskedBytes: 0, watermark: 0 } };
 		}
 
-		const keepRecent = Math.max(1, Math.trunc(options.policy?.keepRecent ?? DEFAULT_MASK_KEEP_RECENT));
-		const pollingStep = Math.max(1, Math.trunc(options.policy?.pollingStep ?? DEFAULT_MASK_POLLING_STEP));
+		const rawKeep = options.policy?.keepRecent ?? DEFAULT_MASK_KEEP_RECENT;
+		const rawStep = options.policy?.pollingStep ?? DEFAULT_MASK_POLLING_STEP;
+		const keepRecent = Number.isFinite(rawKeep) ? Math.max(1, Math.trunc(rawKeep)) : DEFAULT_MASK_KEEP_RECENT;
+		const pollingStep = Number.isFinite(rawStep) ? Math.max(1, Math.trunc(rawStep)) : DEFAULT_MASK_POLLING_STEP;
 
 		const toolResultIndices: number[] = [];
 		for (let i = 0; i < messages.length; i++) {
@@ -253,8 +255,11 @@ export function applySessionOutboundContext(
 ): AgentMessage[] {
 	const maskEnabled = isObservationMaskingEnabled(env);
 	const frontierEnabled = Boolean(model && isFrontierHarnessEnabled(env));
+	const tieredEnabled = isTieredCompactionEnabled(env);
 	const protectedToolCallIds =
-		maskEnabled || frontierEnabled ? collectKeptTailToolCallIds(sessionManager.getBranch()) : undefined;
+		maskEnabled || frontierEnabled || tieredEnabled
+			? collectKeptTailToolCallIds(sessionManager.getBranch())
+			: undefined;
 	let current = messages;
 	if (maskEnabled) {
 		current = masker.project(current, {
@@ -275,8 +280,8 @@ export function applySessionOutboundContext(
 			env,
 		}).messages;
 	}
-	if (isTieredCompactionEnabled(env)) {
-		current = applyTieredObservationCompaction(current, { env }).messages;
+	if (tieredEnabled) {
+		current = applyTieredObservationCompaction(current, { env, protectedToolCallIds }).messages;
 	}
 	if (model?.contextWindow && model.contextWindow > 0 && isOverflowEmergencyShedEnabled(env)) {
 		current = shedOversizedToolResults(current, model.contextWindow, { env }).messages;
