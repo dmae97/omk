@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentMessage } from "omk-agent-core";
@@ -219,7 +219,10 @@ describe("token-efficiency hardening regressions", () => {
 		});
 		expect(pruned.message).toBe(nearMsg);
 
-		const spillDir = makeTempDir("omk-tok-trb-");
+		const spillBase = makeTempDir("omk-tok-trb-");
+		// Use a deterministic nested directory so marker length exceeds the 5-char surplus even when os.tmpdir() is "/tmp".
+		const spillDir = join(spillBase, "nested-long-spill-directory-for-non-inflation-check");
+		mkdirSync(spillDir, { recursive: true });
 		const trb = enforceToolResultBudget("custom_tool", [{ type: "text", text: "A".repeat(1_285) }], {
 			maxCodePoints: 1_280,
 			spillDir,
