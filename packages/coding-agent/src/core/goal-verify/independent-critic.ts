@@ -70,6 +70,7 @@ const CRITIC_SYSTEM_PROMPT = [
 ].join("\n");
 
 export function captureBoundedGitDiff(cwd: string, maxChars = DEFAULT_CRITIC_MAX_DIFF_CHARS): string {
+	const limit = Number.isFinite(maxChars) && maxChars >= 1 ? Math.trunc(maxChars) : DEFAULT_CRITIC_MAX_DIFF_CHARS;
 	try {
 		const raw = execFileSync("git", ["diff", "HEAD"], {
 			cwd,
@@ -78,8 +79,8 @@ export function captureBoundedGitDiff(cwd: string, maxChars = DEFAULT_CRITIC_MAX
 			maxBuffer: 2 * 1024 * 1024,
 			stdio: ["ignore", "pipe", "ignore"],
 		});
-		if (raw.length <= maxChars) return raw;
-		return `${raw.slice(0, maxChars)}\n...[diff truncated at ${maxChars} chars]`;
+		if (raw.length <= limit) return raw;
+		return `${raw.slice(0, limit)}\n...[diff truncated at ${limit} chars]`;
 	} catch {
 		return "";
 	}
@@ -130,6 +131,9 @@ export function parseCriticVerdictFailClosed(rawText: string, round: number): In
 		return incompleteVerdict(round, "verdict must be JSON object");
 	}
 	const rec = parsed as Record<string, unknown>;
+	if (rec.schema !== INDEPENDENT_CRITIC_VERDICT_SCHEMA) {
+		return incompleteVerdict(round, "invalid verdict schema");
+	}
 	if (rec.status !== "pass" && rec.status !== "fail" && rec.status !== "incomplete") {
 		return incompleteVerdict(round, "invalid verdict status");
 	}
@@ -148,8 +152,13 @@ export function parseCriticVerdictFailClosed(rawText: string, round: number): In
 		if (f.severity !== "critical" && f.severity !== "major" && f.severity !== "minor") {
 			return incompleteVerdict(round, "invalid finding severity");
 		}
-		if (typeof f.summary !== "string" || typeof f.evidence !== "string") {
-			return incompleteVerdict(round, "finding requires summary and evidence");
+		if (
+			typeof f.summary !== "string" ||
+			typeof f.evidence !== "string" ||
+			f.summary.trim().length === 0 ||
+			f.evidence.trim().length === 0
+		) {
+			return incompleteVerdict(round, "finding requires non-empty summary and evidence");
 		}
 		findings.push({
 			severity: f.severity,
@@ -157,6 +166,9 @@ export function parseCriticVerdictFailClosed(rawText: string, round: number): In
 			summary: f.summary.trim(),
 			evidence: f.evidence.trim(),
 		});
+	}
+	if (rec.status === "pass" && findings.some((f) => f.severity === "critical")) {
+		return incompleteVerdict(round, "contradictory pass verdict with critical finding");
 	}
 	return {
 		schema: INDEPENDENT_CRITIC_VERDICT_SCHEMA,
@@ -180,13 +192,23 @@ export async function runIndependentCritic(
 	input: IndependentCriticInput,
 	options: RunIndependentCriticOptions,
 ): Promise<IndependentCriticVerdict> {
-	const maxRounds = Math.max(1, Math.min(2, Math.trunc(input.maxRounds ?? DEFAULT_CRITIC_MAX_ROUNDS)));
-	const round = Math.max(1, Math.min(maxRounds, Math.trunc(input.round)));
+	const rawMaxRounds = input.maxRounds ?? DEFAULT_CRITIC_MAX_ROUNDS;
+	const maxRounds = Number.isFinite(rawMaxRounds)
+		? Math.max(1, Math.min(2, Math.trunc(rawMaxRounds)))
+		: DEFAULT_CRITIC_MAX_ROUNDS;
+	const round = Number.isFinite(input.round) ? Math.max(1, Math.min(maxRounds, Math.trunc(input.round))) : 1;
+	const rawTimeout = options.timeoutMs ?? DEFAULT_CRITIC_TIMEOUT_MS;
+	const timeoutMs = Number.isFinite(rawTimeout)
+		? Math.min(2_147_483_647, Math.max(1_000, Math.trunc(rawTimeout)))
+		: DEFAULT_CRITIC_TIMEOUT_MS;
 	const complete = options.complete ?? completeSimple;
+	if (options.signal?.aborted) {
+		return incompleteVerdict(round, "critic aborted before request");
+	}
 	const context = buildFreshCriticContext({ ...input, round, maxRounds });
 
 	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), Math.max(1_000, options.timeoutMs ?? DEFAULT_CRITIC_TIMEOUT_MS));
+	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	const onParentAbort = () => controller.abort();
 	options.signal?.addEventListener("abort", onParentAbort, { once: true });
 
@@ -198,6 +220,9 @@ export async function runIndependentCritic(
 			cacheRetention: "none",
 			signal: controller.signal,
 		});
+		if (message.stopReason === "error" || message.stopReason === "aborted") {
+			return incompleteVerdict(round, `critic stopped with ${message.stopReason}`);
+		}
 		if (message.content.some((part) => part.type === "toolCall")) {
 			return incompleteVerdict(round, "critic attempted toolCall in stateless review");
 		}

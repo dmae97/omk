@@ -4,8 +4,14 @@
  * sessions register zero extra handlers and stay byte-identical.
  */
 
+import { CONTEXT_FOLDING_ENV, isContextFoldingEnabled } from "./context-folding.ts";
+import { createContextFoldingExtension } from "./context-folding-extension.ts";
 import type { ExtensionFactory } from "./extensions/types.ts";
+import { HASHLINE_EDIT_ENV, isHashlineEditEnabled } from "./hashline-edit.ts";
+import { createHashlineEditExtension } from "./hashline-edit-extension.ts";
 import { createL1AfterEditExtension, isL1AfterEditEnabled, L1_AFTER_EDIT_ENV } from "./l1-after-edit-trigger.ts";
+import { createRepoMapExtension } from "./repo-map-extension.ts";
+import { isRepoMapEnabled, REPO_MAP_ENV } from "./repo-map-pagerank.ts";
 import {
 	createWplPreToolGuardExtension,
 	isWplToolGuardEnabled,
@@ -28,6 +34,21 @@ export const HARNESS_V32_EXTENSION_SPECS: readonly HarnessV32ExtensionSpec[] = O
 		envVar: WPL_TOOL_GUARD_ENV,
 		isEnabled: isWplToolGuardEnabled,
 		create: (env, cwd) => createWplPreToolGuardExtension({ env, cwd }),
+	},
+	{
+		envVar: REPO_MAP_ENV,
+		isEnabled: isRepoMapEnabled,
+		create: (env) => createRepoMapExtension({ env }),
+	},
+	{
+		envVar: CONTEXT_FOLDING_ENV,
+		isEnabled: isContextFoldingEnabled,
+		create: (env) => createContextFoldingExtension({ env }),
+	},
+	{
+		envVar: HASHLINE_EDIT_ENV,
+		isEnabled: isHashlineEditEnabled,
+		create: (env) => createHashlineEditExtension({ env }),
 	},
 ]);
 

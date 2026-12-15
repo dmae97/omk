@@ -118,39 +118,53 @@ export class PromptInputCapacityError extends Error {
 	}
 }
 
+function finitePositive(value: number | undefined): number | undefined {
+	return value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
 /** Response reserve prefers the model's own maxTokens, else a window ratio with the legacy floor. */
 export function computeResponseReserveTokens(
 	contextWindow: number,
 	modelMaxTokens?: number,
 	overrideRatio?: number,
 ): number {
-	if (modelMaxTokens !== undefined && modelMaxTokens > 0 && modelMaxTokens < contextWindow) return modelMaxTokens;
-	return Math.max(
-		Math.floor(contextWindow * (overrideRatio ?? RESPONSE_RESERVE_RATIO)),
-		LEGACY_RESPONSE_RESERVE_TOKENS,
-	);
+	const safeWindow = finitePositive(contextWindow) ?? 0;
+	const safeModelMax = finitePositive(modelMaxTokens);
+	if (safeModelMax !== undefined && safeModelMax < safeWindow) return Math.floor(safeModelMax);
+	const ratio = finitePositive(overrideRatio);
+	const effectiveRatio = ratio !== undefined && ratio < 1 ? ratio : RESPONSE_RESERVE_RATIO;
+	return Math.max(Math.floor(safeWindow * effectiveRatio), LEGACY_RESPONSE_RESERVE_TOKENS);
 }
 
 /** Prompt budget for the soft system-resource planner. */
 export function computePromptTokenBudget(input: PromptTokenBudgetInput): PromptTokenBudget {
+	const safeWindow = finitePositive(input.contextWindow) ?? 0;
+	const envMaxPromptTokens = finitePositive(input.envMaxPromptTokens);
+	const envResponseReserveTokens = finitePositive(input.envResponseReserveTokens);
+	const envPromptRatio = finitePositive(input.envPromptRatio);
+	const envResponseRatio = finitePositive(input.envResponseRatio);
 	let maxPromptTokens: number;
 	let responseReserveTokens: number;
-	if (input.envMaxPromptTokens !== undefined) {
-		maxPromptTokens = input.envMaxPromptTokens;
+	if (envMaxPromptTokens !== undefined) {
+		maxPromptTokens = Math.floor(envMaxPromptTokens);
 		responseReserveTokens =
-			input.envResponseReserveTokens ?? computeResponseReserveTokens(input.contextWindow, input.modelMaxTokens);
-	} else if (input.contextWindow > 0) {
+			envResponseReserveTokens !== undefined
+				? Math.floor(envResponseReserveTokens)
+				: computeResponseReserveTokens(safeWindow, input.modelMaxTokens);
+	} else if (safeWindow > 0) {
 		responseReserveTokens =
-			input.envResponseReserveTokens ??
-			computeResponseReserveTokens(input.contextWindow, input.modelMaxTokens, input.envResponseRatio);
-		const safetyMargin = Math.floor(input.contextWindow * SAFETY_MARGIN_RATIO);
+			envResponseReserveTokens !== undefined
+				? Math.floor(envResponseReserveTokens)
+				: computeResponseReserveTokens(safeWindow, input.modelMaxTokens, envResponseRatio);
+		const safetyMargin = Math.floor(safeWindow * SAFETY_MARGIN_RATIO);
 		maxPromptTokens =
-			input.envPromptRatio !== undefined && input.envPromptRatio > 0 && input.envPromptRatio < 1
-				? Math.floor(input.contextWindow * input.envPromptRatio)
-				: input.contextWindow - responseReserveTokens - safetyMargin;
+			envPromptRatio !== undefined && envPromptRatio < 1
+				? Math.floor(safeWindow * envPromptRatio)
+				: safeWindow - responseReserveTokens - safetyMargin;
 	} else {
 		maxPromptTokens = LEGACY_MAX_PROMPT_TOKENS;
-		responseReserveTokens = input.envResponseReserveTokens ?? LEGACY_RESPONSE_RESERVE_TOKENS;
+		responseReserveTokens =
+			envResponseReserveTokens !== undefined ? Math.floor(envResponseReserveTokens) : LEGACY_RESPONSE_RESERVE_TOKENS;
 	}
 	if (maxPromptTokens < MIN_PROMPT_TOKENS) maxPromptTokens = MIN_PROMPT_TOKENS;
 	if (responseReserveTokens >= maxPromptTokens) {

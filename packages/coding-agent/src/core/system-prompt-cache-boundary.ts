@@ -56,11 +56,26 @@ export function resolveExtendedSystemPromptCache(
 	systemPrompt: string,
 	options: SystemPromptCacheOptions = {},
 ): SystemPromptCacheState {
-	if (systemPrompt === plan.prompt) return { cacheBoundary: plan.cacheBoundary, bypass: false };
 	const boundary = plan.cacheBoundary;
 	const validBoundary =
 		boundary !== undefined && Number.isSafeInteger(boundary) && boundary > 0 && boundary <= plan.prompt.length;
+	const prefixEnabled = options.prefixBoundary ?? isPrefixBoundaryEnabled();
+	if (systemPrompt === plan.prompt) {
+		if (boundary === undefined) return { cacheBoundary: undefined, bypass: false };
+		if (!validBoundary) return { cacheBoundary: undefined, bypass: true };
+		if (splitsSurrogatePair(plan.prompt, boundary)) {
+			return prefixEnabled
+				? { cacheBoundary: undefined, bypass: true, cause: "bypass_surrogate" }
+				: { cacheBoundary: undefined, bypass: true };
+		}
+		return { cacheBoundary: boundary, bypass: false };
+	}
 	if (plan.prompt.length > 0 && validBoundary && systemPrompt.startsWith(plan.prompt)) {
+		if (splitsSurrogatePair(plan.prompt, boundary) || splitsSurrogatePair(systemPrompt, boundary)) {
+			return prefixEnabled
+				? { cacheBoundary: undefined, bypass: true, cause: "bypass_surrogate" }
+				: { cacheBoundary: undefined, bypass: true };
+		}
 		return { cacheBoundary: boundary, bypass: false };
 	}
 	const prefixIdentical =
@@ -70,7 +85,7 @@ export function resolveExtendedSystemPromptCache(
 		systemPrompt.slice(0, boundary) === plan.prompt.slice(0, boundary);
 	if (!prefixIdentical) return { cacheBoundary: undefined, bypass: true };
 	const split = splitsSurrogatePair(plan.prompt, boundary) || splitsSurrogatePair(systemPrompt, boundary);
-	if (!(options.prefixBoundary ?? isPrefixBoundaryEnabled())) {
+	if (!prefixEnabled) {
 		const shadowCause = split ? "bypass_surrogate" : "suffix_changed";
 		return { cacheBoundary: undefined, bypass: true, cause: "flag_off", shadowCause };
 	}

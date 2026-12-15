@@ -71,17 +71,63 @@ function writePrivateIdempotent(obsDir: string, sha256: string, rawText: string)
 	}
 }
 
+function finitePosInt(value: number | undefined, fallback: number, min: number): number {
+	return value !== undefined && Number.isFinite(value) ? Math.max(min, Math.trunc(value)) : fallback;
+}
+
+function clipUtf8Line(line: string, maxBytes: number): string {
+	if (Buffer.byteLength(line, "utf8") <= maxBytes) return line;
+	const keepEach = Math.max(16, Math.floor((maxBytes - 16) / 2));
+	const buf = Buffer.from(line, "utf8");
+	let headEnd = keepEach;
+	while (headEnd > 0 && (buf[headEnd] & 0xc0) === 0x80) headEnd -= 1;
+	let tailStart = Math.max(headEnd, buf.length - keepEach);
+	while (tailStart < buf.length && (buf[tailStart] & 0xc0) === 0x80) tailStart += 1;
+	return `${buf.subarray(0, headEnd).toString("utf8")}...[clipped]...${buf.subarray(tailStart).toString("utf8")}`;
+}
+
+/** Build a byte-bounded TIER_3 head+marker+tail summary from already-captured head and tail streams. */
+export function formatTier3StreamSummary(params: {
+	readonly headText: string;
+	readonly tailText: string;
+	readonly totalLines: number;
+	readonly totalBytes: number;
+	readonly spillPath: string | undefined;
+	readonly thresholdBytes?: number;
+	readonly headLines?: number;
+	readonly tailLines?: number;
+}): string {
+	const thresholdBytes = finitePosInt(params.thresholdBytes, HARNESS_PARETO_DEFAULTS.TIER3_BULK_STDOUT_BYTES, 512);
+	const headCount = finitePosInt(params.headLines, HARNESS_PARETO_DEFAULTS.TIER3_HEAD_LINES, 1);
+	const tailCount = finitePosInt(params.tailLines, HARNESS_PARETO_DEFAULTS.TIER3_TAIL_LINES, 1);
+	const locationNote = params.spillPath
+		? `full raw log saved to ${params.spillPath} (query with bash grep)`
+		: "raw log spill unavailable";
+	const head = params.headText.replace(/\r\n/g, "\n").split("\n").slice(0, headCount);
+	const tail = params.tailText.replace(/\r\n/g, "\n").split("\n").slice(-tailCount);
+	const omittedLines = Math.max(0, params.totalLines - head.length - tail.length);
+	const marker = `[TIER_3_BULK_STDOUT: omitted ${omittedLines} lines (${params.totalBytes} bytes total); ${locationNote}]`;
+	const joined = [...head, marker, ...tail].join("\n");
+	if (Buffer.byteLength(joined, "utf8") <= thresholdBytes) return joined;
+	const perLineBudget = Math.max(
+		64,
+		Math.floor((thresholdBytes - Buffer.byteLength(marker, "utf8")) / Math.max(1, head.length + tail.length)),
+	);
+	return [
+		...head.map((l) => clipUtf8Line(l, perLineBudget)),
+		marker,
+		...tail.map((l) => clipUtf8Line(l, perLineBudget)),
+	].join("\n");
+}
+
 /**
  * TIER_3_BULK_STDOUT operator: when output exceeds 3 KB, retain top 15 + bottom 25 lines
  * and spill full raw text atomically to a per-UID `0700` directory (`0600` file) for grep-only follow-up.
  */
 export function spillTier3BulkStdout(rawText: string, options: Tier3BulkSpillOptions = {}): Tier3BulkSpillResult {
-	const thresholdBytes = Math.max(
-		512,
-		Math.trunc(options.thresholdBytes ?? HARNESS_PARETO_DEFAULTS.TIER3_BULK_STDOUT_BYTES),
-	);
-	const headCount = Math.max(1, Math.trunc(options.headLines ?? HARNESS_PARETO_DEFAULTS.TIER3_HEAD_LINES));
-	const tailCount = Math.max(1, Math.trunc(options.tailLines ?? HARNESS_PARETO_DEFAULTS.TIER3_TAIL_LINES));
+	const thresholdBytes = finitePosInt(options.thresholdBytes, HARNESS_PARETO_DEFAULTS.TIER3_BULK_STDOUT_BYTES, 512);
+	const headCount = finitePosInt(options.headLines, HARNESS_PARETO_DEFAULTS.TIER3_HEAD_LINES, 1);
+	const tailCount = finitePosInt(options.tailLines, HARNESS_PARETO_DEFAULTS.TIER3_TAIL_LINES, 1);
 	const originalBytes = Buffer.byteLength(rawText, "utf8");
 
 	if (originalBytes <= thresholdBytes) {
@@ -98,7 +144,8 @@ export function spillTier3BulkStdout(rawText: string, options: Tier3BulkSpillOpt
 		: "raw log spill unavailable";
 
 	if (lines.length <= headCount + tailCount) {
-		const clipped = `${normalized.slice(0, Math.floor(thresholdBytes / 2))}\n[TIER_3_BULK_STDOUT: ${originalBytes} bytes; ${locationNote}]\n${normalized.slice(-Math.floor(thresholdBytes / 2))}`;
+		const half = Math.max(64, Math.floor(thresholdBytes / 2));
+		const clipped = `${clipUtf8Line(normalized.slice(0, half), half)}\n[TIER_3_BULK_STDOUT: ${originalBytes} bytes; ${locationNote}]\n${clipUtf8Line(normalized.slice(-half), half)}`;
 		return { spilled: true, content: clipped, originalBytes, spillPath, sha256, omittedLines: 0 };
 	}
 
@@ -106,9 +153,21 @@ export function spillTier3BulkStdout(rawText: string, options: Tier3BulkSpillOpt
 	const tail = lines.slice(-tailCount);
 	const omittedLines = lines.length - headCount - tailCount;
 	const marker = `[TIER_3_BULK_STDOUT: omitted ${omittedLines} lines (${originalBytes} bytes total); ${locationNote}]`;
+	let content = [...head, marker, ...tail].join("\n");
+	if (Buffer.byteLength(content, "utf8") > thresholdBytes) {
+		const lineBudget = Math.max(
+			64,
+			Math.floor((thresholdBytes - Buffer.byteLength(marker, "utf8")) / Math.max(1, head.length + tail.length)),
+		);
+		content = [
+			...head.map((l) => clipUtf8Line(l, lineBudget)),
+			marker,
+			...tail.map((l) => clipUtf8Line(l, lineBudget)),
+		].join("\n");
+	}
 	return {
 		spilled: true,
-		content: [...head, marker, ...tail].join("\n"),
+		content,
 		originalBytes,
 		spillPath,
 		sha256,

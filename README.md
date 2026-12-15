@@ -103,6 +103,36 @@ These are starting configurations. A host CLI or a container can add its own ver
 | Completion | Application decides | Process exit status | Approved check and a fresh receipt |
 | Checkout | Current directory | Mounted or copied tree | Optional `/branch worktree` |
 
+## Control loop & opt-in harness stack
+
+OMK keeps default sessions lean and deterministic (G0 flag-off parity). Turn on targeted safeguards individually or by bundle without changing your base model.
+
+```mermaid
+flowchart LR
+  A["Turn Admission<br/>Core-4 Lazy Schema + RepoMap"] --> B["Pre-Tool Boundary<br/>WPL Guard + OS Sandbox"]
+  B --> C["Tool Execution<br/>Hashline Edit + CI Compactor"]
+  C --> D["Context Lifecycle<br/>L1 Diagnostics + Context Folding"]
+  D --> E["Verification Gate<br/>2-Stage + AST Audit + Critic"]
+  E --> F["Receipt-Bound Completion<br/>--lock-tests SHA-256"]
+```
+
+| Layer | Opt-in flag | Mechanism |
+| --- | --- | --- |
+| **Repo localization** | `OMK_REPO_MAP=1` | Personalized PageRank symbol graph across TS/JS, Python, Rust, and Go fitting `<= 1,500` tokens in the dynamic tail |
+| **Long-horizon context** | `OMK_CONTEXT_FOLDING=1` | Scoped sub-trajectory branch/fold/abort lifecycle with `<= 400`-token SHA-256 receipts preserving pinned invariants |
+| **Atomic editing** | `OMK_HASHLINE_EDIT=1` | Deterministic `L:hhhh\|` content-hash line anchoring on `read` outputs with bounded unique relocation, offset-locked range ends, and fail-closed diagnostics |
+| **Fast edit feedback** | `OMK_L1_AFTER_EDIT=1` | Workspace-confined language diagnostics and related-test hints after 2 edits or `> 40` changed lines |
+| **Independent review** | `OMK_GOAL_CRITIC=1` | Fresh-context 2-round `/goal` critic auditing objective, bounded diff, and receipt only |
+| **Pre-sandbox scope** | `OMK_WPL_TOOL_GUARD=1` | Quote-aware bash/patch `allowed_paths`, `forbidden_globs`, `max_turns`, and `max_wall_sec` gate |
+| **Pareto bundle** | `OMK_PARETO_HARNESS=1` | Tool morphing, cross-provider handoff, stall-entropy auto-escalation, 2-stage AST verify, Core-4/4-tier compaction, coupling gate, and worktree racing |
+
+```sh
+# Enable the v3.2/v3.3 safeguard & context bundle alongside the Pareto bundle
+OMK_HARNESS_V32=1 OMK_PARETO_HARNESS=1 omk doctor harness
+```
+
+Every opt-in flag above is **off by default** and configurable globally in `~/.omk/agent/settings.json` (`harnessFlags`). See [Harness v3.2 / v3.3 Safeguards](packages/coding-agent/docs/harness-v33.md) · [Pareto Harness Algorithms](packages/coding-agent/docs/pareto-harness.md) · [Environment Variables](packages/coding-agent/docs/environment-variables.md).
+
 ## Troubleshooting
 
 [Ubuntu 24.04, AppArmor and blocked bwrap probes](packages/coding-agent/docs/sandboxing.md) · [Other platforms](packages/coding-agent/docs/sandbox-setup.md)
@@ -117,10 +147,10 @@ switch providers or models in a session.
 OMK targets state-of-the-art quality as a CLI coding-agent harness. SOTA is not verified.
 See the [evaluation criteria](packages/coding-agent/docs/metrics.md).
 
-- [Documentation](packages/coding-agent/docs/index.md) · [Runtime architecture](packages/coding-agent/docs/runtime-architecture.md) · [Pareto harness algorithms](packages/coding-agent/docs/pareto-harness.md) · [npm package](https://www.npmjs.com/package/open-multi-agent-kit)
+- [Documentation](packages/coding-agent/docs/index.md) · [Runtime architecture](packages/coding-agent/docs/runtime-architecture.md) · [Pareto harness algorithms](packages/coding-agent/docs/pareto-harness.md) · [Harness v3.2 / v3.3 safeguards](packages/coding-agent/docs/harness-v33.md) · [npm package](https://www.npmjs.com/package/open-multi-agent-kit)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Notices](NOTICE) · [Discord](https://discord.gg/zgCX5uRy4)
 - [AdaptOrch](https://adaptorch.com/) sponsors OMK. Its [integration](packages/coding-agent/docs/omk-adaptorch.md) is optional and off by default.
-- [Release notes for v3.1.2](.github/RELEASE_NOTES_v3.1.2.md)
+- [Release notes for v3.1.3](.github/RELEASE_NOTES_v3.1.3.md)
 
 ### Repository understanding
 
@@ -128,6 +158,27 @@ Optional OpenWiki retrieval uses [context budget settings](packages/coding-agent
 Generated pages are advisory. Check claims against the current source and tests.
 
 <!-- releases:start -->
+
+## Release v3.1.3
+
+### Added
+
+- Opt-in Harness v3.2 / v3.3 safeguard and context bundle (`OMK_HARNESS_V32=1` and 6 individual flags, default off for G0 parity), expanding all 39 opt-in entries in `omk doctor harness` (`docs/harness-v33.md`).
+- Structural Symbol-Graph RepoMap with deterministic Personalized PageRank (`OMK_REPO_MAP`, `core/repo-map-pagerank.ts`, `core/repo-map-symbols.ts`, `core/repo-map-extension.ts`) ranking TS/JS, Python, Rust, and Go symbols seeded on active files and fitting `<= 1,500` tokens in the dynamic prompt tail while skipping symlinks and build directories.
+- Scoped Sub-Trajectory Context Folding (`OMK_CONTEXT_FOLDING`, `core/context-folding.ts`, `core/context-folding-extension.ts`) implementing a bounded branch/fold/abort state machine and `/fold` command (`MAX_FOLD_DEPTH=4`, `<= 400`-token SHA-256 receipts) that preserves `pinned`, `system`, and active error invariants.
+- Hash-Anchored Line Edit Verifier (`OMK_HASHLINE_EDIT`, `core/hashline-edit.ts`, `core/hashline-edit-extension.ts`) annotating `read` outputs with deterministic 4-hex-char content hashes (`L:hhhh|`) for atomic multi-hunk patching with bounded unique relocation (`+-12` lines), offset-locked range ends, EOL preservation, and fail-closed candidate diagnostics.
+- Local 40-task `omk eval` CLI (#621), L1 after-edit verification trigger (`OMK_L1_AFTER_EDIT`, #622), fresh-context 2-round independent `/goal` critic (`OMK_GOAL_CRITIC`, #622/#624), quote-aware WPL pre-tool guard (`OMK_WPL_TOOL_GUARD`, `wpl-scope-paths.ts`, #622/#623), verified-receipt memory admission with prompt-injection/credential defense (#622/#624), and `omk doctor` Rust hotpath bridge (#622/#624).
+
+### Changed
+
+- `tool-output-compactor.ts` adds extended ESC/backspace stripping, repeating ISO-8601 CI timestamp stripping on non-protected lines (preserving `ERROR`/`FAIL` timestamps, tables, and coverage rows), and multi-line progress-bar collapsing with strict non-inflation fallback.
+- Root `README.md` adds the fail-closed control-loop flow diagram, opt-in harness v3.2/v3.3 overview table, and full 8-package workspace matrix.
+
+### Fixed
+
+- Hardened `wpl-pre-tool-guard-extension.ts`, `l1-after-edit-trigger.ts`, `independent-critic.ts`, `verified-memory-admission.ts`, `rust-hotpath-bridge.ts`, and `system-prompt-cache-boundary.ts` against bash redirection bypasses/false positives, workspace/symlink escapes before `.slice(0, 3)` and test lookup, critic `error`/`aborted` stop bypasses, `-`-terminated Google API keys, sub-ms TTL truncation, and UTF-16 surrogate-splitting cache boundaries.
+
+Release notes live in [RELEASE_NOTES_v3.1.3.md](.github/RELEASE_NOTES_v3.1.3.md).
 
 ## Release v3.1.2
 
@@ -162,28 +213,6 @@ Release notes live in [RELEASE_NOTES_v3.1.2.md](.github/RELEASE_NOTES_v3.1.2.md)
 
 Release notes live in [RELEASE_NOTES_v3.1.1.md](.github/RELEASE_NOTES_v3.1.1.md).
 
-## Release v3.1.0
-
-### Added
-
-- Remote Streamable HTTP MCP transport (`McpHttpTransport`, `http-framing.ts`) using Node built-in `fetch` with `url`/`headers` support in `mcp.json`, JSON and SSE responses, `Mcp-Session-Id` propagation, best-effort `DELETE` teardown, redirect/embedded-credential/CRLF rejection, 16 MiB response cap, and inventory redaction (#610).
-- Global-only declarative `harnessFlags` settings (`harness-flag-settings.ts`, `harness-flag-extended.ts`, `SettingsManager.getHarnessFlags()` / `setHarnessFlags()`) applied at CLI boot with precedence `explicit env > global ~/.omk/agent/settings.json > default off`, leaving G0 defaults untouched (#612, #615).
-- Opt-in live React Flow progress diagram (`OMK_PROGRESS_DIAGRAM=1|compact`, `/diagram`, `progress-diagram*.ts`) with `ProgressDiagramSurface` owning Working visibility while active, width-aware automatic compact fallback under 50 columns, `esc interrupt` footer cue, compact edit hunk diff cards, and `/plan` boxed stage flow (#615).
-- Optimistic left repo sidebar drag-resize, text drag selection, and cross-border file drop UX (`files-sidebar-drag.ts`) plus non-blocking WSL2 OSC 52 + PowerShell clipboard path (#615).
-- Opt-in harness extensions and diagnostics: `OMK_READ_DEDUP` (`read-dedup.ts`), `OMK_EDIT_OSCILLATION_GUARD` (`edit-oscillation-guard.ts`), `OMK_TOOL_CIRCUIT_BREAKER` (`tool-circuit-breaker.ts`), `OMK_TOOL_RESULT_BUDGET` (`tool-result-budget.ts`), expanded frontier/prompt-preset profiles, and `omk doctor harness` CLI (#615).
-
-### Changed
-
-- Large-session lazy first-frame hydration (`hydrateSessionContextToChat`, `LazyChatComponent`) defers off-screen historical transcript components while keeping pending tools eager and `renderAll()` byte-identical (#611).
-- `README.md` TUI screenshots updated to live React Flow progress canvas, repo drag sidebar, and `/plan` + preview drawer captures (#615).
-
-### Fixed
-
-- Multi-session fleet token reservation (`computeUnifiedSessionQuota`, `SessionFleetCoordinator`) subtracts both spent tokens and peers' active reservations under the existing lock and rethrows lease-write failures when limits are active (#609).
-- Eliminated visual tangling between the progress diagram widget and the built-in `Working` loader, preserved active compaction/retry loaders in `InteractiveMode.setWorkingVisible(false)`, preserved same-placement widget order in `setExtensionWidget`, and kept scrolled-off `OmkStatusHeaderComponent` lines frozen on `invalidate()` to prevent scrollback duplication (#615).
-
-Release notes live in [RELEASE_NOTES_v3.1.0.md](.github/RELEASE_NOTES_v3.1.0.md).
-
 <!-- releases:end -->
 
 </details>
@@ -192,10 +221,14 @@ Release notes live in [RELEASE_NOTES_v3.1.0.md](.github/RELEASE_NOTES_v3.1.0.md)
 
 | Package | Role |
 | --- | --- |
-| [`open-multi-agent-kit`](packages/coding-agent) | The `omk` CLI, goal verification and sandbox policy |
-| [`omk-agent-core`](packages/agent) | Agent loop and tool execution |
-| [`omk-protocol`](packages/protocol) | Versioned run contracts and reducers |
-| [`omk-tui`](packages/tui) | Terminal rendering and input |
+| [`open-multi-agent-kit`](packages/coding-agent) | The `omk` CLI, goal verification, harness extensions, and OS sandbox policy |
+| [`omk-ai`](packages/ai) | Multi-provider streaming adapters, prompt-cache clamping, and model catalogs |
+| [`omk-agent-core`](packages/agent) | Agent loop, DAG parallel tool scheduler, and execution lifecycle |
+| [`omk-protocol`](packages/protocol) | Versioned run contracts, `CanonicalPatchIR`, and deterministic reducers |
+| [`omk-tui`](packages/tui) | Terminal UI rendering, overlays, and keyboard/mouse input |
+| [`omk-adaptorch-wpl`](packages/adaptorch-wpl) | Open-source Work Packet policy wall, coupling-density gate, and signed receipts |
+| [`omk-book-to-skill`](packages/book-to-skill) | Optional document-to-skill compiler with SHA-256 provenance checks |
+| [`omk-speak-like-you-eat`](packages/speak-like-you-eat) | Optional display-only plain-language companion rewriter |
 
 <!-- Community PR authors: non-owner, non-bot accounts with merged pull requests directly in dmae97/omk.
      Featured 6x4 grid: top 24 contributors selected by merged PR count then latest merge date, ordered alphabetically. -->

@@ -1,5 +1,5 @@
 import type { Usage } from "../types.ts";
-import { uncachedInputFromInclusiveTotal } from "../usage-share.ts";
+import { nonNegativeTokenCount, uncachedInputFromInclusiveTotal } from "../usage-share.ts";
 
 /** Raw Responses API usage, including the GPT-5.6+ cache-write count when present. */
 export interface ResponsesRawUsage {
@@ -21,18 +21,21 @@ export interface ResponsesRawUsage {
  * Costs are filled later.
  */
 export function parseResponsesUsage(raw: ResponsesRawUsage, model?: { provider: string; id: string }): Usage {
-	const cacheRead = raw.input_tokens_details?.cached_tokens || 0;
+	const cacheRead = nonNegativeTokenCount(raw.input_tokens_details?.cached_tokens);
 	const reported =
 		reportedCount(raw.input_tokens_details?.cache_write_tokens) ?? reportedCount(raw.cache_write_tokens);
 	const cacheWrite = reported ?? 0;
 	const unknown = reported === undefined && !(model && hasNoCacheWriteCharge(model.provider, model.id));
+	const input = uncachedInputFromInclusiveTotal(nonNegativeTokenCount(raw.input_tokens), cacheRead, cacheWrite);
+	const output = nonNegativeTokenCount(raw.output_tokens);
+	const totalTokens = nonNegativeTokenCount(raw.total_tokens) || input + output + cacheRead + cacheWrite;
 	return {
-		input: uncachedInputFromInclusiveTotal(raw.input_tokens || 0, cacheRead, cacheWrite),
-		output: raw.output_tokens || 0,
+		input,
+		output,
 		cacheRead,
 		cacheWrite,
 		...(unknown ? { cacheWriteUnknown: true as const } : {}),
-		totalTokens: raw.total_tokens || 0,
+		totalTokens,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 	};
 }

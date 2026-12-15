@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerEvidenceArtifact, TOOL_OUTPUT_LOG_CONSUMERS } from "../evidence-lifecycle.ts";
 import { HeadCapture, headTailTruncation } from "./output-head-tail.ts";
-import { spillTier3BulkStdout } from "./tier3-obs-spill.ts";
+import { formatTier3StreamSummary, spillTier3BulkStdout } from "./tier3-obs-spill.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, type TruncationResult, truncateTail } from "./truncate.ts";
 
 export interface OutputAccumulatorOptions {
@@ -131,14 +131,29 @@ export class OutputAccumulator {
 			this.ensureTempFile();
 		}
 
-		// Only apply TIER_3_BULK_STDOUT on finalized, complete (un-trimmed) output so the spill file holds the full raw log.
-		if (this.tier3BulkSpill && this.finished && this.totalDecodedBytes === this.tailBytes) {
-			const spilled = spillTier3BulkStdout(this.getSnapshotText(), { obsDir: this.tier3ObsDir });
-			if (spilled.spilled) {
+		if (this.tier3BulkSpill && this.finished) {
+			if (this.totalDecodedBytes === this.tailBytes) {
+				const spilled = spillTier3BulkStdout(this.getSnapshotText(), { obsDir: this.tier3ObsDir });
+				if (spilled.spilled) {
+					return {
+						content: spilled.content,
+						truncation: { ...truncation, content: spilled.content, truncated: true },
+						fullOutputPath: spilled.spillPath ?? this.tempFilePath,
+					};
+				}
+			} else if (this.totalDecodedBytes > 0) {
+				this.ensureTempFile();
+				const summary = formatTier3StreamSummary({
+					headText: this.head?.text || this.getSnapshotText(),
+					tailText: this.getSnapshotText(),
+					totalLines: this.totalLines,
+					totalBytes: this.totalDecodedBytes,
+					spillPath: this.tempFilePath,
+				});
 				return {
-					content: spilled.content,
-					truncation: { ...truncation, content: spilled.content, truncated: true },
-					fullOutputPath: spilled.spillPath ?? this.tempFilePath,
+					content: summary,
+					truncation: { ...truncation, content: summary, truncated: true },
+					fullOutputPath: this.tempFilePath,
 				};
 			}
 		}

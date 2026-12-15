@@ -34,6 +34,10 @@ export interface CompactionHeadroomThreshold {
 	limitedBy: CompactionHeadroomLimit;
 }
 
+function safeNonNegReserve(value: number | undefined, fallback = 0): number {
+	return value !== undefined && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : fallback;
+}
+
 /**
  * Return the earliest compaction threshold from ratio-based headroom, absolute reserve and,
  * when known, the hard input ceiling that prompt admission enforces.
@@ -48,7 +52,7 @@ export function getCompactionHeadroomThreshold(
 	}
 
 	const windowTokens = Math.floor(contextWindow);
-	const reserveTokens = Number.isFinite(settings.reserveTokens) ? Math.max(0, Math.floor(settings.reserveTokens)) : 0;
+	const reserveTokens = safeNonNegReserve(settings.reserveTokens, 0);
 	const configuredMaxUsageRatio = settings.maxUsageRatio ?? DEFAULT_COMPACTION_MAX_USAGE_RATIO;
 	const maxUsageRatio =
 		Number.isFinite(configuredMaxUsageRatio) && configuredMaxUsageRatio > 0 && configuredMaxUsageRatio < 1
@@ -58,10 +62,10 @@ export function getCompactionHeadroomThreshold(
 	const reservedBudget = computeReservedTokenBudget({
 		modelContextWindow: windowTokens,
 		systemPromptTokens: 0,
-		reservedOutputTokens: settings.reservedOutputTokens ?? reserveTokens,
-		reservedToolResultTokens: settings.reservedToolResultTokens ?? 0,
-		safetyMarginTokens: settings.safetyMarginTokens ?? 0,
-		imageReserveTokens: settings.imageReserveTokens ?? 0,
+		reservedOutputTokens: safeNonNegReserve(settings.reservedOutputTokens, reserveTokens),
+		reservedToolResultTokens: safeNonNegReserve(settings.reservedToolResultTokens, 0),
+		safetyMarginTokens: safeNonNegReserve(settings.safetyMarginTokens, 0),
+		imageReserveTokens: safeNonNegReserve(settings.imageReserveTokens, 0),
 	});
 	const reserveBoundaryTokens =
 		reservedBudget.overflow || reservedBudget.effectiveBudget === 0
@@ -100,9 +104,9 @@ function inputCeilingTriggerTokens(
 		modelContextWindow: inputCeilingTokens,
 		systemPromptTokens: 0,
 		reservedOutputTokens: 0,
-		reservedToolResultTokens: settings.reservedToolResultTokens ?? 0,
+		reservedToolResultTokens: safeNonNegReserve(settings.reservedToolResultTokens, 0),
 		safetyMarginTokens: 0,
-		imageReserveTokens: settings.imageReserveTokens ?? 0,
+		imageReserveTokens: safeNonNegReserve(settings.imageReserveTokens, 0),
 	});
 	const reserveBoundary = incoming.overflow || incoming.effectiveBudget === 0 ? ratioTokens : incoming.effectiveBudget;
 	return Math.min(ratioTokens, reserveBoundary);
@@ -117,13 +121,21 @@ export function compactionHysteresisConfigFor(
 	const threshold = getCompactionHeadroomThreshold(contextWindow, settings, inputCeilingTokens);
 	if (!threshold) return undefined;
 	const triggerRatio = Math.min(1, Math.max(1 / Math.floor(contextWindow), threshold.triggerTokens / contextWindow));
-	const rearmRatio = Math.min(settings.rearmRatio ?? triggerRatio * 0.75, triggerRatio * 0.999);
+	const rawRearm =
+		settings.rearmRatio !== undefined && Number.isFinite(settings.rearmRatio)
+			? settings.rearmRatio
+			: triggerRatio * 0.75;
+	const rearmRatio = Math.max(0, Math.min(rawRearm, triggerRatio * 0.999));
 	// A disarmed hysteresis compacts only at the emergency ratio: it must fire before admission rejects.
 	const ceilingRatio =
 		inputCeilingTokens !== undefined && Number.isSafeInteger(inputCeilingTokens) && inputCeilingTokens > 0
 			? inputCeilingTokens / contextWindow
 			: 1;
-	const emergencyRatio = Math.max(triggerRatio, Math.min(settings.emergencyRatio ?? 0.98, ceilingRatio));
+	const rawEmergency =
+		settings.emergencyRatio !== undefined && Number.isFinite(settings.emergencyRatio)
+			? settings.emergencyRatio
+			: 0.98;
+	const emergencyRatio = Math.max(triggerRatio, Math.min(rawEmergency, ceilingRatio));
 	return createCompactionHysteresisConfig({ rearmRatio, triggerRatio, emergencyRatio });
 }
 

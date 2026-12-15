@@ -8,9 +8,9 @@
  */
 
 const MAX_COMMAND_LENGTH = 1024;
-const UNSAFE_SHELL_SYNTAX = /[\r\n<>`;&(){}$]|\\$/u;
-const PARENT_SEGMENT_PATTERN = /(?:^|\/)\.\.(?:$|\/)/u;
-const ASSIGNED_EXTERNAL_PATH = /=(?:\/|~|\.\.(?:$|\/))/u;
+const UNSAFE_SHELL_SYNTAX = /[\0\r\n<>`;&(){}$]|\\$/u;
+const PARENT_SEGMENT_PATTERN = /(?:^|[/\\])\.\.(?:$|[/\\])/u;
+const ASSIGNED_EXTERNAL_PATH = /=(?:\/|~|[A-Za-z]:|\.\.(?:$|[/\\]))/u;
 
 const SIMPLE_READONLY_COMMANDS = new Set([
 	"cat",
@@ -73,6 +73,7 @@ const GIT_MUTATING_FLAGS = new Set([
 	"-o",
 	"--output",
 	"--write",
+	"--ext-diff",
 ]);
 
 const VERSION_ONLY_COMMANDS = new Set(["node", "npm", "npx", "rustc", "cargo", "python", "python3", "go", "git", "rg"]);
@@ -153,7 +154,11 @@ function splitUnquotedPipes(command: string): string[] | null {
 
 function escapesWorkspace(arg: string): boolean {
 	return (
-		arg.startsWith("/") || arg.startsWith("~") || PARENT_SEGMENT_PATTERN.test(arg) || ASSIGNED_EXTERNAL_PATH.test(arg)
+		arg.startsWith("/") ||
+		arg.startsWith("~") ||
+		/^[A-Za-z]:/.test(arg) ||
+		PARENT_SEGMENT_PATTERN.test(arg) ||
+		ASSIGNED_EXTERNAL_PATH.test(arg)
 	);
 }
 
@@ -175,6 +180,7 @@ function hasUnsafeSimpleFlag(cmd: string, arg: string): boolean {
 		return true;
 	}
 	if ((cmd === "sort" || cmd === "tree") && (arg === "-o" || arg.startsWith("-o"))) return true;
+	if (cmd === "sort" && (arg === "--compress-program" || arg.startsWith("--compress-program="))) return true;
 	if (cmd === "fd" && (arg === "-x" || arg === "-X" || arg.startsWith("-x") || arg.startsWith("-X"))) return true;
 	if (cmd === "tail" && (arg === "-f" || arg === "-F" || arg === "--follow" || arg.startsWith("--follow="))) {
 		return true;

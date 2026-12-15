@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ImageContent, TextContent, ToolResultMessage } from "omk-ai";
 import { countCodePoints, pruneToolResultByCodePoints } from "./frontier-harness/codepoint-prune.ts";
 import { formatSize } from "./tools/truncate.ts";
@@ -155,6 +155,16 @@ export function enforceToolResultBudget(
 		tailCodePoints,
 		marker,
 	});
+	if (pruned.message === synthetic || pruned.savedCodePoints <= 0) {
+		if (spillPath) {
+			try {
+				rmSync(dirname(spillPath), { recursive: true, force: true });
+			} catch {
+				// Best-effort cleanup of unused spill directory.
+			}
+		}
+		return { trimmed: false, content };
+	}
 
 	return {
 		trimmed: true,

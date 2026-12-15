@@ -1,6 +1,6 @@
 import type { AgentTool } from "omk-agent-core";
 import { HARNESS_PARETO_DEFAULTS } from "./harness-loop/defaults.ts";
-import { estimateTextTokens } from "./tool-morphing/cross-provider-handoff.ts";
+import { estimateTextTokens as estimateWeightedTokens } from "./text-token-estimate.ts";
 
 export const CORE4_LAZY_SCHEMA_ENV = "OMK_CORE4_LAZY_SCHEMA";
 export const INITIAL_PROMPT_BUDGET_TOKENS = HARNESS_PARETO_DEFAULTS.INITIAL_PROMPT_BUDGET_TOKENS;
@@ -58,12 +58,33 @@ export function formatDeferredCapabilityIndexLine(catalog: readonly LazyToolCata
 	return `Deferred capabilities (load on demand via tool_search): ${parts.join(", ")}`;
 }
 
+function trimPrefixToTokenBudget(text: string, maxTokens: number): string {
+	if (estimateWeightedTokens(text).tokens <= maxTokens) return text;
+	let low = 0;
+	let high = text.length;
+	while (low < high) {
+		const mid = Math.ceil((low + high) / 2);
+		const candidateEnd =
+			mid > 0 && mid < text.length && text.charCodeAt(mid - 1) >= 0xd800 && text.charCodeAt(mid - 1) <= 0xdbff
+				? mid - 1
+				: mid;
+		if (estimateWeightedTokens(text.slice(0, candidateEnd)).tokens <= maxTokens) low = mid;
+		else high = mid - 1;
+	}
+	let end = low;
+	if (end > 0 && text.charCodeAt(end - 1) >= 0xd800 && text.charCodeAt(end - 1) <= 0xdbff) end -= 1;
+	return text.slice(0, end);
+}
+
 /**
  * Build a Pi-lean Core-4 initial system prompt prefix strictly bounded under `INITIAL_PROMPT_BUDGET_TOKENS` (1,200).
  * Keeps static Core-4 schemas before `cacheBoundary` and injects activated schemas strictly in the dynamic tail.
  */
 export function buildCore4InitialPromptPrefix(options: Core4InitialPromptOptions): Core4InitialPromptResult {
-	const maxPrefixTokens = Math.max(256, Math.trunc(options.maxPrefixTokens ?? INITIAL_PROMPT_BUDGET_TOKENS));
+	const rawBudget = options.maxPrefixTokens ?? INITIAL_PROMPT_BUDGET_TOKENS;
+	const maxPrefixTokens = Number.isFinite(rawBudget)
+		? Math.max(256, Math.trunc(rawBudget))
+		: INITIAL_PROMPT_BUDGET_TOKENS;
 	const editTool = options.editToolName ?? "edit";
 	const deferredIndexLine = formatDeferredCapabilityIndexLine(options.deferredCatalog ?? []);
 
@@ -84,12 +105,11 @@ export function buildCore4InitialPromptPrefix(options: Core4InitialPromptOptions
 	if (deferredIndexLine) prefixLines.push("", deferredIndexLine);
 	prefixLines.push("", `Working directory: ${options.cwd.replace(/\\/g, "/")}`);
 
-	let prefix = prefixLines.join("\n");
-	if (estimateTextTokens(prefix) > maxPrefixTokens) {
-		prefix = prefix.slice(0, maxPrefixTokens * 4);
-	}
+	const prefix = trimPrefixToTokenBudget(prefixLines.join("\n"), maxPrefixTokens);
 	const cacheBoundary = prefix.length;
-	const tailSchemas = (options.activeTailSchemas ?? []).map((s) => s.trim()).filter((s) => s.length > 0);
+	const tailSchemas = Array.from(
+		new Set((options.activeTailSchemas ?? []).map((s) => s.trim()).filter((s) => s.length > 0)),
+	);
 	const prompt =
 		tailSchemas.length > 0
 			? `${prefix}\n\n<dynamic_tool_tail>\n${tailSchemas.join("\n\n")}\n</dynamic_tool_tail>`
@@ -98,8 +118,8 @@ export function buildCore4InitialPromptPrefix(options: Core4InitialPromptOptions
 	return {
 		prompt,
 		cacheBoundary,
-		estimatedPrefixTokens: estimateTextTokens(prefix),
-		estimatedTotalTokens: estimateTextTokens(prompt),
+		estimatedPrefixTokens: estimateWeightedTokens(prefix).tokens,
+		estimatedTotalTokens: estimateWeightedTokens(prompt).tokens,
 		deferredIndexLine,
 	};
 }

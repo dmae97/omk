@@ -18,22 +18,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * ends the run. Only the root is coerced; nested schemas keep their own types.
  */
 export function normalizeToolParameters(parameters: Tool["parameters"]): Record<string, unknown> {
+	const seen = new WeakSet<object>();
 	const normalize = (value: unknown): unknown => {
-		if (Array.isArray(value)) {
-			return value.map((item) => normalize(item));
-		}
-		if (!isRecord(value)) {
+		if (typeof value !== "object" || value === null) {
 			return value;
 		}
-
-		const result = Object.create(null) as Record<string, unknown>;
-		for (const [key, child] of Object.entries(value)) {
-			if (key === "required" && child == null) {
-				continue;
-			}
-			result[key] = normalize(child);
+		if (seen.has(value)) {
+			return "[Circular]";
 		}
-		return result;
+		seen.add(value);
+		try {
+			if (Array.isArray(value)) {
+				return value.map((item) => normalize(item));
+			}
+			if (!isRecord(value)) {
+				return value;
+			}
+
+			const result = Object.create(null) as Record<string, unknown>;
+			for (const [key, child] of Object.entries(value)) {
+				if (key === "required" && child == null) {
+					continue;
+				}
+				result[key] = normalize(child);
+			}
+			return result;
+		} finally {
+			seen.delete(value);
+		}
 	};
 
 	const normalized = normalize(parameters);
@@ -51,30 +63,39 @@ export function normalizeToolParameters(parameters: Tool["parameters"]): Record<
 	return normalized;
 }
 
-function canonicalJsonPart(value: unknown): string | undefined {
+function canonicalJsonPart(value: unknown, seen: WeakSet<object>): string | undefined {
 	if (value === null) return "null";
 	if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
 		return JSON.stringify(value);
 	}
-	if (Array.isArray(value)) {
-		return `[${value.map((item) => canonicalJsonPart(item) ?? "null").join(",")}]`;
-	}
-	if (!isRecord(value)) {
+	if (typeof value !== "object") {
 		return undefined;
 	}
-
-	const parts: string[] = [];
-	for (const key of Object.keys(value).sort()) {
-		const child = canonicalJsonPart(value[key]);
-		if (child !== undefined) {
-			parts.push(`${JSON.stringify(key)}:${child}`);
+	if (seen.has(value)) return '"[Circular]"';
+	seen.add(value);
+	try {
+		if (Array.isArray(value)) {
+			return `[${value.map((item) => canonicalJsonPart(item, seen) ?? "null").join(",")}]`;
 		}
+		if (!isRecord(value)) {
+			return undefined;
+		}
+
+		const parts: string[] = [];
+		for (const key of Object.keys(value).sort()) {
+			const child = canonicalJsonPart(value[key], seen);
+			if (child !== undefined) {
+				parts.push(`${JSON.stringify(key)}:${child}`);
+			}
+		}
+		return `{${parts.join(",")}}`;
+	} finally {
+		seen.delete(value);
 	}
-	return `{${parts.join(",")}}`;
 }
 
 export function canonicalJsonStringify(value: unknown): string {
-	return canonicalJsonPart(value) ?? "null";
+	return canonicalJsonPart(value, new WeakSet<object>()) ?? "null";
 }
 
 export function stableToolSchema(parameters: Tool["parameters"]): Record<string, unknown> {
@@ -101,9 +122,9 @@ export function stableTools<TTool extends Tool>(tools: readonly TTool[]): TTool[
 }
 
 function compareStableTools(left: Tool, right: Tool): number {
-	const nameOrder = left.name.localeCompare(right.name);
+	const nameOrder = (left.name ?? "").localeCompare(right.name ?? "");
 	if (nameOrder !== 0) return nameOrder;
-	const descriptionOrder = left.description.localeCompare(right.description);
+	const descriptionOrder = (left.description ?? "").localeCompare(right.description ?? "");
 	if (descriptionOrder !== 0) return descriptionOrder;
 	return canonicalJsonStringify(left.parameters).localeCompare(canonicalJsonStringify(right.parameters));
 }

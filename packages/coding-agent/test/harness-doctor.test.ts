@@ -28,7 +28,7 @@ describe("harness-doctor report and CLI", () => {
 		expect(report.schemaVersion).toBe(HARNESS_DOCTOR_SCHEMA_VERSION);
 		expect(report.summary.builtinActive).toBe(report.summary.builtinTotal);
 		expect(report.summary.optInActive).toBe(0);
-		expect(report.summary.optInTotal).toBe(32);
+		expect(report.summary.optInTotal).toBe(39);
 		expect(report.summary.warningCount).toBe(0);
 		expect(report.modelHarness).toBeNull();
 	});
@@ -149,7 +149,7 @@ describe("harness-doctor report and CLI", () => {
 		expect(humanOutcome).toEqual({ handled: true, exitCode: 0 });
 		const humanOutput = humanLines.join("\n");
 		expect(humanOutput).toContain("[BUILT-IN");
-		expect(humanOutput).toContain("─▶ [OPT-IN 3/32]");
+		expect(humanOutput).toContain("─▶ [OPT-IN 3/39]");
 		expect(humanOutput).toContain("Active opt-in harnesses:");
 		expect(humanOutput).toContain("deepseek/deepseek-r1");
 		expect(humanOutput).toContain("deepseek=yes");

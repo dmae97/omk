@@ -45,19 +45,38 @@ export function isOverflowEmergencyShedEnabled(env: NodeJS.ProcessEnv = process.
 	return env[OVERFLOW_EMERGENCY_SHED_ENV]?.trim() === "1";
 }
 
+function estimateWeightedTextUnits(text: string): number {
+	let units = 0;
+	for (let i = 0; i < text.length; i += 1) {
+		const code = text.charCodeAt(i);
+		if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+			const low = text.charCodeAt(i + 1);
+			if (low >= 0xdc00 && low <= 0xdfff) {
+				units += CHARS_PER_TOKEN;
+				i += 1;
+				continue;
+			}
+		}
+		units += code >= 0x1100 ? CHARS_PER_TOKEN : 1;
+	}
+	return units;
+}
+
 function estimateContentChars(content: unknown): number {
-	if (typeof content === "string") return content.length;
+	if (typeof content === "string") return estimateWeightedTextUnits(content);
 	if (!Array.isArray(content)) return 0;
 	let chars = 0;
 	for (const block of content) {
 		if (!block || typeof block !== "object") continue;
 		const item = block as Record<string, unknown>;
 		if (item.type === "text" && typeof item.text === "string") {
-			chars += item.text.length;
+			chars += estimateWeightedTextUnits(item.text);
 		} else if (item.type === "thinking" && typeof item.thinking === "string") {
-			chars += item.thinking.length;
+			chars += estimateWeightedTextUnits(item.thinking);
 		} else if (item.type === "toolCall") {
-			chars += String(item.name ?? "").length + JSON.stringify(item.arguments ?? {}).length;
+			chars +=
+				estimateWeightedTextUnits(String(item.name ?? "")) +
+				estimateWeightedTextUnits(JSON.stringify(item.arguments ?? {}));
 		} else if (item.type === "image") {
 			chars += IMAGE_TOKEN_ESTIMATE * CHARS_PER_TOKEN;
 		}
@@ -125,10 +144,13 @@ export function shedOversizedToolResults(
 		return { messages, shedCount: 0, savedChars: 0 };
 	}
 
-	const ratio = options.targetRatio ?? DEFAULT_TARGET_RATIO;
+	const rawRatio = options.targetRatio ?? DEFAULT_TARGET_RATIO;
+	const ratio = Number.isFinite(rawRatio) ? rawRatio : DEFAULT_TARGET_RATIO;
 	const targetTokens = Math.max(1, Math.floor(contextWindow * Math.min(0.95, Math.max(0.25, ratio))));
-	const headChars = Math.max(128, Math.trunc(options.headChars ?? DEFAULT_HEAD_CHARS));
-	const tailChars = Math.max(128, Math.trunc(options.tailChars ?? DEFAULT_TAIL_CHARS));
+	const rawHead = options.headChars ?? DEFAULT_HEAD_CHARS;
+	const rawTail = options.tailChars ?? DEFAULT_TAIL_CHARS;
+	const headChars = Number.isFinite(rawHead) ? Math.max(128, Math.trunc(rawHead)) : DEFAULT_HEAD_CHARS;
+	const tailChars = Number.isFinite(rawTail) ? Math.max(128, Math.trunc(rawTail)) : DEFAULT_TAIL_CHARS;
 	const minCodePoints = headChars + tailChars + 128;
 
 	const toolResultIndices: number[] = [];
@@ -159,12 +181,14 @@ export function shedOversizedToolResults(
 	for (const candidate of candidates) {
 		if (estimatedTokens <= targetTokens) break;
 		const original = out[candidate.index] as ToolResultMessage;
+		const beforeUnits = estimateContentChars(original.content);
 		const result = trimToolResultMessage(original, candidate.length, headChars, tailChars);
 		if (result.savedChars === 0) continue;
 		out[candidate.index] = result.message;
 		shedCount += 1;
 		savedChars += result.savedChars;
-		estimatedTokens = Math.max(0, estimatedTokens - Math.floor(result.savedChars / CHARS_PER_TOKEN));
+		const savedUnits = Math.max(result.savedChars, beforeUnits - estimateContentChars(result.message.content));
+		estimatedTokens = Math.max(0, estimatedTokens - Math.floor(savedUnits / CHARS_PER_TOKEN));
 	}
 
 	return { messages: shedCount > 0 ? out : messages, shedCount, savedChars };

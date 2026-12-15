@@ -5,7 +5,7 @@
     "scripts/fixtures/anthropic-json-recorder.ts": "07f1204fc6d270ac515c8870e8a6e04f1027fc0eb0260714dfe576aa8380ccaa",
     "scripts/fixtures/anthropic-provider-cases.ts": "c73097643a997be405d583bbdeb09e4fc7d9dc0bfa037f59f5965949c23d638f",
     "packages/ai/src/utils/json-parse.ts": "828440b19a64773f696ced9461166913ddaddd8479697fbde32d3f298872b153",
-    "packages/ai/src/providers/anthropic.ts": "38e1ca641ad118fb0f66e927979a0533f19ea3f64e37b1778888b1093aa90a46",
+    "packages/ai/src/providers/anthropic.ts": "454cda79f7d79a7fc86fcb8602cdb7853ba73e35e098d8fc9e74d034219a2e9f",
     "packages/ai/src/providers/anthropic-client.ts": "6e6555d8d11e649c571060b5ee1042d6cc68c44d9f9250f99dc803fe725efd82",
     "node_modules/@anthropic-ai/sdk/package.json": "fcfaedec125d8cdfa6174f2ffae129f0ad34c681cad90a2a9dc9118cd9caecfa",
     "node_modules/partial-json/dist/index.js": "23f750aa1170c830b7ef180135852317886cc58ce7d2597e5eeee044539072c7",

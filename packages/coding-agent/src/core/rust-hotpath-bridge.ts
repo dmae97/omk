@@ -11,8 +11,8 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
-import { resolve } from "node:path";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "node:fs";
+import { isAbsolute, relative, resolve } from "node:path";
 
 export type RustHotpathKind = "sandbox_launcher" | "file_indexer" | "lock_diff_engine";
 
@@ -50,9 +50,20 @@ function commandExists(cmd: string): string | undefined {
 	}
 }
 
+function isExecutableRegularFile(filePath: string | undefined): boolean {
+	if (!filePath) return false;
+	try {
+		if (!statSync(filePath).isFile()) return false;
+		if (process.platform !== "win32") accessSync(filePath, constants.X_OK);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export function probeRustHotpaths(env: NodeJS.ProcessEnv = process.env): RustHotpathInventory {
 	const execHostPath = env.OMK_RUST_EXECUTION_HOST?.trim();
-	const hasExecHost = Boolean(execHostPath && existsSync(execHostPath));
+	const hasExecHost = isExecutableRegularFile(execHostPath);
 	const sandboxLauncher: RustHotpathStatus = hasExecHost
 		? {
 				kind: "sandbox_launcher",
@@ -98,12 +109,36 @@ export function probeRustHotpaths(env: NodeJS.ProcessEnv = process.env): RustHot
 }
 
 export function computeDeterministicLockSnapshot(cwd: string, relPaths: readonly string[]): LockDigestSnapshot {
-	const sorted = [...new Set(relPaths)].sort();
-	const entries: Record<string, string> = {};
+	const root = resolve(cwd);
+	const normalizedPaths = new Set<string>();
+	for (const rel of relPaths) {
+		if (rel.includes("\0") || isAbsolute(rel) || /^[A-Za-z]:/.test(rel)) {
+			throw new Error(`Lock snapshot path escapes workspace: ${rel}`);
+		}
+		const cleanInput = rel.replace(/\\/g, "/");
+		const full = resolve(root, cleanInput);
+		const insideRel = relative(root, full).replace(/\\/g, "/");
+		if (insideRel === ".." || insideRel.startsWith("../") || isAbsolute(insideRel)) {
+			throw new Error(`Lock snapshot path escapes workspace: ${rel}`);
+		}
+		normalizedPaths.add(insideRel || ".");
+	}
+
+	const sorted = [...normalizedPaths].sort();
+	const entries = Object.create(null) as Record<string, string>;
 	const hashLines: string[] = [];
 
 	for (const rel of sorted) {
-		const full = resolve(cwd, rel);
+		const full = resolve(root, rel);
+		const parts = rel.split("/").filter((part) => part.length > 0 && part !== ".");
+		let ancestor = root;
+		for (let i = 0; i < parts.length - 1; i += 1) {
+			ancestor = resolve(ancestor, parts[i]);
+			const ancestorStat = lstatSync(ancestor, { throwIfNoEntry: false });
+			if (ancestorStat?.isSymbolicLink()) {
+				throw new Error(`Lock snapshot path traverses symlink: ${rel}`);
+			}
+		}
 		const stat = lstatSync(full, { throwIfNoEntry: false });
 		let state: string;
 		if (!stat) {

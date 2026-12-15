@@ -60,12 +60,20 @@ impl Reducer {
                 self.result["usage"][target] = json!(usage[source].as_u64().unwrap_or(0));
             }
         }
-        if initial {
-            self.result["usage"]["cacheWrite1h"] = json!(
-                usage["cache_creation"]["ephemeral_1h_input_tokens"]
-                    .as_u64()
-                    .unwrap_or(0)
-            );
+        let ephemeral_1h = &usage["cache_creation"]["ephemeral_1h_input_tokens"];
+        if !ephemeral_1h.is_null()
+            && ephemeral_1h
+                .as_u64()
+                .is_none_or(|n| n > 9_007_199_254_740_991)
+        {
+            return Err("invalid usage: cache_creation.ephemeral_1h_input_tokens".into());
+        }
+        let cache_write = self.result["usage"]["cacheWrite"].as_u64().unwrap_or(0);
+        if initial || ephemeral_1h.is_u64() {
+            let raw_1h = ephemeral_1h.as_u64().unwrap_or(0);
+            self.result["usage"]["cacheWrite1h"] = json!(raw_1h.min(cache_write));
+        } else if let Some(prev_1h) = self.result["usage"]["cacheWrite1h"].as_u64() {
+            self.result["usage"]["cacheWrite1h"] = json!(prev_1h.min(cache_write));
         }
         let sum: u64 = ["input", "output", "cacheRead", "cacheWrite"]
             .iter()
@@ -234,5 +242,83 @@ impl Reducer {
                 .push(json!({"type":"done","reason":self.result["stopReason"]}));
         }
         (json!(self.events), self.result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Reducer;
+    use serde_json::json;
+
+    #[test]
+    fn clamps_cache_write_1h_on_message_delta() {
+        let mut r = Reducer::new("claude-opus-4-8", false);
+        r.apply(json!({
+            "type": "message_start",
+            "message": {
+                "id": "msg_1",
+                "usage": {
+                    "input_tokens": 200,
+                    "output_tokens": 0,
+                    "cache_read_input_tokens": 4000,
+                    "cache_creation_input_tokens": 8000,
+                    "cache_creation": { "ephemeral_1h_input_tokens": 8000 }
+                }
+            }
+        }))
+        .unwrap();
+        r.apply(json!({
+            "type": "message_delta",
+            "delta": { "stop_reason": "end_turn" },
+            "usage": {
+                "input_tokens": 100,
+                "output_tokens": 20,
+                "cache_read_input_tokens": 4000,
+                "cache_creation_input_tokens": 1000
+            }
+        }))
+        .unwrap();
+        assert_eq!(r.result["usage"]["cacheWrite"], json!(1000));
+        assert_eq!(r.result["usage"]["cacheWrite1h"], json!(1000));
+        assert_eq!(r.result["usage"]["totalTokens"], json!(5120));
+    }
+
+    #[test]
+    fn clamps_and_validates_ephemeral_1h_across_start_and_delta() {
+        let mut r = Reducer::new("claude-opus-4-8", false);
+        r.apply(json!({
+            "type": "message_start",
+            "message": {
+                "id": "msg_2",
+                "usage": {
+                    "input_tokens": 100,
+                    "output_tokens": 0,
+                    "cache_read_input_tokens": 0,
+                    "cache_creation_input_tokens": 500,
+                    "cache_creation": { "ephemeral_1h_input_tokens": 900 }
+                }
+            }
+        }))
+        .unwrap();
+        assert_eq!(r.result["usage"]["cacheWrite1h"], json!(500));
+
+        r.apply(json!({
+            "type": "message_delta",
+            "delta": { "stop_reason": "end_turn" },
+            "usage": {
+                "output_tokens": 10,
+                "cache_creation_input_tokens": 600,
+                "cache_creation": { "ephemeral_1h_input_tokens": 450 }
+            }
+        }))
+        .unwrap();
+        assert_eq!(r.result["usage"]["cacheWrite1h"], json!(450));
+
+        let err = r.apply(json!({
+            "type": "message_delta",
+            "delta": {},
+            "usage": { "cache_creation": { "ephemeral_1h_input_tokens": -50 } }
+        }));
+        assert!(err.is_err());
     }
 }

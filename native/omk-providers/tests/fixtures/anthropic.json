@@ -4,7 +4,7 @@
   "source": {
     "scripts/fixtures/anthropic-provider-cases.ts": "c73097643a997be405d583bbdeb09e4fc7d9dc0bfa037f59f5965949c23d638f",
     "scripts/fixtures/anthropic-provider-recorder.ts": "abec21802d543f49b2a0fd579736af5cc9743c257a9705e1515fea0fdd5e8188",
-    "packages/ai/src/providers/anthropic.ts": "38e1ca641ad118fb0f66e927979a0533f19ea3f64e37b1778888b1093aa90a46",
+    "packages/ai/src/providers/anthropic.ts": "454cda79f7d79a7fc86fcb8602cdb7853ba73e35e098d8fc9e74d034219a2e9f",
     "packages/ai/src/providers/anthropic-client.ts": "6e6555d8d11e649c571060b5ee1042d6cc68c44d9f9250f99dc803fe725efd82",
     "packages/ai/src/utils/json-parse.ts": "828440b19a64773f696ced9461166913ddaddd8479697fbde32d3f298872b153",
     "packages/ai/src/providers/provider-stop-reasons.ts": "7670ea8bfb99531d712ebd134866f7a0d2806af7d49c1d224bc5099853c8e86e"

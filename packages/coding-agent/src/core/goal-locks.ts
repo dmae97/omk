@@ -30,6 +30,9 @@ export const LOCK_TESTS_PATHSPECS: readonly string[] = [
 ];
 
 function relativeInside(path: string): string {
+	if (path.includes("\0") || path.includes("\\") || /^[A-Za-z]:/.test(path)) {
+		throw new Error(`--lock path must be inside the workspace: ${path}`);
+	}
 	const rel = normalize(path).split(sep).join("/").replace(/\/+$/, "");
 	if (rel === "" || rel === "." || isAbsolute(rel) || rel === ".." || rel.startsWith("../")) {
 		throw new Error(`--lock path must be inside the workspace: ${path}`);
@@ -59,14 +62,19 @@ function errorCode(error: unknown): string {
 	return typeof code === "string" ? code : "unknown";
 }
 
-/** True when `path`'s parent directory resolves inside `root`, so reading `path` stays in the workspace. */
+/** True when `path`'s nearest existing ancestor resolves inside `root`, so reading `path` stays in the workspace. */
 function parentInside(root: string, path: string): boolean {
-	try {
-		const parent = realpathSync.native(dirname(path));
-		return parent === root || parent.startsWith(`${root}${sep}`);
-	} catch (error) {
-		// A missing parent cannot lead outside; any other failure is not provably safe.
-		return errorCode(error) === "ENOENT";
+	let current = dirname(path);
+	while (true) {
+		try {
+			const resolved = realpathSync.native(current);
+			return resolved === root || resolved.startsWith(`${root}${sep}`);
+		} catch (error) {
+			if (errorCode(error) !== "ENOENT") return false;
+			const parent = dirname(current);
+			if (parent === current) return false;
+			current = parent;
+		}
 	}
 }
 

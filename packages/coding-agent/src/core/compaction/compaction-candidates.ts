@@ -52,6 +52,24 @@ export function applyCompactionStateSections(
 	return `${basePrompt.slice(0, idx)}\n${addition}${basePrompt.slice(idx)}`;
 }
 
+function trimSurrogateSafe(text: string, end: number): string {
+	let cut = Math.max(0, Math.min(text.length, end));
+	if (cut > 0 && cut < text.length) {
+		const code = text.charCodeAt(cut - 1);
+		if (code >= 0xd800 && code <= 0xdbff) cut -= 1;
+	}
+	return text.slice(0, cut);
+}
+
+function sliceTailSurrogateSafe(text: string, len: number): string {
+	let start = Math.max(0, text.length - Math.max(0, len));
+	if (start > 0 && start < text.length) {
+		const code = text.charCodeAt(start);
+		if (code >= 0xdc00 && code <= 0xdfff) start += 1;
+	}
+	return text.slice(start);
+}
+
 /**
  * Truncate tool output for summarization.
  * Flag off keeps head-only truncation (byte-identical to baseline).
@@ -62,15 +80,23 @@ export function truncateToolResultForSummary(
 	maxChars: number,
 	env: NodeJS.ProcessEnv = process.env,
 ): string {
-	if (text.length <= maxChars) return text;
+	if (!Number.isFinite(maxChars) || maxChars <= 0) return "";
+	const limit = Math.floor(maxChars);
+	if (text.length <= limit) return text;
 	if (!isCompactionStateSectionsEnabled(env)) {
-		const truncatedChars = text.length - maxChars;
-		return `${text.slice(0, maxChars)}\n\n[... ${truncatedChars} more characters truncated]`;
+		const truncatedChars = text.length - limit;
+		return `${text.slice(0, limit)}\n\n[... ${truncatedChars} more characters truncated]`;
 	}
-	const headChars = Math.floor(maxChars * 0.45);
-	const tailChars = Math.max(0, maxChars - headChars);
-	const omitted = text.length - headChars - tailChars;
-	return `${text.slice(0, headChars)}\n\n[... ${omitted} middle characters omitted ...]\n\n${text.slice(text.length - tailChars)}`;
+	const roughMarkerLen = `\n\n[... ${text.length} middle characters omitted ...]\n\n`.length;
+	const avail = limit - roughMarkerLen;
+	if (avail < 2) return trimSurrogateSafe(text, limit);
+	const headChars = Math.floor(avail * 0.45);
+	const tailChars = Math.max(1, avail - headChars);
+	const head = trimSurrogateSafe(text, headChars);
+	const tail = sliceTailSurrogateSafe(text, tailChars);
+	const omitted = Math.max(0, text.length - head.length - tail.length);
+	const result = `${head}\n\n[... ${omitted} middle characters omitted ...]\n\n${tail}`;
+	return result.length < text.length ? result : trimSurrogateSafe(text, limit);
 }
 
 function extractUserMessageText(message: AgentMessage): string {
@@ -104,6 +130,7 @@ export function selectKeptUserMessagesBeforeCut(
 	firstKeptEntryId: string,
 	tokenBudget = COMPACT_KEEP_USER_TOKEN_BUDGET,
 ): AgentMessage[] {
+	if (!Number.isFinite(tokenBudget) || tokenBudget <= 0) return [];
 	let firstKeptIdx = path.findIndex((entry, idx) => idx < compactionIdx && entry.id === firstKeptEntryId);
 	if (firstKeptIdx < 0) firstKeptIdx = compactionIdx;
 

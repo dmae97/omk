@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.1.3] - 2026-12-15
+
+### Added
+
+- Opt-in Harness v3.2 / v3.3 safeguard and context bundle (`OMK_HARNESS_V32=1` and 6 individual flags, default off for G0 parity), expanding all 39 opt-in entries in `omk doctor harness` (`docs/harness-v33.md`).
+- Structural Symbol-Graph RepoMap with deterministic Personalized PageRank (`OMK_REPO_MAP`, `core/repo-map-pagerank.ts`, `core/repo-map-symbols.ts`, `core/repo-map-extension.ts`) ranking TS/JS, Python, Rust, and Go symbols seeded on active files and fitting `<= 1,500` tokens in the dynamic prompt tail while skipping symlinks and build directories.
+- Scoped Sub-Trajectory Context Folding (`OMK_CONTEXT_FOLDING`, `core/context-folding.ts`, `core/context-folding-extension.ts`) implementing a bounded branch/fold/abort state machine and `/fold` command (`MAX_FOLD_DEPTH=4`, `<= 400`-token SHA-256 receipts) that preserves `pinned`, `system`, and active error invariants.
+- Hash-Anchored Line Edit Verifier (`OMK_HASHLINE_EDIT`, `core/hashline-edit.ts`, `core/hashline-edit-extension.ts`) annotating `read` outputs with deterministic 4-hex-char content hashes (`L:hhhh|`) for atomic multi-hunk patching with bounded unique relocation (`+-12` lines), offset-locked range ends, EOL preservation, and fail-closed candidate diagnostics.
+- Local 40-task `omk eval` CLI (#621), L1 after-edit verification trigger (`OMK_L1_AFTER_EDIT`, #622), fresh-context 2-round independent `/goal` critic (`OMK_GOAL_CRITIC`, #622/#624), quote-aware WPL pre-tool guard (`OMK_WPL_TOOL_GUARD`, `wpl-scope-paths.ts`, #622/#623), verified-receipt memory admission with prompt-injection/credential defense (#622/#624), and `omk doctor` Rust hotpath bridge (#622/#624).
+
+### Changed
+
+- `tool-output-compactor.ts` adds extended ESC/backspace stripping, repeating ISO-8601 CI timestamp stripping on non-protected lines (preserving `ERROR`/`FAIL` timestamps, tables, and coverage rows), and multi-line progress-bar collapsing with strict non-inflation fallback.
+- Root `README.md` adds the fail-closed control-loop flow diagram, opt-in harness v3.2/v3.3 overview table, and full 8-package workspace matrix.
+
+### Fixed
+
+- Hardened `wpl-pre-tool-guard-extension.ts`, `l1-after-edit-trigger.ts`, `independent-critic.ts`, `verified-memory-admission.ts`, `rust-hotpath-bridge.ts`, and `system-prompt-cache-boundary.ts` against bash redirection bypasses/false positives, workspace/symlink escapes before `.slice(0, 3)` and test lookup, critic `error`/`aborted` stop bypasses, `-`-terminated Google API keys, sub-ms TTL truncation, and UTF-16 surrogate-splitting cache boundaries.
+
 ## [3.1.2] - 2026-12-14
 
 ### Added
