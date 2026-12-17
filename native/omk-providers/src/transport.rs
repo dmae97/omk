@@ -2,7 +2,10 @@ pub use crate::transport_send::{Cancellation, Error, Limits, Response, Transport
 use std::{sync::OnceLock, time::Duration};
 
 /// Explicit client policy: no implicit redirects, retries or inherited proxies.
-/// The 30-second ceiling and native trust roots are not claimed Node transport parity.
+/// Only the TCP/TLS connect is bounded here (30 s). The response is bounded by the caller's
+/// `Limits::deadline` and the transport's optional idle timeout, never by a client-wide
+/// total, so a long local prefill or silent reasoning phase is not cut at 30 s. The connect
+/// bound and native trust roots are not claimed Node transport parity.
 pub fn build_client() -> Result<reqwest::Client, String> {
     static CRYPTO: OnceLock<Result<(), &'static str>> = OnceLock::new();
     CRYPTO
@@ -19,7 +22,7 @@ pub fn build_client() -> Result<reqwest::Client, String> {
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
         .no_proxy()
-        .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())
 }
