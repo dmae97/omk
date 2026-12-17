@@ -4,7 +4,7 @@
   "source": {
     "scripts/fixtures/anthropic-provider-cases.ts": "c73097643a997be405d583bbdeb09e4fc7d9dc0bfa037f59f5965949c23d638f",
     "scripts/fixtures/anthropic-provider-recorder.ts": "abec21802d543f49b2a0fd579736af5cc9743c257a9705e1515fea0fdd5e8188",
-    "packages/ai/src/providers/anthropic.ts": "16d31e21db2e75c46b4fa8db807c9dc2f0f9fa6debed9a3a91e16d207bd7df9f",
+    "packages/ai/src/providers/anthropic.ts": "582bd2153f164fb431f56d429d322878e4c583e1615f55303ac6bb965a7b784f",
     "packages/ai/src/providers/anthropic-client.ts": "6e6555d8d11e649c571060b5ee1042d6cc68c44d9f9250f99dc803fe725efd82",
     "packages/ai/src/utils/json-parse.ts": "828440b19a64773f696ced9461166913ddaddd8479697fbde32d3f298872b153",
     "packages/ai/src/providers/provider-stop-reasons.ts": "7670ea8bfb99531d712ebd134866f7a0d2806af7d49c1d224bc5099853c8e86e"
@@ -44,7 +44,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -791,7 +791,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -2886,7 +2886,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -3827,7 +3827,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -4592,7 +4592,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -5605,7 +5605,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -6017,7 +6017,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -8034,7 +8034,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -8793,7 +8793,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}],\"tools\":[{\"name\":\"read\",\"description\":\"Read synthetic file\",\"eager_input_streaming\":true,\"input_schema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}],\"tools\":[{\"name\":\"read\",\"description\":\"Read synthetic file\",\"eager_input_streaming\":true,\"input_schema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}]}"
       },
       "chunks": [
         [
@@ -10343,7 +10343,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -11196,7 +11196,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -12012,7 +12012,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -12795,7 +12795,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [],
       "abort": false,
@@ -12843,7 +12843,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -13753,7 +13753,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [
@@ -14100,7 +14100,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-key"
         },
-        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello 🌍\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
+        "body": "{\"model\":\"synthetic-anthropic\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Hello 🌍\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system 한글\"}]}"
       },
       "chunks": [
         [

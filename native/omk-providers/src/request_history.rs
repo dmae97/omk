@@ -78,7 +78,6 @@ struct CachedBlock<'a> {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Content<'a> {
-    Text(&'a str),
     Blocks(Vec<WireBlock<'a>>),
     CachedText(Vec<Text<'a>>),
     CachedBlocks(Vec<CachedBlock<'a>>),
@@ -200,9 +199,14 @@ pub(crate) fn messages<'a>(
                 role: "user",
                 content: Content::Blocks(content),
             }),
+            // Always the block form, so the cache breakpoint never reshapes a settled turn.
             Turn::User(text) if nonblank(text) => result.push(Message {
                 role: "user",
-                content: Content::Text(text),
+                content: Content::CachedText(vec![Text {
+                    r#type: "text",
+                    text: text.into(),
+                    cache_control: None,
+                }]),
             }),
             Turn::Assistant(content) if !content.is_empty() => result.push(Message {
                 role: "assistant",
@@ -226,12 +230,13 @@ pub(crate) fn messages<'a>(
     if let Some(cache) = cache
         && let Some(last) = result.last_mut().filter(|message| message.role == "user")
     {
-        last.content = match std::mem::replace(&mut last.content, Content::Text("")) {
-            Content::Text(text) => Content::CachedText(vec![Text {
-                r#type: "text",
-                text: text.into(),
-                cache_control: Some(cache),
-            }]),
+        last.content = match std::mem::replace(&mut last.content, Content::Blocks(Vec::new())) {
+            Content::CachedText(mut texts) => {
+                if let Some(last_text) = texts.last_mut() {
+                    last_text.cache_control = Some(cache);
+                }
+                Content::CachedText(texts)
+            }
             Content::Blocks(blocks) => {
                 let len = blocks.len();
                 Content::CachedBlocks(
