@@ -7,6 +7,7 @@
 
 pub mod client;
 pub mod effort;
+pub mod handoff;
 pub mod morph;
 pub mod sse;
 pub mod v4a;
@@ -19,6 +20,14 @@ pub use client::{
 pub use effort::{
     AdaptiveEffortConfig, AnthropicEffortStyle, EffortLevel, LocalThinkingStyle, TurnEffortSignals,
     reconcile_anthropic_max_tokens,
+};
+pub use handoff::{
+    CrossProviderHandoffPacket, CrossProviderHandoffSynthesizer, EpochHandoffBundle,
+    FailureDiagnostics, FileChangeKind, FileDiffStat, HANDOFF_LATENCY_BUDGET_US, HANDOFF_MAX_BYTES,
+    HANDOFF_MAX_TOKENS, HandoffError, HandoffPolicy, HandoffSlotId, HandoffStateInput,
+    LockIntegritySummary, OpenCircuitSummary, OscillationSummary, ProviderCacheDomain,
+    ReceiptStatusSummary, SwitchStrategy, VendorFamily, evaluate_model_switch,
+    sanitize_untrusted_text,
 };
 pub use morph::{
     AtomicMutationBatch, CanonicalFileMutation, CanonicalToolAction, EpochToolBinding, MorphError,
