@@ -11,6 +11,11 @@ import {
 } from "../../utils/shell.ts";
 import { toReadOnlySandboxPolicy } from "../plan-host-boundary.ts";
 import {
+	captureGitControlSnapshot,
+	diffGitControlSnapshots,
+	type GitControlSnapshot,
+} from "../sandbox/git-control-integrity.ts";
+import {
 	detectPlatformSandboxBackend,
 	enhancePolicyForMacosSeatbelt,
 	patchSeatbeltArgvForMacos,
@@ -47,6 +52,7 @@ export function createLocalBashOperations(options?: LocalBashOperationsOptions):
 			let spawnArgs = [...args, command];
 			let spawnCwd = cwd;
 			let spawnEnv: NodeJS.ProcessEnv = env ?? getShellEnv();
+			let gitControlRoot: string | undefined;
 			if (sandbox) {
 				const backend = resolveBackend();
 				const basePolicy = readOnly ? toReadOnlySandboxPolicy(sandbox.policy) : sandbox.policy;
@@ -68,6 +74,7 @@ export function createLocalBashOperations(options?: LocalBashOperationsOptions):
 				spawnArgs = [...finalArgv.slice(1)];
 				spawnCwd = request.cwd;
 				spawnEnv = request.env;
+				if (request.wrapped) gitControlRoot = effectivePolicy.filesystem.root;
 			}
 			try {
 				await fsAccess(spawnCwd, constants.F_OK);
@@ -77,6 +84,11 @@ export function createLocalBashOperations(options?: LocalBashOperationsOptions):
 			if (signal?.aborted) {
 				throw new Error("aborted");
 			}
+
+			// Host git later runs whatever the sandboxed command leaves in the git control area
+			// (hooks, config, a redirected worktree .git), so compare it across the command.
+			const gitControlBefore: GitControlSnapshot | undefined =
+				gitControlRoot === undefined ? undefined : captureGitControlSnapshot(gitControlRoot);
 
 			// nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- argv-array spawn; sandbox policy is applied above and shell mode is not used.
 			const child = spawn(spawnCommand, spawnArgs, {
@@ -117,6 +129,14 @@ export function createLocalBashOperations(options?: LocalBashOperationsOptions):
 				}
 				if (timedOut) {
 					throw new Error(`timeout:${timeout}`);
+				}
+				if (gitControlRoot !== undefined) {
+					const changed = diffGitControlSnapshots(gitControlBefore, captureGitControlSnapshot(gitControlRoot));
+					if (changed.length > 0) {
+						throw new Error(
+							`sandbox: git control area changed (${changed.join(", ")}); restore it before running git on the host`,
+						);
+					}
 				}
 				return exitSignal && exitCode === null ? { exitCode, signal: exitSignal } : { exitCode };
 			} finally {
