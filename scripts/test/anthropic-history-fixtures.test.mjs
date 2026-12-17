@@ -27,13 +27,13 @@ test("Node records native request shapes and ECMAScript blank filtering without 
 	const fixture = JSON.parse(read("native/omk-providers/tests/fixtures/anthropic-history.json"));
 	const messages = (id) => JSON.parse(fixture.cases.find((row) => row.id === id).request.body).messages;
 	assert.deepEqual(messages("two-turn"), [
-		{ role: "user", content: "First" },
+		{ role: "user", content: [{ type: "text", text: "First" }] },
 		{ role: "assistant", content: [{ type: "text", text: "Reply" }] },
-		{ role: "user", content: "Next" },
+		{ role: "user", content: [{ type: "text", text: "Next" }] },
 	]);
 	assert.deepEqual(messages("all-blank"), []);
 	assert.equal(messages("blank-assistant").length, 2);
-	assert.equal(messages("next-line-is-text")[0].content, "\u0085");
+	assert.equal(messages("next-line-is-text")[0].content[0].text, "\u0085");
 	assert.equal(messages("trim-preserves-content")[0].content[0].text, " \tReply\r\n ");
 	assert.equal(messages("consecutive-roles").length, 5);
 	assert.equal(messages("js-whitespace").length, 1);

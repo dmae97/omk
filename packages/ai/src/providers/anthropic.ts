@@ -1084,9 +1084,10 @@ function convertMessages(
 		if (msg.role === "user") {
 			if (typeof msg.content === "string") {
 				if (msg.content.trim().length > 0) {
+					// Always emit the block form so the cache breakpoint never changes a settled turn's shape.
 					params.push({
 						role: "user",
-						content: sanitizeSurrogates(msg.content),
+						content: [{ type: "text", text: sanitizeSurrogates(msg.content) }],
 					});
 				}
 			} else {
@@ -1227,14 +1228,6 @@ function convertMessages(
 				) {
 					(lastBlock as any).cache_control = cacheControl;
 				}
-			} else if (typeof lastMessage.content === "string") {
-				lastMessage.content = [
-					{
-						type: "text",
-						text: lastMessage.content,
-						cache_control: cacheControl,
-					},
-				] as any;
 			}
 		}
 	}

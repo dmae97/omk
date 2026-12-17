@@ -3,7 +3,7 @@
   "source": {
     "scripts/fixtures/anthropic-signature-recorder.ts": "e242cc5f2baf5782475bb94dc52c9fd8835edda3a31859d2ffccda2dacbe2548",
     "scripts/fixtures/anthropic-provider-cases.ts": "c73097643a997be405d583bbdeb09e4fc7d9dc0bfa037f59f5965949c23d638f",
-    "packages/ai/src/providers/anthropic.ts": "16d31e21db2e75c46b4fa8db807c9dc2f0f9fa6debed9a3a91e16d207bd7df9f",
+    "packages/ai/src/providers/anthropic.ts": "582bd2153f164fb431f56d429d322878e4c583e1615f55303ac6bb965a7b784f",
     "packages/ai/src/providers/anthropic-compat.ts": "c74ab6455c67d8066c9fe59610cf7343e0dd82c05ea8dfcc682ef08aad23dd00",
     "packages/ai/src/providers/transform-messages.ts": "f60d2e3c7db909eb9d80d6b670bf0d7fed8aa318aac026d06f4f8a625f9a5610",
     "node_modules/@anthropic-ai/sdk/package.json": "fcfaedec125d8cdfa6174f2ffae129f0ad34c681cad90a2a9dc9118cd9caecfa"
@@ -42,7 +42,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"thought\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"thought\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -126,7 +126,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"thought\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"thought\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -209,7 +209,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"thought\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"thought\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -292,7 +292,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"thought\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"thought\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -375,7 +375,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -458,7 +458,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"signed\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"signed\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -541,7 +541,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -625,7 +625,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"redacted_thinking\",\"data\":\"opaque\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"redacted_thinking\",\"data\":\"opaque\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -709,7 +709,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"redacted_thinking\",\"data\":\"\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"redacted_thinking\",\"data\":\"\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -791,7 +791,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -875,7 +875,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -958,7 +958,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -1041,7 +1041,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -1124,7 +1124,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -1207,7 +1207,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"signed\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"thought\",\"signature\":\"signed\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -1290,7 +1290,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -1374,7 +1374,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"redacted_thinking\",\"data\":\"opaque\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"redacted_thinking\",\"data\":\"opaque\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
@@ -1458,7 +1458,7 @@
           "content-type": "application/json",
           "x-api-key": "faux-runtime"
         },
-        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"redacted_thinking\",\"data\":\"\"}]},{\"role\":\"user\",\"content\":\"Continue\"}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
+        "body": "{\"model\":\"synthetic-signature\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"redacted_thinking\",\"data\":\"\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Continue\"}]}],\"max_tokens\":64,\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"Synthetic system\"}]}"
       },
       "events": [
         {
