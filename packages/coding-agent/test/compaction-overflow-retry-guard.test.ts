@@ -95,4 +95,25 @@ describe("overflowRetryBlocked", () => {
 
 		expect(overflowRetryBlocked([user(400), withStaleUsage], WINDOW)).toBeUndefined();
 	});
+
+	it("includes prompt overheadTokens and strips trailing synthetic toolResults after a failed overflow turn", () => {
+		expect(overflowRetryBlocked([user(800)], 2000, 1900)).toBeDefined();
+
+		const failedPartialAssistant = {
+			role: "assistant",
+			content: [{ type: "toolCall", id: "call-ov", name: "read", arguments: { path: "big.ts" } }],
+			stopReason: "error",
+			errorMessage: "maximum context length exceeded",
+			timestamp: Date.now(),
+		} as unknown as AgentMessage;
+		const syntheticSkipped = {
+			role: "toolResult",
+			toolCallId: "call-ov",
+			toolName: "read",
+			content: [{ type: "text", text: "x".repeat(WINDOW * 8) }],
+			isError: true,
+			timestamp: Date.now(),
+		} as unknown as AgentMessage;
+		expect(overflowRetryBlocked([user(400), failedPartialAssistant, syntheticSkipped], WINDOW)).toBeUndefined();
+	});
 });

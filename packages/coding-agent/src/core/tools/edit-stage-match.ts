@@ -7,6 +7,9 @@
  * whole lines ignoring leading indentation and re-indents `newText` uniformly.
  */
 
+import { reindentReplacement } from "./edit-reindent.ts";
+
+export { reindentReplacement };
 export const EDIT_FUZZY_MATCH_ENV = "OMK_EDIT_FUZZY_MATCH";
 
 export type EditStageNumber = 1 | 2 | 3;
@@ -69,7 +72,11 @@ function splitLineSpans(content: string): LineSpan[] {
 	const spans: LineSpan[] = [];
 	let start = 0;
 	for (let i = 0; i <= content.length; i++) {
-		if (i === content.length || content.charCodeAt(i) === 10) {
+		if (i === content.length) {
+			if (start < content.length || content.length === 0) {
+				spans.push({ text: content.slice(start, i), start, end: i });
+			}
+		} else if (content.charCodeAt(i) === 10) {
 			spans.push({ text: content.slice(start, i), start, end: i });
 			start = i + 1;
 		}
@@ -78,12 +85,13 @@ function splitLineSpans(content: string): LineSpan[] {
 }
 
 function findNonOverlappingExact(content: string, needle: string): StageCandidate[] {
+	if (needle.length === 0) return [];
 	const matches: StageCandidate[] = [];
 	for (let cursor = 0; cursor <= content.length; ) {
 		const idx = content.indexOf(needle, cursor);
 		if (idx === -1) break;
 		matches.push({ index: idx, length: needle.length });
-		cursor = idx + Math.max(1, needle.length);
+		cursor = idx + 1;
 	}
 	return matches;
 }
@@ -119,55 +127,10 @@ function findLineSequenceMatches(
 			const last = fileLines[line + count - 1];
 			const end = includeTrailingNewline && last.end < contentLength ? last.end + 1 : last.end;
 			matches.push({ index: first.start, length: end - first.start });
-			line += count;
-		} else {
-			line += 1;
 		}
+		line += 1;
 	}
 	return matches;
-}
-
-function leadingWhitespace(line: string): string {
-	let end = 0;
-	while (end < line.length && (line.charCodeAt(end) === 32 || line.charCodeAt(end) === 9)) end += 1;
-	return line.slice(0, end);
-}
-
-function analyzeIndent(lines: readonly string[]): { hasSpace: boolean; hasTab: boolean; minLength: number } {
-	let hasSpace = false;
-	let hasTab = false;
-	let minLength = Number.POSITIVE_INFINITY;
-	for (const line of lines) {
-		if (!line.trim()) continue;
-		const ws = leadingWhitespace(line);
-		if (ws.includes(" ")) hasSpace = true;
-		if (ws.includes("\t")) hasTab = true;
-		if (ws.length < minLength) minLength = ws.length;
-	}
-	return { hasSpace, hasTab, minLength: Number.isFinite(minLength) ? minLength : 0 };
-}
-
-export function reindentReplacement(
-	matchedText: string,
-	oldText: string,
-	newText: string,
-): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: "mixed_indent" } {
-	const matchedParts = splitPatternLines(matchedText);
-	const fileStats = analyzeIndent(matchedParts.lines);
-	const oldStats = analyzeIndent(splitPatternLines(oldText).lines);
-	const newParts = splitPatternLines(newText);
-	const newStats = analyzeIndent(newParts.lines);
-	const usesSpace = fileStats.hasSpace || oldStats.hasSpace || newStats.hasSpace;
-	const usesTab = fileStats.hasTab || oldStats.hasTab || newStats.hasTab;
-	if (usesSpace && usesTab) return { ok: false, reason: "mixed_indent" };
-	const ch = usesTab ? "\t" : " ";
-	const delta = fileStats.minLength - oldStats.minLength;
-	const out = newParts.lines.map((line) => {
-		if (!line.trim()) return "";
-		const wsLen = leadingWhitespace(line).length;
-		return `${ch.repeat(Math.max(0, wsLen + delta))}${line.slice(wsLen)}`;
-	});
-	return { ok: true, text: out.join("\n") + (matchedParts.trailingNewline ? "\n" : "") };
 }
 
 function stripOuterBlankLines(lines: readonly string[]) {
@@ -212,22 +175,34 @@ export function findStagedMatch(
 		return { kind: "unique", stage: 2, stageName: "trailing_ws", ...stage2[0], replacement: newText };
 	if (stage2.length > 1) return { kind: "duplicate", stage: 2, stageName: "trailing_ws", count: stage2.length };
 
-	const stripped = stripOuterBlankLines(oldParts.lines);
-	if (stripped.lines.length === 0) return { kind: "not_found", reason: "no_match" };
-	const stage3 = findLineSequenceMatches(
+	const unstrippedStage3 = findLineSequenceMatches(
 		fileLines,
-		stripped.lines,
+		oldParts.lines,
 		(line) => line.trim(),
 		oldParts.trailingNewline,
 		content.length,
 	);
+	let stage3 = unstrippedStage3;
+	let effectiveOld = oldText;
+	let effectiveNew = newText;
+	if (stage3.length === 0) {
+		const stripped = stripOuterBlankLines(oldParts.lines);
+		if (stripped.lines.length === 0) return { kind: "not_found", reason: "no_match" };
+		stage3 = findLineSequenceMatches(
+			fileLines,
+			stripped.lines,
+			(line) => line.trim(),
+			oldParts.trailingNewline,
+			content.length,
+		);
+		effectiveOld = stripped.lines.join("\n") + (oldParts.trailingNewline ? "\n" : "");
+		effectiveNew = trimMatchingOuterBlankLines(newText, stripped.leadingRemoved, stripped.trailingRemoved);
+	}
 	if (stage3.length === 0) return { kind: "not_found", reason: "no_match" };
 	if (stage3.length > 1) return { kind: "duplicate", stage: 3, stageName: "trim", count: stage3.length };
 
 	const hit = stage3[0];
 	const matchedText = content.slice(hit.index, hit.index + hit.length);
-	const effectiveOld = stripped.lines.join("\n") + (oldParts.trailingNewline ? "\n" : "");
-	const effectiveNew = trimMatchingOuterBlankLines(newText, stripped.leadingRemoved, stripped.trailingRemoved);
 	const reindented = reindentReplacement(matchedText, effectiveOld, effectiveNew);
 	if (!reindented.ok) return { kind: "not_found", reason: reindented.reason };
 	return { kind: "unique", stage: 3, stageName: "trim", ...hit, replacement: reindented.text };

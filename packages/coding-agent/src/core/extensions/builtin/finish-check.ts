@@ -122,7 +122,7 @@ export default function finishCheck(omk: ExtensionAPI, options: FinishCheckOptio
 	});
 
 	omk.on("before_agent_start", (event, ctx) => {
-		if (!shouldAddFinishDiscipline(mode, ctx.hasUI)) return undefined;
+		if (!shouldAddFinishDiscipline(mode, ctx.hasUI, event.systemPrompt)) return undefined;
 		return { systemPrompt: `${event.systemPrompt}\n\n${finishDisciplinePrompt(budgetMs)}` };
 	});
 

@@ -3,7 +3,7 @@
   "source": {
     "scripts/fixtures/anthropic-history-recorder.ts": "9a187eb7cd9c8fa867850e39537364fa9329d2a432bb8a618fa34a9ea099806a",
     "scripts/fixtures/anthropic-provider-cases.ts": "c73097643a997be405d583bbdeb09e4fc7d9dc0bfa037f59f5965949c23d638f",
-    "packages/ai/src/providers/anthropic.ts": "454cda79f7d79a7fc86fcb8602cdb7853ba73e35e098d8fc9e74d034219a2e9f",
+    "packages/ai/src/providers/anthropic.ts": "16d31e21db2e75c46b4fa8db807c9dc2f0f9fa6debed9a3a91e16d207bd7df9f",
     "packages/ai/src/providers/anthropic-client.ts": "6e6555d8d11e649c571060b5ee1042d6cc68c44d9f9250f99dc803fe725efd82",
     "packages/ai/src/providers/anthropic-compat.ts": "c74ab6455c67d8066c9fe59610cf7343e0dd82c05ea8dfcc682ef08aad23dd00",
     "packages/ai/src/providers/transform-messages.ts": "f60d2e3c7db909eb9d80d6b670bf0d7fed8aa318aac026d06f4f8a625f9a5610",

@@ -4,7 +4,7 @@
     "scripts/fixtures/anthropic-vision-recorder.ts": "e0b09531466304981aa0f151c06d7a18098ad6b16f43395b6a3bc99f03ada1d4",
     "scripts/fixtures/anthropic-vision-cases.ts": "a7be13aebbd4a1471d71da8b904dd0049a1b8cf62a3f078c5e4667222011a11d",
     "scripts/fixtures/anthropic-provider-cases.ts": "c73097643a997be405d583bbdeb09e4fc7d9dc0bfa037f59f5965949c23d638f",
-    "packages/ai/src/providers/anthropic.ts": "454cda79f7d79a7fc86fcb8602cdb7853ba73e35e098d8fc9e74d034219a2e9f",
+    "packages/ai/src/providers/anthropic.ts": "16d31e21db2e75c46b4fa8db807c9dc2f0f9fa6debed9a3a91e16d207bd7df9f",
     "packages/ai/src/providers/anthropic-client.ts": "6e6555d8d11e649c571060b5ee1042d6cc68c44d9f9250f99dc803fe725efd82",
     "packages/ai/src/providers/anthropic-compat.ts": "c74ab6455c67d8066c9fe59610cf7343e0dd82c05ea8dfcc682ef08aad23dd00",
     "packages/ai/src/providers/transform-messages.ts": "f60d2e3c7db909eb9d80d6b670bf0d7fed8aa318aac026d06f4f8a625f9a5610",

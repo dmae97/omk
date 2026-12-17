@@ -334,3 +334,45 @@ describe("YOLO mode allows everything without prompting", () => {
 		expect(decision).toMatchObject({ deny: true });
 	});
 });
+
+describe("command safety gate V2 parser authority", () => {
+	it("blocks destructive commands hidden inside command substitution, subshell, or process substitution", async () => {
+		for (const cmd of ["echo $(rm -rf /)", "(rm -rf /)", "cat <(rm -rf /)"]) {
+			expect(evaluateBashToolCall(cmd)).toMatchObject({ block: true });
+			await expect(
+				evaluateCommandGate(cmd, { hasUI: false, headlessConfirmPolicy: "allow" }),
+			).resolves.toMatchObject({
+				deny: true,
+			});
+		}
+	});
+
+	it("denies loader injection, decoder pipelines, and unresolved risky targets headlessly", async () => {
+		for (const cmd of ["LD_PRELOAD=/tmp/evil.so ls", "xxd -r -p payload.hex | python3", "rm -rf $TARGET_DIR"]) {
+			await expect(evaluateCommandGate(cmd, { hasUI: false, headlessConfirmPolicy: "deny" })).resolves.toMatchObject(
+				{
+					deny: true,
+				},
+			);
+		}
+	});
+
+	it("never auto-allows escalated dynamic + risky commands even with assume-yes", async () => {
+		vi.stubEnv("OMK_COMMAND_SAFETY_ASSUME_YES", "1");
+		const decision = await evaluateCommandGate("git reset --hard $(git rev-parse HEAD)", {
+			hasUI: false,
+			headlessConfirmPolicy: "allow",
+		});
+		expect(decision).toMatchObject({ deny: true });
+	});
+
+	it("never auto-allows sudo hidden after a non-privilege confirm command", async () => {
+		vi.stubEnv("OMK_COMMAND_SAFETY_ASSUME_YES", "1");
+		const decision = await evaluateCommandGate("git reset --hard && sudo id", {
+			hasUI: false,
+			headlessConfirmPolicy: "allow",
+		});
+		expect(decision).toMatchObject({ deny: true });
+		expect(decision?.reason).toContain("priv.");
+	});
+});

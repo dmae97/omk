@@ -16,6 +16,7 @@ import { createEventBus, type EventBus } from "./event-bus.ts";
 import commandSafetyGate from "./extensions/builtin/command-safety-gate.ts";
 import { HARNESS_FACTORIES } from "./extensions/builtin/harness-factories.ts";
 import { createHerdrAgentStateExtension } from "./extensions/builtin/herdr-agent-state.ts";
+import nativeSubagents, { isNativeSubagentsEnabled } from "./extensions/builtin/native-subagents.ts";
 import { createTencentMemoryExtension } from "./extensions/builtin/tencent-memory.ts";
 import todoChecklist from "./extensions/builtin/todo-checklist.ts";
 import { createExtensionRuntime, loadExtensionFromFactory, loadExtensions } from "./extensions/loader.ts";
@@ -455,6 +456,16 @@ export class DefaultResourceLoader implements ResourceLoader {
 		const inlineExtensions = await this.loadExtensionFactories(extensionsResult.runtime);
 		extensionsResult.extensions.push(...inlineExtensions.extensions);
 		extensionsResult.errors.push(...inlineExtensions.errors);
+		if (!this.noExtensions && isNativeSubagentsEnabled()) {
+			const extension = await loadExtensionFromFactory(
+				nativeSubagents,
+				this.cwd,
+				this.eventBus,
+				extensionsResult.runtime,
+				"<builtin:native-subagents>",
+			);
+			extensionsResult.extensions.push(extension);
+		}
 		this.loadedExtensions = [...extensionsResult.extensions];
 
 		// Detect extension conflicts (tools, commands, flags with same names from different extensions)

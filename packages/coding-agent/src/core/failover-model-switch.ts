@@ -1,7 +1,7 @@
 /** Provider-error failover: which model to switch to, and when a failover-picked candidate is itself dead. */
 import type { Api, AssistantMessage, Model } from "omk-ai";
+import { classifyAssistantError } from "./provider-error-classification.ts";
 import {
-	isQuotaExhaustionMessage,
 	isTerminalProviderErrorMessage,
 	type ProviderResilienceSettings,
 	pickFailoverCandidate,
@@ -26,7 +26,13 @@ export function isFailoverCandidateDenial(
 	if (modelPinned || !current || refused.size === 0) return false;
 	if (message.provider !== current.provider || message.model !== current.id) return false;
 	if (refused.has(failoverModelKey(current.provider, current.id))) return false;
-	return message.stopReason === "error" && isTerminalProviderErrorMessage(message.errorMessage);
+	if (message.stopReason !== "error") return false;
+	if (isTerminalProviderErrorMessage(message.errorMessage)) return true;
+	if (message.providerError || message.providerErrorCode) {
+		const kind = classifyAssistantError(message).kind;
+		return kind === "auth" || kind === "quota_exhausted" || kind === "permanent_request";
+	}
+	return false;
 }
 
 export interface FailoverSwitchHost {
@@ -35,6 +41,8 @@ export interface FailoverSwitchHost {
 	readonly settings: ProviderResilienceSettings | undefined;
 	/** Models that failed this turn; mutated so later retries advance the chain. */
 	readonly refused: Set<string>;
+	/** Optional per-route cooldown check; cooled-down candidates are deprioritized before fallback. */
+	readonly isCoolingDown?: (key: string) => boolean;
 	readonly registry: {
 		find(provider: string, id: string): Model<Api> | undefined;
 		hasConfiguredAuth(model: Model<Api>): boolean;
@@ -55,32 +63,41 @@ export async function switchFailoverModel(
 	const resilience = resolveProviderResilience(host.settings);
 	const current = host.model;
 	const candidateDenied = isFailoverCandidateDenial(message, current, host.refused, host.modelPinned);
+	const classified = classifyAssistantError(message);
 	if (!candidateDenied) {
-		const quotaExhausted = isQuotaExhaustionMessage(message.errorMessage);
+		const quotaExhausted = classified.kind === "quota_exhausted";
 		if (!shouldHonorProviderFailover(quotaExhausted, resilience, host.modelPinned, current)) return undefined;
-		if (!isFailoverTriggerError(message.errorMessage)) return undefined;
+		if (!quotaExhausted && !isFailoverTriggerError(message.errorMessage)) return undefined;
 	}
 	// Do not gate on the source being sticky: Opus emits the same refusal false positive.
 	// Mark the model that just failed so it is never re-picked this turn.
 	if (current) host.refused.add(failoverModelKey(current.provider, current.id));
 
-	const pick = pickFailoverCandidate(
-		resilience.failoverCandidates,
-		current ? { provider: current.provider, id: current.id } : undefined,
-		(c) => {
-			if (host.refused.has(failoverModelKey(c.provider, c.id))) return false;
-			const next = host.registry.find(c.provider, c.id);
-			return next !== undefined && host.registry.hasConfiguredAuth(next);
-		},
-	);
-	const next = pick ? host.registry.find(pick.provider, pick.id) : undefined;
-	if (!pick || !next) return undefined;
-	try {
-		await host.switchTo(next);
-		return next;
-	} catch {
-		// Auth or guard rejected the switch: blacklist it so the next retry advances further.
-		host.refused.add(failoverModelKey(pick.provider, pick.id));
-		return undefined;
+	const isAuthenticated = (c: { readonly provider: string; readonly id: string }) => {
+		if (host.refused.has(failoverModelKey(c.provider, c.id))) return false;
+		const next = host.registry.find(c.provider, c.id);
+		return next !== undefined && host.registry.hasConfiguredAuth(next);
+	};
+	const currentRef = current ? { provider: current.provider, id: current.id } : undefined;
+	const maxTries = Math.max(1, resilience.failoverCandidates.length);
+	for (let attempt = 0; attempt < maxTries; attempt++) {
+		const pick =
+			(host.isCoolingDown
+				? pickFailoverCandidate(
+						resilience.failoverCandidates,
+						currentRef,
+						(c) => !host.isCoolingDown?.(failoverModelKey(c.provider, c.id)) && isAuthenticated(c),
+					)
+				: undefined) ?? pickFailoverCandidate(resilience.failoverCandidates, currentRef, isAuthenticated);
+		const next = pick ? host.registry.find(pick.provider, pick.id) : undefined;
+		if (!pick || !next) return undefined;
+		try {
+			await host.switchTo(next);
+			return next;
+		} catch {
+			// Auth or guard rejected the switch: blacklist and continue to remaining candidates.
+			host.refused.add(failoverModelKey(pick.provider, pick.id));
+		}
 	}
+	return undefined;
 }

@@ -122,6 +122,30 @@ describe("findCutPoint with an oversized trailing tool result", () => {
 		expect(result.firstKeptEntryIndex).toBe(0);
 	});
 
+	it("counts custom_message and branch_summary tokens and treats them as clean turn starts", () => {
+		const customEntry: SessionEntry = {
+			type: "custom_message",
+			id: "cm-1",
+			parentId: null,
+			timestamp: "2026-01-01T00:00:00.000Z",
+			customType: "prompt-skills",
+			content: "S".repeat(40_000),
+			display: false,
+		};
+		const entries: SessionEntry[] = [
+			user("old task"),
+			assistant("old reply"),
+			customEntry,
+			user("new"),
+			assistant("ok"),
+		];
+
+		const result = findCutPoint(entries, 0, entries.length, 5_000);
+		expect(result.firstKeptEntryIndex).toBe(2);
+		expect(result.isSplitTurn).toBe(false);
+		expect(result.turnStartIndex).toBe(-1);
+	});
+
 	it("never returns a cut point outside the requested range", () => {
 		const entries = sessionEndingInHugeToolResult();
 

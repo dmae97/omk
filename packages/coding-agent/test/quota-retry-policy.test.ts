@@ -101,8 +101,12 @@ describe("rate-limit retry waits", () => {
 		expect(isRateLimitError(undefined)).toBe(false);
 	});
 
-	it("keeps a provider Retry-After, a switched route and a zero base as they were", () => {
+	it("keeps a provider Retry-After on the same route, but ignores old-route Retry-After on switched routes", () => {
 		expect(plan("429 Too Many Requests. Retry-After: 2", 1, 0)).toBe(2000);
+		expect(plan("429 Too Many Requests. Retry-After: 60", 1, 0, "route/x")).toBe(400);
+		expect(
+			planRetryWait(msg("429 Too Many Requests. Retry-After: 60"), settings, 1, "fallback/m", undefined, undefined),
+		).toBe(400);
 		expect(plan(RATE_LIMIT, 1, 0, "route/x")).toBe(400);
 		expect(planRetryWait(msg(RATE_LIMIT), { baseDelayMs: 0 }, 2, undefined, undefined, undefined, () => 0)).toBe(0);
 		expect(planRetryWait(msg(RATE_LIMIT), settings, 1, undefined, undefined, 5000, () => 0)).toBe(5000);

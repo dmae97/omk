@@ -2,7 +2,7 @@
   "schema": "omk.openai-completions-tools.v1",
   "source": {
     "scripts/fixtures/openai-completions-tools-recorder.ts": "74356656e92680e1ee337a144ac524442f9e127f1c94c678db53473d1cc53a2a",
-    "packages/ai/src/providers/openai-completions.ts": "35213516c93dd6b8bb777a90a8a2b9f2f280a6ef005c12cbeda7f953ba73a658",
+    "packages/ai/src/providers/openai-completions.ts": "125f013fb2b6dfd4dc20f5ff5fa6913f3592bfa274d4a2b0b5f6c0727465a12d",
     "packages/ai/src/providers/openai-completions-compat.ts": "455262725e7f9c0b1d3a5782d94d58c78770d9ef6a0f35be8706bd3ce539f182",
     "packages/ai/src/providers/transform-messages.ts": "f60d2e3c7db909eb9d80d6b670bf0d7fed8aa318aac026d06f4f8a625f9a5610",
     "packages/ai/src/utils/sanitize-unicode.ts": "5749c2cf0819a900e6d84f66e989562bdf4f6bb5fb45958a82b2192f73448bde",

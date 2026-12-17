@@ -251,4 +251,25 @@ describe("resolveToolExecutionPolicy", () => {
 			timeoutMs: 5,
 		});
 	});
+
+	it("wires toolExecutionPolicy.timeoutMs into resolveToolTimeoutMs precedence", () => {
+		expect(
+			resolveToolTimeoutMs(
+				{},
+				{ toolExecutionPolicy: { lateSettlement: "audit", timeoutMs: 250 }, toolTimeoutMs: 1000 },
+				"bash",
+			),
+		).toBe(250);
+		expect(
+			resolveToolTimeoutMs(
+				{},
+				{
+					toolTimeouts: { bash: 120 },
+					toolExecutionPolicy: { lateSettlement: "audit", timeoutMs: 250 },
+					toolTimeoutMs: 1000,
+				},
+				"bash",
+			),
+		).toBe(120);
+	});
 });

@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.1.4] - 2026-12-17
+
+### Added
+
+- Structured provider error metadata (`ProviderErrorFields`: `providerErrorCode` and `providerError` with `status`, `code`, `type`, `retryAfterMs`) and `utils/provider-error-metadata.ts` (`extractProviderErrorMetadata`, `applyProviderErrorMetadata`) wired across Anthropic, Google, Google Vertex, OpenAI Completions, OpenAI Responses, and OpenAI Codex Responses error handlers.
+
 ## [3.1.3] - 2026-12-15
 
 ### Fixed

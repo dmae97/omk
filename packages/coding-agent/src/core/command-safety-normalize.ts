@@ -91,19 +91,42 @@ export function stripXargsOptions(args: readonly string[], optionsWithValue: Rea
 	return args.slice(index);
 }
 
-/** Extract the command tokens of a `find ... -exec <cmd> {} ;|+` clause, if present. */
-export function extractFindExec(tokens: readonly string[]): string[] | null {
+/** Extract every `find ... -exec|-execdir|-ok|-okdir <cmd> {} ;|+` clause. */
+export function extractAllFindExecs(tokens: readonly string[]): string[][] {
+	const results: string[][] = [];
 	for (let index = 1; index < tokens.length; index += 1) {
 		const token = tokens[index].toLowerCase();
-		if (token === "-exec" || token === "-execdir" || token === "-ok" || token === "-okdir") {
-			const collected: string[] = [];
-			for (let inner = index + 1; inner < tokens.length; inner += 1) {
-				const piece = tokens[inner];
-				if (piece === ";" || piece === "+") break;
-				if (piece === "{}") continue;
-				collected.push(piece);
-			}
-			return collected.length > 0 ? collected : null;
+		if (token !== "-exec" && token !== "-execdir" && token !== "-ok" && token !== "-okdir") continue;
+		const collected: string[] = [];
+		let inner = index + 1;
+		for (; inner < tokens.length; inner += 1) {
+			const piece = tokens[inner];
+			if (piece === ";" || piece === "\\;" || piece === "+") break;
+			if (piece === "{}") continue;
+			collected.push(piece);
+		}
+		if (collected.length > 0) results.push(collected);
+		index = inner;
+	}
+	return results;
+}
+
+/** Extract the first `find ... -exec <cmd> {} ;|+` clause, if present. */
+export function extractFindExec(tokens: readonly string[]): string[] | null {
+	return extractAllFindExecs(tokens)[0] ?? null;
+}
+
+/** Locate the inline program string for an interpreter invocation (`-c`, `-e`, `--eval=...`, attached forms). */
+export function extractInterpreterInlineProgram(tokens: readonly string[], flags: readonly string[]): string | null {
+	for (let index = 1; index < tokens.length; index += 1) {
+		const token = tokens[index];
+		if (token === "--" || !token.startsWith("-")) return null;
+		const lower = token.toLowerCase();
+		if (flags.includes(token) || flags.includes(lower)) return index + 1 < tokens.length ? tokens[index + 1] : null;
+		for (const flag of flags) {
+			const lowerFlag = flag.toLowerCase();
+			if (lower.startsWith(`${lowerFlag}=`)) return token.slice(flag.length + 1);
+			if (flag.length === 2 && lower.startsWith(lowerFlag) && token.length > 2) return token.slice(2);
 		}
 	}
 	return null;

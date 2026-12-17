@@ -21,6 +21,7 @@ import type {
 } from "../types.ts";
 import { parseGoogleUsageMetadata } from "../usage-share.ts";
 import { AssistantMessageEventStream } from "../utils/event-stream.ts";
+import { applyProviderErrorMetadata } from "../utils/provider-error-metadata.ts";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.ts";
 import {
 	convertMessages,
@@ -252,13 +253,10 @@ export const streamGoogle: StreamFunction<"google-generative-ai", GoogleOptions>
 			stream.end();
 		} catch (error) {
 			// Remove internal index property used during streaming
-			for (const block of output.content) {
-				if ("index" in block) {
-					delete (block as { index?: number }).index;
-				}
-			}
+			for (const block of output.content) if ("index" in block) delete (block as { index?: number }).index;
 			output.stopReason = options?.signal?.aborted ? "aborted" : "error";
 			output.errorMessage = error instanceof Error ? error.message : JSON.stringify(error);
+			applyProviderErrorMetadata(output, error);
 			stream.push({ type: "error", reason: output.stopReason, error: output });
 			stream.end();
 		}

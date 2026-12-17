@@ -2,7 +2,7 @@
   "schema": "omk.openai-completions-effort.v1",
   "source": {
     "scripts/fixtures/openai-completions-effort-recorder.ts": "cd9b62dc151db939deeba35fea7b0058922d8fe9e67c49857e65ccc46034f839",
-    "packages/ai/src/providers/openai-completions.ts": "35213516c93dd6b8bb777a90a8a2b9f2f280a6ef005c12cbeda7f953ba73a658",
+    "packages/ai/src/providers/openai-completions.ts": "125f013fb2b6dfd4dc20f5ff5fa6913f3592bfa274d4a2b0b5f6c0727465a12d",
     "packages/ai/src/providers/openai-completions-compat.ts": "455262725e7f9c0b1d3a5782d94d58c78770d9ef6a0f35be8706bd3ce539f182",
     "node_modules/openai/package.json": "3e84370c189c41e745700f55aa5535e38f6437a48d539d0e9ce02d0554863d9f"
   },

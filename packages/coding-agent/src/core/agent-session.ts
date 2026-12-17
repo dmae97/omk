@@ -243,6 +243,7 @@ import {
 	isRetryableAssistantError,
 	nextRetryAttempt,
 	retryBudgetForAssistantError,
+	stripTrailingFailedAssistantTurn,
 } from "./provider-retry.ts";
 import {
 	planRetryWait,
@@ -281,6 +282,7 @@ import {
 	soundObservationFacts,
 } from "./resource-observation-journal.ts";
 import { decideResourceSafetyGate, RESOURCE_PRESSURE_REQUIRED_ACTION } from "./resource-safety-gate.ts";
+import { RouteCooldownTracker } from "./route-cooldown.ts";
 import {
 	appendRouterFeedbackRecord,
 	ROUTER_FEEDBACK_LEVELS,
@@ -662,6 +664,7 @@ export class AgentSession {
 	// v10.3-Ω: models that already refused/failed this turn — failover must advance,
 	// not re-pick the same candidate (claude-opus-5 → grok → grok → grok loop fix).
 	private _refusedModels = new Set<string>();
+	private readonly _routeCooldowns = new RouteCooldownTracker();
 	private readonly _pinNotice = new PinnedQuotaFailoverNotice(
 		(e) => this._emit(e),
 		() => this._modelPinned,
@@ -1404,18 +1407,17 @@ export class AgentSession {
 				// An empty streamed completion wears a success shape (stop=stop, zero
 				// usable output) but is a dead stream — counting it as success reset
 				// the budget every cycle and retried forever (union-alpha relay loop).
-				if (
-					assistantMsg.stopReason !== "error" &&
-					!isEmptyStreamedCompletion(assistantMsg) &&
-					this._retryAttempt > 0
-				) {
-					this._emit({
-						type: "auto_retry_end",
-						success: true,
-						attempt: this._retryAttempt,
-					});
-					this._retryAttempt = 0;
-					this._refusedModels.clear();
+				if (assistantMsg.stopReason !== "error" && !isEmptyStreamedCompletion(assistantMsg)) {
+					this._routeCooldowns.recordSuccess(failoverModelKey(assistantMsg.provider, assistantMsg.model));
+					if (this._retryAttempt > 0) {
+						this._emit({
+							type: "auto_retry_end",
+							success: true,
+							attempt: this._retryAttempt,
+						});
+						this._retryAttempt = 0;
+						this._refusedModels.clear();
+					}
 				}
 			}
 		}
@@ -3943,12 +3945,9 @@ export class AgentSession {
 			}
 
 			this._overflowRecoveryAttempts++;
-			// Remove the error message from agent state (it IS saved to session for history,
-			// but we don't want it in context for the retry)
-			const messages = this.agent.state.messages;
-			if (messages.length > 0 && messages[messages.length - 1].role === "assistant") {
-				this.agent.state.messages = messages.slice(0, -1);
-			}
+			// Remove the failed assistant turn (and any trailing synthetic skipped toolResults)
+			// from agent state so compaction/retry do not carry broken tool pairs.
+			this.agent.state.messages = stripTrailingFailedAssistantTurn(this.agent.state.messages);
 			return this._runAutoCompaction("overflow", true);
 		}
 
@@ -4830,7 +4829,7 @@ export class AgentSession {
 	 * Context overflow errors are NOT retryable (handled by compaction instead).
 	 */
 	private _isRetryableError(message: AssistantMessage): boolean {
-		const quotaOk = quotaAllowsRetry(message.errorMessage, this.settingsManager.getProviderResilienceSettings());
+		const quotaOk = quotaAllowsRetry(message, this.settingsManager.getProviderResilienceSettings());
 		if (isFailoverCandidateDenial(message, this.model, this._refusedModels, this._modelPinned)) return true;
 		return quotaOk && isRetryableAssistantError(message, this.model?.contextWindow ?? 0);
 	}
@@ -4886,7 +4885,10 @@ export class AgentSession {
 	private async _maybeRotateModelRoutes(): Promise<string | undefined> {
 		const current = this.model;
 		if (!current) return undefined;
-		const candidates = sameModelRouteCandidates(current, this._modelRegistry.getAvailable());
+		const candidates = this._routeCooldowns.sortByCooldown(
+			sameModelRouteCandidates(current, this._modelRegistry.getAvailable()),
+			(c) => failoverModelKey(c.provider, c.id),
+		);
 		for (const candidate of candidates) {
 			const key = failoverModelKey(candidate.provider, candidate.id);
 			if (this._refusedModels.has(key)) continue;
@@ -4916,6 +4918,7 @@ export class AgentSession {
 				modelPinned: this._modelPinned,
 				settings: this.settingsManager.getProviderResilienceSettings(),
 				refused: this._refusedModels,
+				isCoolingDown: (key) => this._routeCooldowns.isCoolingDown(key),
 				registry: this._modelRegistry,
 				switchTo: (model) => this.setModel(model, { persistDefault: false }),
 			},
@@ -4932,6 +4935,7 @@ export class AgentSession {
 			completedAttempts: this._retryAttempt,
 			maxRetries,
 		});
+		this._routeCooldowns.recordAssistantFailure(message);
 		if (attempt === undefined) return false;
 		const candidateDenied = isFailoverCandidateDenial(message, this.model, this._refusedModels, this._modelPinned);
 
@@ -4965,11 +4969,8 @@ export class AgentSession {
 			errorMessage,
 		});
 
-		// Remove error message from agent state (keep in session for history)
-		const messages = this.agent.state.messages;
-		if (messages.length > 0 && messages[messages.length - 1].role === "assistant") {
-			this.agent.state.messages = messages.slice(0, -1);
-		}
+		// Remove failed assistant turn (and any trailing synthetic skipped toolResults) before retry.
+		this.agent.state.messages = stripTrailingFailedAssistantTurn(this.agent.state.messages);
 
 		// Wait with exponential backoff (abortable)
 		this._retryAbortController = new AbortController();

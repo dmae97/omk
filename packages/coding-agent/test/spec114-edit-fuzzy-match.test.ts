@@ -261,4 +261,63 @@ describe("Spec 114: OMK_EDIT_FUZZY_MATCH", () => {
 		expect(defOn.promptGuidelines).toEqual(defOff.promptGuidelines);
 		expect(JSON.stringify(defOn.parameters)).toBe(JSON.stringify(defOff.parameters));
 	});
+
+	it("16. translates consistent spaces edit deterministically into a tab-indented file", async () => {
+		process.env[EDIT_FUZZY_MATCH_ENV] = "1";
+		const content = "function f() {\n\tif (ok) {\n\t\tgo();\n\t}\n}\n";
+		const res = await runEdit("space-to-tab.ts", content, [
+			{
+				oldText: "  if (ok) {\n    go();\n  }",
+				newText: "  if (ok) {\n    if (ready) {\n      go();\n    }\n  }",
+			},
+		]);
+		expect(res.ok).toBe(true);
+		expect(res.file).toBe("function f() {\n\tif (ok) {\n\t\tif (ready) {\n\t\t\tgo();\n\t\t}\n\t}\n}\n");
+	});
+
+	it("17. translates consistent tabs edit deterministically into a 4-space-indented file", async () => {
+		process.env[EDIT_FUZZY_MATCH_ENV] = "1";
+		const content = "function f() {\n    if (ok) {\n        go();\n    }\n}\n";
+		const res = await runEdit("tab-to-space.ts", content, [
+			{
+				oldText: "\tif (ok) {\n\t\tgo();\n\t}",
+				newText: "\tif (ok) {\n\t\tif (ready) {\n\t\t\tgo();\n\t\t}\n\t}",
+			},
+		]);
+		expect(res.ok).toBe(true);
+		expect(res.file).toBe(
+			"function f() {\n    if (ok) {\n        if (ready) {\n            go();\n        }\n    }\n}\n",
+		);
+	});
+
+	it("18. rejects ambiguous fractional space indentation against a tab-indented file", async () => {
+		process.env[EDIT_FUZZY_MATCH_ENV] = "1";
+		const content = "function f() {\n\tif (ok) {\n\t\tgo();\n\t}\n}\n";
+		const res = await runEdit("ambiguous-indent.ts", content, [
+			{
+				oldText: "    if (ok) {\n        go();\n    }",
+				newText: "    if (ok) {\n       go();\n    }",
+			},
+		]);
+		expect(res.ok).toBe(false);
+		if (!res.ok) expect(res.error).toContain("(stage trim: mixed tabs/spaces)");
+		expect(res.file).toBe(content);
+	});
+
+	it("19. stage 3 empty deletion removes the matched line cleanly without leaving a blank line", async () => {
+		process.env[EDIT_FUZZY_MATCH_ENV] = "1";
+		const content = "function f() {\n    drop();\n    keep();\n}\n";
+		const res = await runEdit("del.ts", content, [{ oldText: "      drop();\n", newText: "" }]);
+		expect(res.ok).toBe(true);
+		expect(res.file).toBe("function f() {\n    keep();\n}\n");
+	});
+
+	it("20. rejects overlapping duplicates and never false-matches phantom EOF lines", async () => {
+		process.env[EDIT_FUZZY_MATCH_ENV] = "1";
+		const overlap = await runEdit("overlap.txt", "a\na\na\n", [{ oldText: "a\na\n", newText: "b\n" }]);
+		expect(overlap.ok).toBe(false);
+		const phantom = await runEdit("phantom.txt", "foo\n", [{ oldText: " ", newText: "bar" }]);
+		expect(phantom.ok).toBe(false);
+		expect(phantom.file).toBe("foo\n");
+	});
 });

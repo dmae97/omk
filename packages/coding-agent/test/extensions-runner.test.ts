@@ -881,6 +881,30 @@ describe("ExtensionRunner", () => {
 				isError: true,
 			});
 		});
+
+		it("fails closed and reports extension error when a tool_call handler throws", async () => {
+			const extCode = `
+				export default function(pi) {
+					pi.on("tool_call", async () => {
+						throw new Error("boom in tool_call guard");
+					});
+				}
+			`;
+			fs.writeFileSync(path.join(extensionsDir, "tool-call-throw.ts"), extCode);
+			const result = await discoverAndLoadExtensions([], tempDir, tempDir);
+			const runner = new ExtensionRunner(result.extensions, result.runtime, tempDir, sessionManager, modelRegistry);
+			const errors: Array<{ event: string; error: string }> = [];
+			runner.onError((err) => errors.push({ event: err.event, error: err.error }));
+
+			const verdict = await runner.emitToolCall({
+				type: "tool_call",
+				toolName: "bash",
+				toolCallId: "call-throw-1",
+				input: { command: "echo hi" },
+			});
+			expect(verdict).toMatchObject({ block: true });
+			expect(errors).toEqual([{ event: "tool_call", error: "boom in tool_call guard" }]);
+		});
 	});
 
 	describe("provider registration", () => {

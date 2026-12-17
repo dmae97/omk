@@ -128,7 +128,6 @@ import type { SourceInfo } from "../../core/source-info.ts";
 import { isInstallTelemetryEnabled } from "../../core/telemetry.ts";
 import type { TruncationResult } from "../../core/tools/truncate.ts";
 import { getChangelogPath, getNewEntries, parseChangelog } from "../../utils/changelog.ts";
-import { copyToClipboard } from "../../utils/clipboard.ts";
 import { parseGitUrl } from "../../utils/git.ts";
 import { openBrowser } from "../../utils/open-browser.ts";
 import { runOpenPathCommand } from "../../utils/open-local-path.ts";
@@ -172,7 +171,7 @@ import { SessionFailureComponent } from "./components/session-failure.ts";
 import { SessionSelectorComponent } from "./components/session-selector.ts";
 import { SettingsSelectorComponent, ThinkingSelectorComponent } from "./components/settings-selector.ts";
 import { SkillInvocationMessageComponent } from "./components/skill-invocation-message.ts";
-import type { StatusSidebarComponent } from "./components/status-sidebar.ts";
+import { STATUS_SIDEBAR_GUTTER_GAP, type StatusSidebarComponent } from "./components/status-sidebar.ts";
 import { ToolExecutionComponent } from "./components/tool-execution.ts";
 import { TreeSelectorComponent } from "./components/tree-selector.ts";
 import { UserMessageComponent } from "./components/user-message.ts";
@@ -207,6 +206,7 @@ import {
 } from "./theme/theme.ts";
 import { checkTmuxKeyboardSetup } from "./tmux-keyboard.ts";
 import type { TmuxStatusRail } from "./tmux-status-rail.ts";
+import { TranscriptCopyController } from "./transcript-copy-controller.ts";
 import { buildDiagnosticsViewForCommand, createTuiDiagnostics } from "./tui-diagnostics.ts";
 import { captureTuiRuntime, inspectTuiRuntime } from "./tui-runtime-info.ts";
 
@@ -412,6 +412,7 @@ export class InteractiveMode {
 	private tmuxStatusRail: TmuxStatusRail | undefined;
 	private readonly statusPanelActivity = new StatusPanelActivity(() => this.ui.requestRender());
 	private statusSidebarPinned = false;
+	private readonly transcriptCopy = new TranscriptCopyController();
 	// Footer slot: always mounted. It hides the bottom bar only while the pinned
 	// rail is actually visible, so narrow terminals never lose the status line.
 	private footerSlot: Component = {
@@ -860,11 +861,7 @@ export class InteractiveMode {
 				width: CONTROL_PANEL_SIDEBAR_WIDTH,
 				maxHeight: "100%",
 				nonCapturing: true,
-				visible: (termWidth, termHeight) =>
-					this.customHeader === undefined &&
-					this.toolOutputExpanded &&
-					!this.statusSidebarPinned &&
-					railFits(termWidth, termHeight),
+				visible: (termWidth, termHeight) => this.isControlPaneOverlayVisible(termWidth, termHeight),
 			});
 
 			// Setup UI layout
@@ -911,6 +908,10 @@ export class InteractiveMode {
 			readActivity: () => this.statusPanelActivity.read(this.session),
 			rnode: () => this.rnode.panelInput(),
 			visible: (width, height) => this.isStatusSidebarVisible(width, height),
+			extraGutter: (width, height) =>
+				this.isControlPaneOverlayVisible(width, height)
+					? CONTROL_PANEL_SIDEBAR_WIDTH + STATUS_SIDEBAR_GUTTER_GAP
+					: 0,
 		});
 		this.statusSidebar = status.sidebar;
 		this.hybridStatusPanel = status.statusPanel;
@@ -2127,6 +2128,7 @@ export class InteractiveMode {
 		}
 		// Clear transient extension overlays without evicting pinned chrome:
 		// a blind ui.hideOverlay() pops the status rail on session resume/new/fork/reload.
+		this.transcriptCopy?.close(this.ui, this.editor);
 		this.ui.hideOverlaysExcept(
 			this.hybridStatusPanel ?? this.statusSidebar,
 			this.filesSidebar?.sidebar,
@@ -2174,7 +2176,19 @@ export class InteractiveMode {
 		);
 	}
 	private isStatusSidebarVisible(w: number, h: number): boolean {
-		return this.statusRailVisibility(w, h) === "visible";
+		return !this.transcriptCopy?.isActive && this.statusRailVisibility(w, h) === "visible";
+	}
+
+	/** Control-pane right overlay yields during copy mode and reserves its own gutter so it never overlaps the prompt. */
+	private isControlPaneOverlayVisible(termWidth: number, termHeight: number): boolean {
+		return (
+			!this.transcriptCopy?.isActive &&
+			this.builtInHeader instanceof ControlPanelComponent &&
+			this.customHeader === undefined &&
+			this.toolOutputExpanded &&
+			!this.statusSidebarPinned &&
+			railFits(termWidth, termHeight)
+		);
 	}
 
 	private toggleStatusSidebar(): void {
@@ -2744,6 +2758,7 @@ export class InteractiveMode {
 		this.defaultEditor.onAction("app.skills.select", () => this.showSkillPicker());
 		this.defaultEditor.onAction("app.tools.expand", () => this.toggleToolOutputExpansion());
 		this.defaultEditor.onAction("app.sidebar.toggle", () => this.toggleStatusSidebar());
+		this.defaultEditor.onAction("app.transcript.copy", () => this.openTranscriptCopyView());
 		this.defaultEditor.onAction("app.thinking.toggle", () => this.toggleThinkingBlockVisibility());
 		this.defaultEditor.onAction("app.editor.external", () => this.openExternalEditor());
 		this.defaultEditor.onAction("app.message.followUp", () => this.handleFollowUp());
@@ -2881,8 +2896,8 @@ export class InteractiveMode {
 				this.editor.setText("");
 				return;
 			}
-			if (text === "/copy") {
-				await this.handleCopyCommand();
+			if (text === "/copy" || text.startsWith("/copy ")) {
+				await this.handleCopyCommand(text);
 				this.editor.setText("");
 				return;
 			}
@@ -5942,19 +5957,20 @@ export class InteractiveMode {
 		}
 	}
 
-	private async handleCopyCommand(): Promise<void> {
-		const text = this.session.getLastAssistantText();
-		if (!text) {
-			this.showError("No agent messages to copy yet.");
-			return;
-		}
+	private async handleCopyCommand(commandText = "/copy"): Promise<void> {
+		await this.transcriptCopy.runCopyCommand(commandText, {
+			ui: this.ui,
+			getTranscriptLines: (width) => this.chatContainer.renderAll(width),
+			getRestoreFocus: () => this.editor,
+			getLastAssistantText: () => this.session.getLastAssistantText(),
+			showStatus: (message) => this.showStatus(message),
+			showWarning: (message) => this.showWarning(message),
+			showError: (message) => this.showError(message),
+		});
+	}
 
-		try {
-			await copyToClipboard(text);
-			this.showStatus("Copied last agent message to clipboard");
-		} catch (error) {
-			this.showError(error instanceof Error ? error.message : String(error));
-		}
+	private openTranscriptCopyView(): void {
+		void this.handleCopyCommand("/copy select");
 	}
 
 	private handleNameCommand(text: string): void {
@@ -6452,6 +6468,7 @@ export class InteractiveMode {
 	}
 
 	stop(options: { finalSessionLog?: boolean } = {}): void {
+		this.transcriptCopy?.close();
 		this.tmuxStatusRail?.dispose();
 		this.hybridStatusPanel?.dispose();
 		this.hybridControlPane?.dispose();

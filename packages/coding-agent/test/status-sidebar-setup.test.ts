@@ -113,4 +113,19 @@ describe("status sidebar mounting", () => {
 		cleanup.push(() => pinned.tmuxRail?.dispose());
 		expect(start).toHaveBeenCalledOnce();
 	});
+
+	it("reserves extraGutter when a companion right overlay is visible so it never overlaps the prompt", () => {
+		vi.stubEnv("OMK_OPENTUI_STATUS_RAIL", "0");
+		const options = fixture();
+		let controlPaneVisible = true;
+		setupStatusSidebar({
+			...options,
+			pinned: false,
+			visible: () => false,
+			extraGutter: () => (controlPaneVisible ? 35 : 0),
+		});
+		expect(options.ui.contentWidth).toBe(200 - 35);
+		controlPaneVisible = false;
+		expect(options.ui.contentWidth).toBe(200);
+	});
 });

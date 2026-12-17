@@ -11,7 +11,7 @@ export const PROGRESS_STALL_LOW_BUDGET_FRACTION = 0.2;
 
 const FILE_MUTATING_TOOLS: ReadonlySet<string> = new Set(["edit", "write"]);
 const BASH_LIKE_TOOLS: ReadonlySet<string> = new Set(["bash", "shell"]);
-const TOKEN_RE = /[A-Za-z_]{2,}|\d+/g;
+const TOKEN_RE = /[\p{L}_][\p{L}\p{M}_]*|\d+/gu;
 const ISO_TIMESTAMP_RE = /\b\d{4}-\d{2}-\d{2}[t ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:z|[+-]\d{2}:?\d{2})?/g;
 const TMP_PATH_RE = /\/tmp\/[^\s:'"(),;[\]{}]+/g;
 const HEX_ADDR_RE = /\b0x[0-9a-f]+\b/g;
@@ -23,6 +23,8 @@ export interface StallRecord extends LoopRecord {
 	readonly fileMutated?: boolean;
 	/** Truncated error text from a failing tool_result, when present. */
 	readonly errorSummary?: string;
+	/** False while the tool call is still in-flight (before tool_result settles). */
+	readonly settled?: boolean;
 }
 
 export interface ProgressStallPolicy {
@@ -76,7 +78,7 @@ export function tokenSet(text: string): ReadonlySet<string> {
 	const out = new Set<string>();
 	TOKEN_RE.lastIndex = 0;
 	for (const match of text.toLowerCase().matchAll(TOKEN_RE)) {
-		if (match[0]) out.add(match[0]);
+		if (!/^[a-z_]$/.test(match[0])) out.add(match[0]);
 	}
 	return out;
 }
@@ -158,25 +160,52 @@ function countSimilarBash(
 	return count;
 }
 
-function countRecurringErrorForTool(records: readonly StallRecord[], latestIndex: number, windowSize: number): number {
+function detectRecurringToolErrorStall(
+	records: readonly StallRecord[],
+	latestIndex: number,
+	windowSize: number,
+): ProgressStallDetection | undefined {
 	const latest = records[latestIndex];
-	if (!latest?.errorSummary) return 0;
-	const target = normalizeErrorSummary(latest.errorSummary);
-	if (!target) return 0;
+	if (!latest) return undefined;
 	const start = Math.max(0, latestIndex - windowSize + 1);
-	let count = 0;
-	for (let index = start; index <= latestIndex; index += 1) {
-		const record = records[index];
-		if (!record || record.toolName !== latest.toolName || !record.errorSummary) continue;
-		if (normalizeErrorSummary(record.errorSummary) === target) count += 1;
+	let normalizedTarget = latest.errorSummary ? normalizeErrorSummary(latest.errorSummary) : "";
+	if (!normalizedTarget) {
+		for (let i = latestIndex - 1; i >= start; i -= 1) {
+			const rec = records[i];
+			if (!rec) continue;
+			if (rec.fileMutated) return undefined;
+			if (rec.toolName === latest.toolName) {
+				if (rec.errorSummary) {
+					normalizedTarget = normalizeErrorSummary(rec.errorSummary);
+					break;
+				}
+				// An intervening settled success of the same tool breaks any older error streak.
+				if (rec.settled !== false) return undefined;
+			}
+		}
 	}
-	return count;
+	if (!normalizedTarget) return undefined;
+	let matches = 0;
+	for (let i = latestIndex; i >= start; i -= 1) {
+		const rec = records[i];
+		if (!rec) continue;
+		if (rec.fileMutated) break;
+		if (rec.toolName === latest.toolName) {
+			if (rec.errorSummary) {
+				if (normalizeErrorSummary(rec.errorSummary) === normalizedTarget) matches += 1;
+			} else if (i < latestIndex && rec.settled !== false) {
+				break;
+			}
+		}
+	}
+	if (matches < 3) return undefined;
+	return { kind: "steer", toolName: latest.toolName, similarCount: matches, noProgressCalls: matches };
 }
 
 /**
  * Exact consecutive identical calls still warn/stop. Near-duplicate bash calls
- * without recent successful edit/write progress, or repeated normalized errors
- * on non-bash tools (3+), yield a steer (never a block).
+ * without recent successful edit/write progress, or repeated failing non-bash calls
+ * with the same normalized error, yield a steer (never a block).
  */
 export function detectProgressStall(
 	records: readonly StallRecord[],
@@ -196,14 +225,7 @@ export function detectProgressStall(
 	const latest = records[latestIndex];
 	if (!latest) return undefined;
 	if (!isBashLikeTool(latest.toolName)) {
-		const recurring = countRecurringErrorForTool(records, latestIndex, Math.min(windowSize, noProgressAfter));
-		if (recurring < 3) return undefined;
-		return {
-			kind: "steer",
-			toolName: latest.toolName,
-			similarCount: recurring,
-			noProgressCalls: recurring,
-		};
+		return detectRecurringToolErrorStall(records, latestIndex, windowSize);
 	}
 	const similarCount = countSimilarBash(records, latestIndex, windowSize, similarityThreshold);
 	if (similarCount < similarNeed) return undefined;

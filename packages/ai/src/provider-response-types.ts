@@ -14,3 +14,8 @@ export interface ProviderRateLimitSnapshot {
 	primary?: ProviderRateLimitWindow;
 	secondary?: ProviderRateLimitWindow;
 }
+
+export interface ProviderErrorFields {
+	providerErrorCode?: string;
+	providerError?: { status?: number; code?: string; type?: string; retryAfterMs?: number };
+}

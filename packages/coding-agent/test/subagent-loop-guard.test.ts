@@ -203,6 +203,52 @@ describe("spec 071 loop guard rules", () => {
 		).toBeUndefined();
 	});
 
+	it("stops an edit -> same failing verification loop despite intervening successful edits", () => {
+		const failTest = {
+			tool: "bash",
+			args: { command: "pytest tests/test_auth.py" },
+			output: "FAILED tests/test_auth.py::test_token - AssertionError: expected 200",
+			isError: true,
+		};
+		const editStep = (i: number) => ({
+			tool: "edit",
+			args: { path: "src/auth.py", oldText: `v${i}`, newText: `v${i + 1}` },
+			output: `Successfully replaced block ${i}`,
+		});
+		const { stop } = run(fresh(), [failTest, editStep(1), failTest, editStep(2), failTest]);
+		expect(stop).toMatchObject({ rule: "same_error", count: 3, toolName: "bash" });
+	});
+
+	it("resets per-command error streak when the failing command changes error or passes", () => {
+		const failA = { tool: "bash", args: { command: "pytest -q" }, output: "AssertionError: A", isError: true };
+		const failB = { tool: "bash", args: { command: "pytest -q" }, output: "AssertionError: B", isError: true };
+		const pass = { tool: "bash", args: { command: "pytest -q" }, output: "1 passed", isError: false };
+		const edit = (i: number) => ({ tool: "edit", args: { path: `f${i}.py` }, output: `ok ${i}` });
+		expect(
+			run(fresh(), [failA, edit(1), failA, edit(2), failB, edit(3), failB, { text: "done" }]).stop,
+		).toBeUndefined();
+		expect(
+			run(fresh(), [failA, edit(1), failA, edit(2), pass, edit(3), failA, { text: "done" }]).stop,
+		).toBeUndefined();
+	});
+
+	it("does not false-stop TDD progress when edits move assertion failures to different lines", () => {
+		const edit = (i: number) => ({
+			tool: "edit",
+			args: { path: "a.py", oldText: `v${i}`, newText: `v${i + 1}` },
+			output: "ok",
+		});
+		const fail = (line: number, expected: number) => ({
+			tool: "bash",
+			args: { command: "pytest" },
+			output: `FAILED test_a.py:${line} - AssertionError: ${expected} != ${expected + 1}`,
+			isError: true,
+		});
+		expect(
+			run(fresh(), [fail(10, 1), edit(1), fail(25, 3), edit(2), fail(42, 5), { text: "done" }]).stop,
+		).toBeUndefined();
+	});
+
 	it("parallel calls failing together in one turn count as one error attempt (replay: provider abort)", () => {
 		const guard = fresh();
 		const writes = ["a.h", "b.h", "c.h", "d.h"].map((path) => ({ name: "write", args: { path, content: "x" } }));

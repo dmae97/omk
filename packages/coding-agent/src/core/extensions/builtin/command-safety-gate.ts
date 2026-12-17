@@ -25,7 +25,7 @@
  */
 
 import type { BashResult } from "../../bash-executor.ts";
-import { type CommandVerdict, classifyShellCommand } from "../../command-safety.ts";
+import { type CommandRiskV2Verdict, classifyCommandRiskV2 } from "../../command-safety-parser.ts";
 import { type ExtensionAPI, isToolCallEventType } from "../types.ts";
 
 /** Confirmation callback. Returns true when the user approves execution. */
@@ -45,8 +45,43 @@ export interface CommandGateOptions {
 	extraDeny?: string[];
 }
 
-function formatReason(verdict: CommandVerdict): string {
+/** @deprecated Back-compat alias for {@link CommandGateOptions}. */
+export type UserBashEvaluateOptions = CommandGateOptions;
+
+interface GateVerdict {
+	readonly risk: "allow" | "confirm" | "block";
+	readonly escalate: boolean;
+	readonly rule: string;
+	readonly reason: string;
+}
+
+function formatReason(verdict: GateVerdict): string {
 	return `[${verdict.rule}] ${verdict.reason}`;
+}
+
+function verdictFromV2(v2: CommandRiskV2Verdict): GateVerdict {
+	const base = v2.reasons[0] ?? { code: "command.allow", message: "No destructive pattern detected." };
+	if (v2.action === "allow") {
+		return { risk: "allow", escalate: false, rule: base.code, reason: base.message };
+	}
+	if (v2.action === "block") {
+		const innerBlock = v2.reasons.find((r) => r.code.startsWith("exec.inner_block:"));
+		const primary =
+			innerBlock && (base.code === "command.allow" || base.code.startsWith("git.") || base.code.startsWith("priv."))
+				? innerBlock
+				: base;
+		return { risk: "block", escalate: false, rule: primary.code, reason: primary.message };
+	}
+	if (v2.action === "escalate") {
+		const primary = base.code.startsWith("priv.")
+			? base
+			: (v2.reasons.find((r) => r.code === "exec.dynamic_elevated" || r.code === "priv.escalate") ??
+				v2.reasons[1] ??
+				base);
+		return { risk: "confirm", escalate: true, rule: primary.code, reason: primary.message };
+	}
+	const primary = base.code !== "command.allow" ? base : (v2.reasons[1] ?? base);
+	return { risk: "confirm", escalate: false, rule: primary.code, reason: primary.message };
 }
 
 function matchesExtraDeny(command: string, patterns: string[] | undefined): boolean {
@@ -58,17 +93,18 @@ function matchesExtraDeny(command: string, patterns: string[] | undefined): bool
 }
 
 /**
- * Classify a command, applying `extraDeny` promotion.
+ * Classify a command with the V2 parser authority, applying `extraDeny` promotion.
  *
  * `extraDeny` can only escalate allow/confirm to block; an existing block
  * verdict is returned unchanged.
  */
-function classifyWithExtraDeny(command: string, extraDeny?: string[]): CommandVerdict {
-	const verdict = classifyShellCommand(command);
+function classifyWithExtraDeny(command: string, extraDeny?: string[]): GateVerdict {
+	const verdict = verdictFromV2(classifyCommandRiskV2(command));
 	if (verdict.risk === "block") return verdict;
 	if (matchesExtraDeny(command, extraDeny)) {
 		return {
 			risk: "block",
+			escalate: false,
 			rule: "command.extra_deny",
 			reason: "Command matches a configured deny pattern.",
 		};
@@ -122,14 +158,19 @@ export async function evaluateCommandGate(
 	}
 
 	// confirm-tier verdict.
-	const isPrivilege = verdict.rule.startsWith("priv.");
+	const isPrivilege = verdict.escalate || verdict.rule.startsWith("priv.");
 	if (opts.hasUI) {
 		if (!isPrivilege && opts.interactiveConfirmPolicy === "allow") {
 			return undefined;
 		}
 		if (opts.confirm) {
-			const approved = await opts.confirm(formatReason(verdict));
-			return approved ? undefined : { deny: true, reason: formatReason(verdict) };
+			try {
+				const approved = await opts.confirm(formatReason(verdict));
+				return approved ? undefined : { deny: true, reason: formatReason(verdict) };
+			} catch {
+				// Confirm UI failure cannot prove consent; fail closed so user_bash never runs unchecked.
+				return { deny: true, reason: formatReason(verdict) };
+			}
 		}
 		// UI claimed but no confirm callback: cannot obtain consent => fail-closed.
 		return { deny: true, reason: formatReason(verdict) };
@@ -141,6 +182,9 @@ export async function evaluateCommandGate(
 	}
 	return { deny: true, reason: formatReason(verdict) };
 }
+
+/** @deprecated Back-compat alias; prefer {@link evaluateCommandGate}. */
+export const evaluateUserBash = evaluateCommandGate;
 
 export function isCommandSafetyAssumeYesEnabled(
 	env: NodeJS.ProcessEnv | Readonly<Record<string, string | undefined>> = process.env,

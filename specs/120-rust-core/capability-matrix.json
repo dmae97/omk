@@ -517,6 +517,12 @@
 			"description": "Built-in Schoenfeld metacognition monitor, confidence decay, and /metacog command"
 		},
 		{
+			"id": "builtin.native-subagents",
+			"disposition": "refused",
+			"stage": "K7",
+			"description": "Opt-in native subagent lifecycle tools (OMK_NATIVE_SUBAGENTS=1)"
+		},
+		{
 			"id": "builtin.registry",
 			"disposition": "refused",
 			"stage": "K7",
@@ -661,6 +667,12 @@
 		{
 			"file": "metacog.ts",
 			"feature": "builtin.metacog",
+			"disposition": "refused",
+			"safety": false
+		},
+		{
+			"file": "native-subagents.ts",
+			"feature": "builtin.native-subagents",
 			"disposition": "refused",
 			"safety": false
 		},

@@ -102,6 +102,20 @@ describe("edit tool stringified edits", () => {
 		});
 	});
 
+	it("parses stringified edits even when planToolCall deep-freezes the arguments object", () => {
+		const definition = createEditToolDefinition(process.cwd());
+		const frozen = Object.freeze({
+			path: "file.txt",
+			edits: JSON.stringify([{ oldText: "a", newText: "b" }]),
+		});
+		const prepared = definition.prepareArguments!(frozen);
+		expect(prepared).toEqual({
+			path: "file.txt",
+			edits: [{ oldText: "a", newText: "b" }],
+		});
+		expect(prepared).not.toBe(frozen);
+	});
+
 	it("leaves edits alone when the string is not valid JSON", () => {
 		const definition = createEditToolDefinition(process.cwd());
 		const prepared = definition.prepareArguments!({

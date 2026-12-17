@@ -1,5 +1,5 @@
 import type { OpenRouterRouting, VercelGatewayRouting } from "./gateway-routing-types.ts";
-import type { ProviderRateLimitSnapshot, ProviderResponse } from "./provider-response-types.ts";
+import type { ProviderErrorFields, ProviderRateLimitSnapshot, ProviderResponse } from "./provider-response-types.ts";
 import type { ModelPricingStatus, UsageCost } from "./usage-types.ts";
 
 export type {
@@ -314,7 +314,7 @@ export interface UserMessage {
 	timestamp: number; // Unix timestamp in milliseconds
 }
 
-export interface AssistantMessage {
+export interface AssistantMessage extends ProviderErrorFields {
 	role: "assistant";
 	content: (TextContent | ThinkingContent | ToolCall)[];
 	api: Api;

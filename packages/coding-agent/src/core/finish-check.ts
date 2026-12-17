@@ -17,6 +17,14 @@ const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
 	"update_todo",
 	"web_search",
 	"web_fetch",
+	"web_extract",
+	"explore",
+	"tool_search",
+	"skill_search",
+	"skill_view",
+	"skills_list",
+	"session_search",
+	"vision_analyze",
 ]);
 
 /** Fraction of the time budget after which the run is told to save its outputs now. */
@@ -126,8 +134,9 @@ export interface FinishCheckDecisionInput {
  * turn, it is only added to headless sessions unless the mode is `always`, so a
  * session on the user's own machine never gets it by default.
  */
-export function shouldAddFinishDiscipline(mode: FinishCheckMode, hasUI: boolean): boolean {
+export function shouldAddFinishDiscipline(mode: FinishCheckMode, hasUI: boolean, existingPrompt?: string): boolean {
 	if (mode === "off") return false;
+	if (existingPrompt?.includes("<finish_discipline>")) return false;
 	return mode === "always" || !hasUI;
 }
 

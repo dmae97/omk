@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.1.4] - 2026-12-17
+
+### Fixed
+
+- Hardened `readonly-bash-claim.ts` for combined short flags, `--compress-program`, and `python -v`, and tightened `tool-timeout.ts` abort/timeout handling with regression tests.
+
 ## [3.1.3] - 2026-12-15
 
 ### Fixed
