@@ -42,6 +42,7 @@ export * from "./session-resources.ts";
 export * from "./stream.ts";
 export * from "./types.ts";
 export * from "./usage-share.ts";
+export * from "./utils/abort-signals.ts";
 export * from "./utils/claude-code-identity.ts";
 export * from "./utils/diagnostics.ts";
 export * from "./utils/event-stream.ts";
@@ -60,6 +61,7 @@ export type {
 	OAuthSelectPrompt,
 } from "./utils/oauth/types.ts";
 export * from "./utils/overflow.ts";
+export * from "./utils/provider-error-metadata.ts";
 export * from "./utils/retry.ts";
 export * from "./utils/status-code.ts";
 export * from "./utils/typebox-helpers.ts";

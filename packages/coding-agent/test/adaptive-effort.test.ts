@@ -20,6 +20,7 @@ import {
 	ADAPTIVE_EFFORT_MAX_SEEN_CODE_UNITS,
 	ADAPTIVE_EFFORT_MAX_SEEN_IDS,
 	createAdaptiveEffortStreamFn,
+	EFFORT_SWITCH_REFILL_TURNS,
 	highGroupEffort,
 	lowGroupEffort,
 	MAX_DEBUG_ESCALATIONS,
@@ -495,6 +496,38 @@ describe("effort switching (spec 037 R3.3–R3.5)", () => {
 		expect(a.last()?.phase).toBe("run");
 		await a.call(conv.next([bash("./build/app --input y", true)]), { reasoning: "xhigh" });
 		expect(a.last()?.phase).toBe("debug");
+	});
+
+	it("refills switch budget after sustained stable turns in long sessions", async () => {
+		const a = adaptive();
+		const conv = conversation();
+		// Exhaust initial burst of 4 switches (turns 1..8) and finish in low group.
+		for (let i = 0; i < 2; i++) {
+			for (const turn of [HIGH_TURN, HIGH_TURN, LOW_TURN, LOW_TURN])
+				await a.call(conv.next(turn), { reasoning: "xhigh" });
+		}
+		expect(a.last()?.effortGroup).toBe("low");
+		// Stay in low for EFFORT_SWITCH_REFILL_TURNS to replenish 1 switch credit.
+		for (let i = 0; i < EFFORT_SWITCH_REFILL_TURNS; i++) {
+			await a.call(conv.next(LOW_TURN), { reasoning: "xhigh" });
+		}
+		// Now two consecutive high turns should switch back to high (n=5).
+		await a.call(conv.next(HIGH_TURN), { reasoning: "xhigh" });
+		await a.call(conv.next(HIGH_TURN), { reasoning: "xhigh" });
+		expect(a.last()?.effortGroup).toBe("high");
+		expect(a.last()?.effortSwitch).toEqual({ from: "low", to: "high", n: 5 });
+	});
+
+	it("escalates repeated non-bash edit failures on the same file to debug phase", async () => {
+		const a = adaptive();
+		const conv = conversation();
+		const failedEdit: ToolUse = { name: "edit", args: { path: "src/app.ts" }, failed: true };
+		await a.call(conv.next([failedEdit]), { reasoning: "xhigh" });
+		expect(a.last()?.phase).toBe("edit");
+		await a.call(conv.next([failedEdit]), { reasoning: "xhigh" });
+		expect(a.last()?.phase).toBe("debug");
+		await a.call(conv.next([failedEdit]), { reasoning: "xhigh" });
+		expect(a.last()?.effortGroup).toBe("high");
 	});
 });
 

@@ -1,7 +1,9 @@
+import type { AgentMessage } from "omk-agent-core";
 import type { AssistantMessage } from "omk-ai";
 import { isContextOverflow } from "omk-ai";
 import { MAX_TIMER_DELAY_MS } from "../utils/sleep.ts";
 import { isTransientCredentialFailureMessage } from "./credential-resolution-failure.ts";
+import { classifyAssistantError } from "./provider-error-classification.ts";
 import {
 	isContentSafetyStopMessage,
 	isQuotaExhaustionMessage,
@@ -43,6 +45,13 @@ export function isRetryableAssistantError(message: AssistantMessage, contextWind
 	if (isQuotaExhaustionMessage(message.errorMessage)) return true;
 	// No request left this process: another session held the credential store or its refresh.
 	if (isTransientCredentialFailureMessage(message.errorMessage)) return true;
+	if (message.providerError || message.providerErrorCode) {
+		const classified = classifyAssistantError(message);
+		if (classified.kind === "quota_exhausted" || classified.kind === "refusal") return true;
+		if (classified.basis === "status" || classified.basis === "provider_code") {
+			return classified.retryable;
+		}
+	}
 	return isTransientProviderErrorMessage(message.errorMessage);
 }
 
@@ -120,4 +129,39 @@ export function isFailoverTriggerError(errorMessage: string | undefined): boolea
 /** Bookkeeping key for the per-turn refused/failed model set. */
 export function failoverModelKey(provider: string, id: string): string {
 	return `${provider}/${id}`;
+}
+
+/**
+ * Strip the trailing failed assistant turn before auto-retry or overflow compaction.
+ * When a stream fails after emitting partial `toolCall` blocks, `closeRunOnTerminalStop`
+ * appends synthetic `toolResult` messages for those calls; strip them together with the
+ * failed assistant message so retries never resend orphaned partial-call turns.
+ */
+export function stripTrailingFailedAssistantTurn(messages: readonly AgentMessage[]): AgentMessage[] {
+	if (messages.length === 0) return [...messages];
+	let idx = messages.length - 1;
+	const trailingResultIds: string[] = [];
+	while (idx >= 0 && messages[idx]?.role === "toolResult") {
+		const toolCallId = (messages[idx] as { toolCallId?: unknown }).toolCallId;
+		if (typeof toolCallId !== "string") return [...messages];
+		trailingResultIds.push(toolCallId);
+		idx -= 1;
+	}
+	const candidate = idx >= 0 ? messages[idx] : undefined;
+	if (!candidate || candidate.role !== "assistant") return [...messages];
+	if (trailingResultIds.length === 0) return messages.slice(0, idx);
+
+	const assistant = candidate as AssistantMessage;
+	if (assistant.stopReason !== "error" && assistant.stopReason !== "aborted") return [...messages];
+	const callIds = new Set<string>();
+	for (const block of Array.isArray(assistant.content) ? assistant.content : []) {
+		if (block && typeof block === "object" && (block as { type?: unknown }).type === "toolCall") {
+			const id = (block as { id?: unknown }).id;
+			if (typeof id === "string") callIds.add(id);
+		}
+	}
+	if (callIds.size === 0 || !trailingResultIds.every((id) => callIds.has(id))) {
+		return [...messages];
+	}
+	return messages.slice(0, idx);
 }

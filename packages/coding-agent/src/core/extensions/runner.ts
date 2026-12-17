@@ -6,6 +6,7 @@ import type { AgentMessage, ThinkingLevel } from "omk-agent-core";
 import type { ImageContent, Model } from "omk-ai";
 import type { KeyId } from "omk-tui";
 import type { ResourceDiagnostic } from "../diagnostics.ts";
+import { createFailClosedToolCallResult } from "../hooks/fail-closed.ts";
 import type { KeybindingsConfig } from "../keybindings.ts";
 import type { ModelRegistry } from "../model-registry.ts";
 import type { SessionManager } from "../session-manager.ts";
@@ -770,19 +771,18 @@ export class ExtensionRunner {
 					currentMessage = handlerResult.message;
 					modified = true;
 				} catch (err) {
-					const message = err instanceof Error ? err.message : String(err);
-					const stack = err instanceof Error ? err.stack : undefined;
-					this.emitError({
-						extensionPath: ext.path,
-						event: "message_end",
-						error: message,
-						stack,
-					});
+					this.reportHandlerError(ext.path, "message_end", err);
 				}
 			}
 		}
 
 		return modified ? currentMessage : undefined;
+	}
+
+	private reportHandlerError(extensionPath: string, event: string, err: unknown): void {
+		const message = err instanceof Error ? err.message : String(err);
+		const stack = err instanceof Error ? err.stack : undefined;
+		this.emitError({ extensionPath, event, error: message, stack });
 	}
 
 	async emitToolResult(event: ToolResultEvent): Promise<ToolResultEventResult | undefined> {
@@ -812,14 +812,7 @@ export class ExtensionRunner {
 						modified = true;
 					}
 				} catch (err) {
-					const message = err instanceof Error ? err.message : String(err);
-					const stack = err instanceof Error ? err.stack : undefined;
-					this.emitError({
-						extensionPath: ext.path,
-						event: "tool_result",
-						error: message,
-						stack,
-					});
+					this.reportHandlerError(ext.path, "tool_result", err);
 				}
 			}
 		}
@@ -844,13 +837,18 @@ export class ExtensionRunner {
 			if (!handlers || handlers.length === 0) continue;
 
 			for (const handler of handlers) {
-				const handlerResult = await handler(event, ctx);
+				try {
+					const handlerResult = await handler(event, ctx);
 
-				if (handlerResult) {
-					result = handlerResult as ToolCallEventResult;
-					if (result.block) {
-						return result;
+					if (handlerResult) {
+						result = handlerResult as ToolCallEventResult;
+						if (result.block) {
+							return result;
+						}
 					}
+				} catch (err) {
+					this.reportHandlerError(ext.path, "tool_call", err);
+					return createFailClosedToolCallResult(err);
 				}
 			}
 		}

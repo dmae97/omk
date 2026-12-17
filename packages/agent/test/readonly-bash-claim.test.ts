@@ -35,6 +35,14 @@ describe("isReadOnlyBashCommand", () => {
 		expect(isReadOnlyBashCommand("rg --pre sh foo src/")).toBe(false);
 		expect(isReadOnlyBashCommand("env rm -rf .")).toBe(false);
 		expect(isReadOnlyBashCommand("tail -f app.log")).toBe(false);
+		expect(isReadOnlyBashCommand("tail -qf app.log")).toBe(false);
+		expect(isReadOnlyBashCommand("sort -uo out.txt a.txt")).toBe(false);
+		expect(isReadOnlyBashCommand("sort --compress-program=sh a.txt")).toBe(false);
+		expect(isReadOnlyBashCommand("tree -ao out.txt")).toBe(false);
+		expect(isReadOnlyBashCommand("fd -Hx rm")).toBe(false);
+		expect(isReadOnlyBashCommand("python3 -v")).toBe(false);
+		expect(isReadOnlyBashCommand("python3 -V")).toBe(true);
+		expect(isReadOnlyBashCommand("python3 --version")).toBe(true);
 		expect(isReadOnlyBashCommand("git status\nrm -rf .")).toBe(false);
 		expect(isReadOnlyBashCommand("")).toBe(false);
 	});

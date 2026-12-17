@@ -2,7 +2,7 @@
   "schema": "omk.openai-responses-history.v1",
   "source": {
     "scripts/fixtures/openai-responses-history-recorder.ts": "76444fafbb5d997254a04ac67fd0f81c9a66e9621c25f449ccdf3a6ed4f2a597",
-    "packages/ai/src/providers/openai-responses.ts": "e24fd470213a6ef6c4c23c88bf1de8e32023048cb4c659836a75389e008cf5ff",
+    "packages/ai/src/providers/openai-responses.ts": "58d41c4b10028c98748026370fbdff0e3f428e1cbe6d26cc31cda9242261a731",
     "packages/ai/src/providers/openai-responses-shared.ts": "2b4b75585ee88793845e00260e4fd177be5e9ac4f5dec53521e7bc6ae6948311",
     "packages/ai/src/providers/transform-messages.ts": "f60d2e3c7db909eb9d80d6b670bf0d7fed8aa318aac026d06f4f8a625f9a5610",
     "packages/ai/src/utils/hash.ts": "2cdfce4af41810d1a92c7f0a55c78637a3173041038aafd85b378be345761ed8",

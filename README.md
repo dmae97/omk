@@ -150,7 +150,7 @@ See the [evaluation criteria](packages/coding-agent/docs/metrics.md).
 - [Documentation](packages/coding-agent/docs/index.md) · [Runtime architecture](packages/coding-agent/docs/runtime-architecture.md) · [Pareto harness algorithms](packages/coding-agent/docs/pareto-harness.md) · [Harness v3.2 / v3.3 safeguards](packages/coding-agent/docs/harness-v33.md) · [npm package](https://www.npmjs.com/package/open-multi-agent-kit)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Notices](NOTICE) · [Discord](https://discord.gg/zgCX5uRy4)
 - [AdaptOrch](https://adaptorch.com/) sponsors OMK. Its [integration](packages/coding-agent/docs/omk-adaptorch.md) is optional and off by default.
-- [Release notes for v3.1.3](.github/RELEASE_NOTES_v3.1.3.md)
+- [Release notes for v3.1.4](.github/RELEASE_NOTES_v3.1.4.md)
 
 ### Repository understanding
 
@@ -158,6 +158,27 @@ Optional OpenWiki retrieval uses [context budget settings](packages/coding-agent
 Generated pages are advisory. Check claims against the current source and tests.
 
 <!-- releases:start -->
+
+## Release v3.1.4
+
+### Added
+
+- Full-viewport scrollable TUI transcript body copy overlay (`Alt+C`, `/copy select`, `TranscriptCopyController`, `TranscriptCopyView`, `TranscriptCopyModel`) with downward drag auto-scrolling and prompt/sidebar non-overlap (`extraGutter` reservation in `status-sidebar-setup.ts`).
+- Opt-in native subagent subsystem (`OMK_NATIVE_SUBAGENTS=1`, default off) under `core/subagents/` and `core/extensions/builtin/native-subagents.ts` providing `define_subagent`, `invoke_subagent`, `send_message`, and `manage_subagents` with built-in presets (`self`, `research`, `reviewer`, `verifier`), git worktree isolation (`inherit`, `share`, `branch`), model tiering (`inherit`, `flash_lite`, `flash`, `pro`), persistent session reuse, and recursive descendant teardown.
+- Multi-chunk compaction summarization (`core/compaction/chunked-summarization.ts`), deterministic tab/space edit reindentation and similar-line recovery diagnostics (`core/tools/edit-reindent.ts`, `edit-stage-match.ts`, `edit-similar-lines.ts`, `edit-failure-feedback.ts`), and per-route failure cooldown tracking (`core/route-cooldown.ts`).
+
+### Changed
+
+- `core/extensions/builtin/command-safety-gate.ts` now uses `classifyCommandRiskV2` as the single parser authority, with `priv.*` precedence over non-privilege `confirm` verdicts, depth-overflow fail-closed (`shell.nested_depth_exceeded`), all-clause `find -exec` inspection, and interpreter inline flag extraction.
+- `core/adaptive-effort.ts` adds leaky-bucket switch budget refill (`EFFORT_SWITCH_REFILL_TURNS = 16`) for long sessions and escalates repeated non-bash `edit` failures on the same file to `debug`.
+- `core/agent-session.ts`, `core/provider-error-classification.ts`, `core/provider-retry.ts`, `core/quota-retry-policy.ts`, and `core/failover-model-switch.ts` consume structured provider error metadata (`providerError` / `providerErrorCode`), apply per-route cooldown ordering during route rotation and failover, and strip trailing failed assistant turns before compaction or retry.
+- `core/progress-stall.ts`, `core/subagent-loop-guard.ts`, and `core/finish-check.ts` break recurring error streaks on intervening settled successes, isolate subagent loop budgets per subagent key, and keep `<finish_discipline>` prompt injection idempotent across read-only tool checks.
+
+### Fixed
+
+- Fixed frozen argument mutation and in-queue enforcement checks in `core/tools/edit.ts` and `core/tools/write.ts`, and fixed extension runner isolation edge cases in `core/extensions/runner.ts`.
+
+Release notes live in [RELEASE_NOTES_v3.1.4.md](.github/RELEASE_NOTES_v3.1.4.md).
 
 ## Release v3.1.3
 
@@ -197,21 +218,6 @@ Release notes live in [RELEASE_NOTES_v3.1.3.md](.github/RELEASE_NOTES_v3.1.3.md)
 - Root `README.md` restores a centered hero header, top badge bar with the `badges`-branch npm downloads indicator, and centered verify-first demo alongside the scoped Linux sandbox probe diagnostics (#619).
 
 Release notes live in [RELEASE_NOTES_v3.1.2.md](.github/RELEASE_NOTES_v3.1.2.md).
-
-## Release v3.1.1
-
-### Changed
-
-- Adaptive effort (`OMK_ADAPTIVE_EFFORT`, default on) sends a configured `max` or `ultra` as `xhigh` in the plan and verify phases (and in debug after the 4-stretch limit). On the same prompt `max` used about 7x the output tokens and about 6x the time of `xhigh` (self-measured, one prompt, claude-opus-5-5, adaptive effort off). `OMK_ADAPTIVE_EFFORT=0` sends the configured level for every call.
-- Debug calls, where the same command keeps failing, send the full configured `max`/`ultra`, for at most 4 stretches per session.
-- `httpIdleTimeoutMs` defaults to `0` (disabled), where it was `300000`, so a long reasoning stream is not cut. A positive value restores a limit.
-- Docs recommend AdaptOrch routing (`adaptorch_route_topology`) for multi-step work whose steps depend on each other. AdaptOrch stays a separate, optional product and is not called by default.
-
-### Fixed
-
-- Adaptive effort now treats a trailing `Command exited with code N` (N non-zero) in a bash result as a failure. bash leaves `isError` false for non-zero exits, so repeated failures were never classified as debug (218 of 3,829 sampled bash results).
-
-Release notes live in [RELEASE_NOTES_v3.1.1.md](.github/RELEASE_NOTES_v3.1.1.md).
 
 <!-- releases:end -->
 

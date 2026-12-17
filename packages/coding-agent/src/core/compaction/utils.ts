@@ -126,6 +126,9 @@ export function formatFileOperations(readFiles: string[], modifiedFiles: string[
 /** Maximum characters for a tool result in serialized summaries. */
 const TOOL_RESULT_MAX_CHARS = 2000;
 
+/** Maximum characters for a single serialized user or assistant prose block. */
+export const MESSAGE_TEXT_MAX_CHARS = 12_000;
+
 /** Maximum characters for a single serialized tool-call argument. */
 const TOOL_CALL_ARGUMENT_MAX_CHARS = 500;
 
@@ -140,6 +143,18 @@ function truncateForSummary(text: string, maxChars: number): string {
 	if (text.length <= maxChars) return text;
 	const truncatedChars = text.length - maxChars;
 	return `${text.slice(0, maxChars)}\n\n[... ${truncatedChars} more characters truncated]`;
+}
+
+/**
+ * Bound long user/assistant prose blocks while keeping both the opening context
+ * and the trailing conclusion/error intact.
+ */
+function truncateMessageTextForSummary(text: string, maxChars: number): string {
+	if (text.length <= maxChars) return text;
+	const headChars = Math.floor(maxChars * 0.6);
+	const tailChars = Math.max(0, maxChars - headChars);
+	const omitted = text.length - headChars - tailChars;
+	return `${text.slice(0, headChars)}\n\n[... ${omitted} middle characters truncated]\n\n${text.slice(text.length - tailChars)}`;
 }
 
 function stringifyToolCallArgument(value: unknown): string {
@@ -171,7 +186,7 @@ export function serializeConversation(messages: Message[]): string {
 							.filter((c): c is { type: "text"; text: string } => c.type === "text")
 							.map((c) => c.text)
 							.join("");
-			if (content) parts.push(`[User]: ${content}`);
+			if (content) parts.push(`[User]: ${truncateMessageTextForSummary(content, MESSAGE_TEXT_MAX_CHARS)}`);
 		} else if (msg.role === "assistant") {
 			const textParts: string[] = [];
 			const toolCalls: string[] = [];
@@ -189,7 +204,7 @@ export function serializeConversation(messages: Message[]): string {
 			}
 
 			if (textParts.length > 0) {
-				parts.push(`[Assistant]: ${textParts.join("\n")}`);
+				parts.push(`[Assistant]: ${truncateMessageTextForSummary(textParts.join("\n"), MESSAGE_TEXT_MAX_CHARS)}`);
 			}
 			if (toolCalls.length > 0) {
 				parts.push(`[Assistant tool calls]: ${truncateForSummary(toolCalls.join("; "), TOOL_CALLS_MAX_CHARS)}`);

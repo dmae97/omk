@@ -4,7 +4,7 @@
   "source": {
     "scripts/fixtures/anthropic-tool-schema-recorder.ts": "b836fab42934a2437c4261b3225f1a86b37206b2223174ca582a228679e50ffc",
     "scripts/fixtures/anthropic-provider-cases.ts": "c73097643a997be405d583bbdeb09e4fc7d9dc0bfa037f59f5965949c23d638f",
-    "packages/ai/src/providers/anthropic.ts": "454cda79f7d79a7fc86fcb8602cdb7853ba73e35e098d8fc9e74d034219a2e9f",
+    "packages/ai/src/providers/anthropic.ts": "16d31e21db2e75c46b4fa8db807c9dc2f0f9fa6debed9a3a91e16d207bd7df9f",
     "packages/ai/src/providers/tool-schema.ts": "213251fdbadfa75a83846d78a31c4f306831bca453f828d9f34b780fd472cc92",
     "node_modules/@anthropic-ai/sdk/package.json": "fcfaedec125d8cdfa6174f2ffae129f0ad34c681cad90a2a9dc9118cd9caecfa"
   },

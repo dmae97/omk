@@ -2,7 +2,7 @@
   "schema": "omk.openai-responses-headers.v1",
   "source": {
     "scripts/fixtures/openai-responses-headers-recorder.ts": "5a45ae024e17aa659b73bdc9baaaad6475ed098142f2695ee2998a194c769efa",
-    "packages/ai/src/providers/openai-responses.ts": "e24fd470213a6ef6c4c23c88bf1de8e32023048cb4c659836a75389e008cf5ff",
+    "packages/ai/src/providers/openai-responses.ts": "58d41c4b10028c98748026370fbdff0e3f428e1cbe6d26cc31cda9242261a731",
     "node_modules/openai/internal/headers.js": "b4baaa26184fd91e7fd6b6f0215eb631a8c4c84b76c5eba3664e1c7e077011ae",
     "node_modules/openai/client.js": "7ceed4b8b719d529d76f46c8c2860bd445ad0c76dd1c187598489292951be7e2",
     "node_modules/openai/package.json": "3e84370c189c41e745700f55aa5535e38f6437a48d539d0e9ce02d0554863d9f"

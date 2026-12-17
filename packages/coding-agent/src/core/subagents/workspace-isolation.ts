@@ -1,0 +1,79 @@
+/**
+ * Workspace isolation (`inherit` | `share` | `branch`) for native subagents.
+ *
+ * Uses `execFile("git", ...)` exclusively (zero shell interpolation) and fails
+ * closed if `share` or `branch` is requested outside a git repository.
+ */
+
+import { execFile } from "node:child_process";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import type { SubagentWorkspaceHandle, SubagentWorkspaceMode } from "./types.ts";
+
+const execFileAsync = promisify(execFile);
+
+export type GitCommandRunner = (args: readonly string[], cwd: string) => Promise<{ stdout: string; stderr: string }>;
+
+const defaultGitRunner: GitCommandRunner = async (args, cwd) => {
+	const result = await execFileAsync("git", [...args], { cwd, timeout: 30_000, maxBuffer: 1024 * 1024 });
+	return { stdout: String(result.stdout ?? ""), stderr: String(result.stderr ?? "") };
+};
+
+function sanitizeSlug(id: string): string {
+	return id.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 48) || "worker";
+}
+
+/**
+ * Prepare a workspace for a subagent according to `mode`:
+ * - `inherit`: reuse `parentCwd` directly (default for readers/verifiers).
+ * - `share`: detached git worktree sharing repo object storage.
+ * - `branch`: isolated git worktree checked out on `omk-subagent/<slug>`.
+ */
+export async function prepareSubagentWorkspace(
+	mode: SubagentWorkspaceMode,
+	parentCwd: string,
+	subagentId: string,
+	git: GitCommandRunner = defaultGitRunner,
+	baseTmpDir: string = tmpdir(),
+): Promise<SubagentWorkspaceHandle> {
+	if (mode === "inherit") {
+		return { mode: "inherit", cwd: parentCwd, ephemeral: false, parentCwd };
+	}
+
+	try {
+		await git(["rev-parse", "--show-toplevel"], parentCwd);
+	} catch {
+		throw new Error(`Workspace mode '${mode}' requires a git repository (not found at ${parentCwd}).`);
+	}
+
+	const slug = sanitizeSlug(subagentId);
+	const worktreeDir = join(baseTmpDir, `omk-subagent-ws-${slug}`);
+
+	if (mode === "share") {
+		await git(["worktree", "add", "--detach", worktreeDir, "HEAD"], parentCwd);
+		return { mode: "share", cwd: worktreeDir, ephemeral: true, parentCwd };
+	}
+
+	const branchName = `omk-subagent/${slug}`;
+	await git(["worktree", "add", "-b", branchName, worktreeDir, "HEAD"], parentCwd);
+	return { mode: "branch", cwd: worktreeDir, ephemeral: true, branchName, parentCwd };
+}
+
+/** Tear down an ephemeral `share` or `branch` worktree without touching `parentCwd` or preserved logs. */
+export async function cleanupSubagentWorkspace(
+	handle: SubagentWorkspaceHandle,
+	git: GitCommandRunner = defaultGitRunner,
+): Promise<void> {
+	if (!handle.ephemeral) return;
+	try {
+		await git(["worktree", "remove", "--force", handle.cwd], handle.parentCwd);
+	} catch {
+		await rm(handle.cwd, { recursive: true, force: true }).catch(() => {});
+		await git(["worktree", "prune"], handle.parentCwd).catch(() => {});
+	}
+	if (handle.branchName) {
+		await git(["branch", "-D", handle.branchName], handle.parentCwd).catch(() => {});
+	}
+}

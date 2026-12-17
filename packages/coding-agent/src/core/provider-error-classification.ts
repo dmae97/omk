@@ -13,6 +13,7 @@
  * {@link isTransientProviderErrorMessage}.
  */
 
+import type { AssistantMessage } from "omk-ai";
 import {
 	isClaudeCodeVersionTooOldMessage,
 	isCodexChatgptAccountUnsupportedModelMessage,
@@ -63,18 +64,26 @@ export interface ProviderErrorInput {
 	readonly errorCode?: string;
 }
 
+const QUOTA_PROVIDER_CODES = new Set([
+	"insufficient_quota",
+	"usage_limit_reached",
+	"quota_exceeded",
+	"free_limit_reached",
+]);
+
 const PERMANENT_PROVIDER_CODES = new Set([
 	"claude_code_version_too_old",
 	"unsupported_model",
 	"model_not_supported",
-	"invalid_api_key",
-	"authentication_error",
-	"permission_error",
+	"invalid_request_error",
 ]);
+
+const AUTH_PROVIDER_CODES = new Set(["invalid_api_key", "authentication_error", "permission_error"]);
+
+const RATE_LIMIT_PROVIDER_CODES = new Set(["rate_limit_error", "rate_limit_exceeded"]);
 
 const TRANSIENT_PROVIDER_CODES = new Set([
 	"overloaded_error",
-	"rate_limit_error",
 	"timeout",
 	"server_error",
 	"service_unavailable",
@@ -83,6 +92,38 @@ const TRANSIENT_PROVIDER_CODES = new Set([
 
 function isAuthText(text: string): boolean {
 	return /auth|unauthori[sz]ed|forbidden|invalid.?api.?key|no api key|401|403|\/login/i.test(text);
+}
+
+function classifyProviderCode(codeOrType: string, text: string): ProviderErrorClassification | undefined {
+	const code = codeOrType.toLowerCase();
+	if (QUOTA_PROVIDER_CODES.has(code)) {
+		return { kind: "quota_exhausted", retryable: false, failoverEligible: true, basis: "provider_code" };
+	}
+	if (PERMANENT_PROVIDER_CODES.has(code)) {
+		if (isContentSafetyStopMessage(text)) {
+			return { kind: "refusal", retryable: false, failoverEligible: true, basis: "text_fallback" };
+		}
+		if (isQuotaExhaustionMessage(text)) {
+			return { kind: "quota_exhausted", retryable: false, failoverEligible: true, basis: "text_fallback" };
+		}
+		if (isOrphanToolCallIdError(text)) {
+			return { kind: "transcript_shape", retryable: true, failoverEligible: true, basis: "text_fallback" };
+		}
+		return { kind: "permanent_request", retryable: false, failoverEligible: false, basis: "provider_code" };
+	}
+	if (AUTH_PROVIDER_CODES.has(code)) {
+		return { kind: "auth", retryable: false, failoverEligible: true, basis: "provider_code" };
+	}
+	if (RATE_LIMIT_PROVIDER_CODES.has(code)) {
+		if (isQuotaExhaustionMessage(text)) {
+			return { kind: "quota_exhausted", retryable: false, failoverEligible: true, basis: "text_fallback" };
+		}
+		return { kind: "rate_limit", retryable: true, failoverEligible: true, basis: "provider_code" };
+	}
+	if (TRANSIENT_PROVIDER_CODES.has(code)) {
+		return { kind: "transient_transport", retryable: true, failoverEligible: true, basis: "provider_code" };
+	}
+	return undefined;
 }
 
 /**
@@ -101,17 +142,15 @@ export function classifyProviderError(input: ProviderErrorInput): ProviderErrorC
 	}
 
 	if (input.errorCode !== undefined) {
-		const code = input.errorCode.toLowerCase();
-		if (PERMANENT_PROVIDER_CODES.has(code)) {
-			return { kind: "permanent_request", retryable: false, failoverEligible: false, basis: "provider_code" };
-		}
-		if (TRANSIENT_PROVIDER_CODES.has(code)) {
-			return { kind: "transient_transport", retryable: true, failoverEligible: true, basis: "provider_code" };
-		}
+		const matched = classifyProviderCode(input.errorCode, text);
+		if (matched) return matched;
 	}
 
 	if (input.status !== undefined) {
 		if (input.status === 429) {
+			if (isQuotaExhaustionMessage(text)) {
+				return { kind: "quota_exhausted", retryable: false, failoverEligible: true, basis: "text_fallback" };
+			}
 			return { kind: "rate_limit", retryable: true, failoverEligible: true, basis: "status" };
 		}
 		if (input.status >= 500 && input.status <= 599) {
@@ -128,6 +167,12 @@ export function classifyProviderError(input: ProviderErrorInput): ProviderErrorC
 			return { kind: "quota_exhausted", retryable: false, failoverEligible: true, basis: "status" };
 		}
 		if (input.status === 400 || input.status === 404 || input.status === 422) {
+			if (isContentSafetyStopMessage(text)) {
+				return { kind: "refusal", retryable: false, failoverEligible: true, basis: "text_fallback" };
+			}
+			if (isQuotaExhaustionMessage(text)) {
+				return { kind: "quota_exhausted", retryable: false, failoverEligible: true, basis: "text_fallback" };
+			}
 			// A 4xx is permanent unless a known-healing transcript shape explains
 			// it — `tool_call_id is not found` is the only observed exception.
 			if (isOrphanToolCallIdError(text)) {
@@ -135,6 +180,11 @@ export function classifyProviderError(input: ProviderErrorInput): ProviderErrorC
 			}
 			return { kind: "permanent_request", retryable: false, failoverEligible: false, basis: "status" };
 		}
+	}
+
+	if (input.errorType !== undefined) {
+		const matched = classifyProviderCode(input.errorType, text);
+		if (matched) return matched;
 	}
 
 	if (isContentSafetyStopMessage(text)) {
@@ -159,4 +209,14 @@ export function classifyProviderError(input: ProviderErrorInput): ProviderErrorC
 		return { kind: "transient_transport", retryable: true, failoverEligible: true, basis: "text_fallback" };
 	}
 	return { kind: "unclassified", retryable: false, failoverEligible: false, basis: "none" };
+}
+
+/** Classify a failed AssistantMessage using structured provider metadata first, then text fallback. */
+export function classifyAssistantError(message: AssistantMessage): ProviderErrorClassification {
+	return classifyProviderError({
+		text: message.errorMessage,
+		status: message.providerError?.status,
+		errorCode: message.providerErrorCode ?? message.providerError?.code,
+		errorType: message.providerError?.type,
+	});
 }

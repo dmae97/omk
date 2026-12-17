@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.1.4] - 2026-12-17
+
+### Added
+
+- Full-viewport scrollable TUI transcript body copy overlay (`Alt+C`, `/copy select`, `TranscriptCopyController`, `TranscriptCopyView`, `TranscriptCopyModel`) with downward drag auto-scrolling and prompt/sidebar non-overlap (`extraGutter` reservation in `status-sidebar-setup.ts`).
+- Opt-in native subagent subsystem (`OMK_NATIVE_SUBAGENTS=1`, default off) under `core/subagents/` and `core/extensions/builtin/native-subagents.ts` providing `define_subagent`, `invoke_subagent`, `send_message`, and `manage_subagents` with built-in presets (`self`, `research`, `reviewer`, `verifier`), git worktree isolation (`inherit`, `share`, `branch`), model tiering (`inherit`, `flash_lite`, `flash`, `pro`), persistent session reuse, and recursive descendant teardown.
+- Multi-chunk compaction summarization (`core/compaction/chunked-summarization.ts`), deterministic tab/space edit reindentation and similar-line recovery diagnostics (`core/tools/edit-reindent.ts`, `edit-stage-match.ts`, `edit-similar-lines.ts`, `edit-failure-feedback.ts`), and per-route failure cooldown tracking (`core/route-cooldown.ts`).
+
+### Changed
+
+- `core/extensions/builtin/command-safety-gate.ts` now uses `classifyCommandRiskV2` as the single parser authority, with `priv.*` precedence over non-privilege `confirm` verdicts, depth-overflow fail-closed (`shell.nested_depth_exceeded`), all-clause `find -exec` inspection, and interpreter inline flag extraction.
+- `core/adaptive-effort.ts` adds leaky-bucket switch budget refill (`EFFORT_SWITCH_REFILL_TURNS = 16`) for long sessions and escalates repeated non-bash `edit` failures on the same file to `debug`.
+- `core/agent-session.ts`, `core/provider-error-classification.ts`, `core/provider-retry.ts`, `core/quota-retry-policy.ts`, and `core/failover-model-switch.ts` consume structured provider error metadata (`providerError` / `providerErrorCode`), apply per-route cooldown ordering during route rotation and failover, and strip trailing failed assistant turns before compaction or retry.
+- `core/progress-stall.ts`, `core/subagent-loop-guard.ts`, and `core/finish-check.ts` break recurring error streaks on intervening settled successes, isolate subagent loop budgets per subagent key, and keep `<finish_discipline>` prompt injection idempotent across read-only tool checks.
+
+### Fixed
+
+- Fixed frozen argument mutation and in-queue enforcement checks in `core/tools/edit.ts` and `core/tools/write.ts`, and fixed extension runner isolation edge cases in `core/extensions/runner.ts`.
+
 ## [3.1.3] - 2026-12-15
 
 ### Added

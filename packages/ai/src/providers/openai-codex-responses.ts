@@ -42,6 +42,7 @@ import {
 } from "../utils/diagnostics.ts";
 import { AssistantMessageEventStream } from "../utils/event-stream.ts";
 import { headersToRecord } from "../utils/headers.ts";
+import { applyProviderErrorMetadata } from "../utils/provider-error-metadata.ts";
 import { isRetryableCodexHttpError, parseCodexHttpError } from "./openai-codex-http-errors.ts";
 import { GPT_56_MOA_MODEL_ID, streamOpenAICodexMoa } from "./openai-codex-moa.ts";
 import { CodexProtocolError, parseSSE } from "./openai-codex-protocol.ts";
@@ -433,6 +434,7 @@ export const streamOpenAICodexResponses: StreamFunction<"openai-codex-responses"
 			}
 			output.stopReason = options?.signal?.aborted ? "aborted" : "error";
 			output.errorMessage = error instanceof Error ? error.message : String(error);
+			applyProviderErrorMetadata(output, error);
 			stream.push({ type: "error", reason: output.stopReason, error: output });
 			stream.end();
 		}

@@ -12,6 +12,7 @@ import {
 	isRetryableAssistantError,
 	nextRetryAttempt,
 	retryBudgetForAssistantError,
+	stripTrailingFailedAssistantTurn,
 } from "../src/core/provider-retry.ts";
 
 function errorMessage(text: string | undefined) {
@@ -304,5 +305,41 @@ describe("failoverModelKey", () => {
 	it("builds the provider/id bookkeeping key", () => {
 		expect(failoverModelKey("anthropic", "claude-sonnet-4-5")).toBe("anthropic/claude-sonnet-4-5");
 		expect(failoverModelKey("xai", "grok-4.5")).toBe("xai/grok-4.5");
+	});
+});
+
+describe("stripTrailingFailedAssistantTurn", () => {
+	it("strips a failed assistant message and its trailing synthetic skipped toolResults", () => {
+		const user = { role: "user" as const, content: "run check", timestamp: 1 };
+		const failedAssistant = fauxAssistantMessage([fauxToolCall("read", { path: "a.ts" }, { id: "call-1" })], {
+			stopReason: "error",
+			errorMessage: "stream terminated mid-turn",
+		});
+		const syntheticResult = {
+			role: "toolResult" as const,
+			toolCallId: "call-1",
+			toolName: "read",
+			content: [{ type: "text" as const, text: "Skipped because the provider terminated the turn." }],
+			isError: true,
+			timestamp: 2,
+		};
+		expect(stripTrailingFailedAssistantTurn([user, failedAssistant, syntheticResult])).toEqual([user]);
+	});
+
+	it("preserves completed toolUse turns with real toolResults", () => {
+		const user = { role: "user" as const, content: "run check", timestamp: 1 };
+		const okAssistant = fauxAssistantMessage([fauxToolCall("read", { path: "a.ts" }, { id: "call-1" })], {
+			stopReason: "toolUse",
+		});
+		const okResult = {
+			role: "toolResult" as const,
+			toolCallId: "call-1",
+			toolName: "read",
+			content: [{ type: "text" as const, text: "file body" }],
+			isError: false,
+			timestamp: 2,
+		};
+		const msgs = [user, okAssistant, okResult];
+		expect(stripTrailingFailedAssistantTurn(msgs)).toEqual(msgs);
 	});
 });

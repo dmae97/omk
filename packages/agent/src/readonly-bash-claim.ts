@@ -162,6 +162,10 @@ function escapesWorkspace(arg: string): boolean {
 	);
 }
 
+const SHORT_CLUSTER = /^-[A-Za-z][A-Za-z0-9]*$/;
+const PYTHON_COMMANDS: ReadonlySet<string> = new Set(["python", "python3"]);
+const hasClusterFlag = (arg: string, re: RegExp): boolean => SHORT_CLUSTER.test(arg) && re.test(arg.slice(1));
+
 function hasUnsafeSimpleFlag(cmd: string, arg: string): boolean {
 	if (
 		arg === "--output" ||
@@ -170,6 +174,8 @@ function hasUnsafeSimpleFlag(cmd: string, arg: string): boolean {
 		arg.startsWith("--in-place=") ||
 		arg === "--write" ||
 		arg === "--delete" ||
+		arg === "--compress-program" ||
+		arg.startsWith("--compress-program=") ||
 		arg === "-exec" ||
 		arg === "-execdir" ||
 		arg === "--exec" ||
@@ -179,10 +185,16 @@ function hasUnsafeSimpleFlag(cmd: string, arg: string): boolean {
 	) {
 		return true;
 	}
-	if ((cmd === "sort" || cmd === "tree") && (arg === "-o" || arg.startsWith("-o"))) return true;
-	if (cmd === "sort" && (arg === "--compress-program" || arg.startsWith("--compress-program="))) return true;
-	if (cmd === "fd" && (arg === "-x" || arg === "-X" || arg.startsWith("-x") || arg.startsWith("-X"))) return true;
-	if (cmd === "tail" && (arg === "-f" || arg === "-F" || arg === "--follow" || arg.startsWith("--follow="))) {
+	if ((cmd === "sort" || cmd === "tree") && (arg.startsWith("-o") || hasClusterFlag(arg, /o/))) return true;
+	if (cmd === "fd" && (arg.startsWith("-x") || arg.startsWith("-X") || hasClusterFlag(arg, /[xX]/))) return true;
+	if (
+		cmd === "tail" &&
+		(arg.startsWith("-f") ||
+			arg.startsWith("-F") ||
+			arg === "--follow" ||
+			arg.startsWith("--follow=") ||
+			hasClusterFlag(arg, /[fF]/))
+	) {
 		return true;
 	}
 	return false;
@@ -225,12 +237,12 @@ function isReadOnlySegment(segment: string): boolean {
 	const [cmd, ...args] = tokens;
 	if (cmd.includes("/") || cmd.includes("=")) return false;
 
-	if (
-		args.length === 1 &&
-		(args[0] === "--version" || args[0] === "-v" || args[0] === "version") &&
-		VERSION_ONLY_COMMANDS.has(cmd)
-	) {
-		return true;
+	if (args.length === 1 && VERSION_ONLY_COMMANDS.has(cmd)) {
+		if (PYTHON_COMMANDS.has(cmd)) {
+			if (args[0] === "--version" || args[0] === "-V") return true;
+			return false;
+		}
+		if (args[0] === "--version" || args[0] === "-v" || args[0] === "version") return true;
 	}
 	if (cmd === "git") return isReadOnlyGit(args);
 	if (cmd === "uniq") {

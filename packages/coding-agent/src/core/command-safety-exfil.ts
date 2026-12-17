@@ -193,10 +193,10 @@ export function classifyShellExfilOrPipe(command: string, substitutions: readonl
 					"shell.pipe_to_shell",
 					"Piping remote download output directly into a shell or interpreter is blocked.",
 				);
-			if (sawBase64Decode && SHELLS.has(res.cmd))
+			if (sawBase64Decode && REMOTE_EXEC_SINKS.has(res.cmd))
 				return block(
 					"shell.encoded_pipe_to_shell",
-					"Piping base64-decoded payload directly into a shell is blocked.",
+					"Piping base64-decoded payload directly into a shell or interpreter is blocked.",
 				);
 			if (FETCHERS.has(res.cmd)) sawFetcher = true;
 			if (res.cmd === "base64" && /(?:^|\s)(?:-[a-z]*d|--decode)(?=\s|$)/i.test(stripQuoted(stage)))

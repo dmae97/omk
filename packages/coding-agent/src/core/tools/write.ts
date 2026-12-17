@@ -88,7 +88,9 @@ export function createWriteToolDefinition(
 				throw new Error(`Write blocked by active loadout policy: ${path}`);
 			}
 			const guardLedger = options?.operations === undefined ? options?.readLedger : undefined;
-			if (guardLedger && resolveWriteStaleGuardMode() !== "off") {
+			const guardMode = guardLedger ? resolveWriteStaleGuardMode() : "off";
+			if (guardLedger && guardMode !== "off") {
+				// Fast-fail before entering the mutation queue so refused writes never bump fileMutationGeneration (Spec 115).
 				await checkWriteStaleGuard(guardLedger, absolutePath, path, ctx);
 				if (signal?.aborted) throw new ToolTerminalError("aborted", "Operation aborted");
 			}
@@ -108,6 +110,11 @@ export function createWriteToolDefinition(
 				};
 
 				throwIfAborted();
+				// Re-check staleness inside the mutation queue in enforce mode to close TOCTOU races without duplicate shadow logs.
+				if (guardLedger && guardMode === "enforce") {
+					await checkWriteStaleGuard(guardLedger, absolutePath, path, ctx);
+					throwIfAborted();
+				}
 				// Create parent directories if needed.
 				await ops.mkdir(dir);
 				throwIfAborted();

@@ -25,6 +25,7 @@ export interface AppKeybindings {
 	"app.skills.select": true;
 	"app.tools.expand": true;
 	"app.sidebar.toggle": true;
+	"app.transcript.copy": true;
 	"app.files.toggle": true;
 	"app.files.focus": true;
 	"app.todos.toggle": true;
@@ -95,6 +96,10 @@ export const KEYBINDINGS = {
 	"app.sidebar.toggle": {
 		defaultKeys: "ctrl+q",
 		description: "Pin bottom bar as status sidebar",
+	},
+	"app.transcript.copy": {
+		defaultKeys: "alt+c",
+		description: "Open scrollable body copy mode",
 	},
 	"app.files.toggle": { defaultKeys: ["ctrl+b", "alt+b"], description: "Toggle left repository files sidebar" },
 	"app.files.focus": { defaultKeys: "alt+e", description: "Focus repository files sidebar" },

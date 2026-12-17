@@ -200,4 +200,25 @@ describe("edit failure recovery feedback", () => {
 		expect(result.content).toEqual([{ type: "text", text: "Successfully replaced 1 block(s) in target.txt." }]);
 		expect(readFileSync(join(dir, "target.txt"), "utf8")).toBe("header\ndef f():\n    return 2\n");
 	});
+
+	it("suggests bounded top-K similar line ranges on not_found without echoing file text", async () => {
+		const file = [
+			"const alpha = 1;",
+			"function computeMonthlyRevenue(items) {",
+			"  const total = items.reduce((acc, item) => acc + item.price, 0);",
+			"  return total;",
+			"}",
+			"const omega = 2;",
+		].join("\n");
+		const error = await failEdit(file, [
+			{
+				oldText:
+					"function computeMonthlyRevenue(items) {\n  const total = items.reduce((acc, item) => acc + item.amount, 0);\n  return total;",
+				newText: "function computeMonthlyRevenue(items) {\n  return 0;",
+			},
+		]);
+		expect(error.message).toContain("Closest candidate ranges:");
+		expect(error.message).toContain("read(offset=2, limit=3)");
+		expect(error.message).not.toContain("item.price");
+	});
 });

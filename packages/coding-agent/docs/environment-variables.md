@@ -204,4 +204,6 @@ While a run owns the session, `prompt(..., { streamingBehavior, runBudget })` re
 
 `close()` closes producer admission immediately and shares one close promise. If its accounting drain fails, the session is not disposed and admission stays closed; another `close()` can retry that retained drain. Original stop results and independent join promises, including control-server close, are retained across that retry rather than reissued to hide a failure. It does not reopen prompt, bash, reload or summary admission.
 
+- `OMK_NATIVE_SUBAGENTS`: opt-in (`1`/`true`) to enable built-in AGY-style native subagent tools (`define_subagent`, `invoke_subagent`, `send_message`, `manage_subagents`) with `self`/`research`/`reviewer`/`verifier` presets, `inherit`/`share`/`branch` workspace isolation, model tiering, and loop-guard caps. Default off (G0 flag-off parity).
+
 Provider credentials such as `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and cloud-provider configuration are listed in [Providers](providers.md).

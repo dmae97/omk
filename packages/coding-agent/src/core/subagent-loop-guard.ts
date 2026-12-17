@@ -42,12 +42,18 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-import { createHash } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import type { Message } from "omk-ai";
-import type { LoopRecord } from "./identical-loop.ts";
 import { isFileMutatingTool, normalizeErrorSummary } from "./progress-stall.ts";
 import { isSearchNoMatch } from "./shell-search-no-match.ts";
+import {
+	advanceErrorStreak,
+	canonicalJson,
+	type ErrorStreakState,
+	isIdenticalRun,
+	isPingPongRun,
+	type LoopCallRecord,
+	loopDigest,
+} from "./subagent-loop-patterns.ts";
 
 export const SUBAGENT_LOOP_GUARD_RULES = {
 	identicalCalls: 3,
@@ -110,21 +116,14 @@ export interface SubagentLoopGuard {
 	readonly stopped: LoopGuardStop | undefined;
 }
 
-interface CallRecord extends LoopRecord {
-	readonly id: string;
-	result?: string;
-}
-
 const WINDOW = 32;
-
-function digest(text: string): string {
-	return createHash("sha256").update(text).digest("hex").slice(0, 32);
-}
+const MAX_TOOL_ERROR_KEYS = 64;
+const PER_KEY_ERROR_RECENCY_TURNS = 8;
 
 function resultText(message: Extract<Message, { role: "toolResult" }>): string {
 	// Images carry their own digest: two different screenshots with the same caption are different output.
 	return message.content
-		.map((part) => (part.type === "text" ? part.text : `[image ${part.mimeType} ${digest(part.data)}]`))
+		.map((part) => (part.type === "text" ? part.text : `[image ${part.mimeType} ${loopDigest(part.data)}]`))
 		.join("\n");
 }
 
@@ -134,43 +133,6 @@ function billed(message: Extract<Message, { role: "assistant" }>): number {
 	return usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
 }
 
-/** Same tool, structurally equal args (key order independent) and the same result. */
-function sameStep(left: CallRecord, right: CallRecord): boolean {
-	return left.toolName === right.toolName && left.result === right.result && isDeepStrictEqual(left.args, right.args);
-}
-
-function sameCall(left: CallRecord, right: CallRecord): boolean {
-	return left.toolName === right.toolName && isDeepStrictEqual(left.args, right.args);
-}
-
-/** Order-independent key for set membership (isDeepStrictEqual cannot index a Set). */
-function canonical(value: unknown): string {
-	if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "undefined";
-	if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-	const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-	return `{${entries.map(([key, nested]) => `${JSON.stringify(key)}:${canonical(nested)}`).join(",")}}`;
-}
-
-/** OpenHands `_is_stuck_repeating_action_observation`: the last N calls and their results are equal. */
-function identicalRun(calls: readonly CallRecord[], need: number): boolean {
-	if (calls.length < need) return false;
-	const tail = calls.slice(-need);
-	if (tail.some((call) => call.result === undefined)) return false;
-	return tail.every((call) => sameStep(tail[0], call));
-}
-
-/** OpenHands `_is_stuck_alternating_action_observation`: a[i] == a[i+2] for calls and results. */
-function isPingPong(calls: readonly CallRecord[], need: number): boolean {
-	if (calls.length < need) return false;
-	const tail = calls.slice(-need);
-	if (tail.some((call) => call.result === undefined)) return false;
-	if (sameCall(tail[0], tail[1])) return false; // A·A·A… is identical_call or polling, not ping-pong
-	for (let index = 0; index + 2 < tail.length; index += 1) {
-		if (!sameStep(tail[index], tail[index + 2])) return false;
-	}
-	return true;
-}
-
 export function createSubagentLoopGuard(options: SubagentLoopGuardOptions = {}): SubagentLoopGuard {
 	const caps = options.resume?.caps ?? options.caps ?? {};
 	const now = options.now ?? (() => performance.now());
@@ -178,10 +140,11 @@ export function createSubagentLoopGuard(options: SubagentLoopGuardOptions = {}):
 	const startedAt = now();
 	let turns = usedBefore.turns;
 	let billedTokens = usedBefore.billedTokens;
-	const calls: CallRecord[] = [];
-	const pending = new Map<string, CallRecord>();
+	const calls: LoopCallRecord[] = [];
+	const pending = new Map<string, LoopCallRecord>();
 	const seenOutputs = new Set<string>();
-	let errorStreak: { text: string; count: number; turn: number } | undefined;
+	let errorStreak: ErrorStreakState | undefined;
+	const toolErrorStreaks = new Map<string, ErrorStreakState>();
 	let turnOpen = false;
 	let turnProgress = false;
 	let stalledTurns = 0;
@@ -243,7 +206,7 @@ export function createSubagentLoopGuard(options: SubagentLoopGuardOptions = {}):
 		for (const part of toolCalls) {
 			if (part.name === SUBAGENT_TOOL_NAME)
 				return stop("nested_spawn", "workers cannot spawn subagents (depth 1)", 1, part.name);
-			const record: CallRecord = { id: part.id, toolName: part.name, args: part.arguments };
+			const record: LoopCallRecord = { id: part.id, toolName: part.name, args: part.arguments };
 			calls.push(record);
 			pending.set(part.id, record);
 			if (calls.length > WINDOW) calls.splice(0, calls.length - WINDOW);
@@ -257,39 +220,54 @@ export function createSubagentLoopGuard(options: SubagentLoopGuardOptions = {}):
 		const record = pending.get(message.toolCallId);
 		pending.delete(message.toolCallId);
 		const text = resultText(message);
-		if (record) record.result = digest(`${message.isError ? "E" : "O"}:${text}`);
+		if (record) record.result = loopDigest(`${message.isError ? "E" : "O"}:${text}`);
 		// Empty output says nothing about effects, so a new call with empty output still counts as new.
 		const outputKey = text.trim()
-			? `${message.toolName}:${digest(text)}`
-			: `${message.toolName}:${digest(canonical(record?.args ?? message.toolCallId))}`;
+			? `${message.toolName}:${loopDigest(text)}`
+			: `${message.toolName}:${loopDigest(canonicalJson(record?.args ?? message.toolCallId))}`;
 		if (!seenOutputs.has(outputKey)) turnProgress = true;
 		seenOutputs.add(outputKey);
 		if (!message.isError && isFileMutatingTool(message.toolName)) turnProgress = true;
 		const need = SUBAGENT_LOOP_GUARD_RULES.identicalCalls;
-		if (identicalRun(calls, need))
+		if (isIdenticalRun(calls, need))
 			return stop(
 				"identical_call",
 				`${message.toolName} called ${need} times in a row with the same args and the same result`,
 				need,
 				message.toolName,
 			);
+		const callKey = record ? `${record.toolName}:${loopDigest(canonicalJson(record.args))}` : undefined;
 		if (message.isError && isSearchNoMatch(message.toolName, record?.args, text)) {
 			// "No match" is neither an error nor a success: the streak is left as it is.
 		} else if (message.isError) {
 			// Parallel calls failing together in one turn (e.g. all skipped after a provider abort) are one attempt.
 			const normalized = normalizeErrorSummary(text) || text;
-			if (errorStreak?.text !== normalized) errorStreak = { text: normalized, count: 1, turn: turns };
-			else if (errorStreak.turn !== turns)
-				errorStreak = { text: normalized, count: errorStreak.count + 1, turn: turns };
-			if (errorStreak.count >= SUBAGENT_LOOP_GUARD_RULES.sameErrors)
+			errorStreak = advanceErrorStreak(errorStreak, normalized, turns);
+			let persistentCount = 0;
+			if (callKey !== undefined) {
+				const exactSig = loopDigest(text.trim());
+				const prev = toolErrorStreaks.get(callKey);
+				const recentPrev = prev && turns - prev.turn <= PER_KEY_ERROR_RECENCY_TURNS ? prev : undefined;
+				const next = advanceErrorStreak(recentPrev, exactSig, turns);
+				toolErrorStreaks.delete(callKey);
+				toolErrorStreaks.set(callKey, next);
+				if (toolErrorStreaks.size > MAX_TOOL_ERROR_KEYS)
+					toolErrorStreaks.delete(toolErrorStreaks.keys().next().value!);
+				persistentCount = next.count;
+			}
+			const hitCount = Math.max(errorStreak.count, persistentCount);
+			if (hitCount >= SUBAGENT_LOOP_GUARD_RULES.sameErrors)
 				return stop(
 					"same_error",
-					`same error ${errorStreak.count} times in a row: ${text.slice(0, 200)}`,
-					errorStreak.count,
+					`same error ${hitCount} times in a row: ${text.slice(0, 200)}`,
+					hitCount,
 					message.toolName,
 				);
-		} else errorStreak = undefined;
-		if (isPingPong(calls, SUBAGENT_LOOP_GUARD_RULES.pingPongCalls))
+		} else {
+			errorStreak = undefined;
+			if (callKey !== undefined) toolErrorStreaks.delete(callKey);
+		}
+		if (isPingPongRun(calls, SUBAGENT_LOOP_GUARD_RULES.pingPongCalls))
 			return stop(
 				"ping_pong",
 				`A·B ping-pong over ${SUBAGENT_LOOP_GUARD_RULES.pingPongCalls} calls`,

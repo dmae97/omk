@@ -13,7 +13,7 @@
  */
 import type { AssistantMessage, RetryPolicy } from "omk-ai";
 import { hasStatusCodeLike } from "omk-ai";
-import { classifyProviderError } from "./provider-error-classification.ts";
+import { classifyAssistantError, classifyProviderError } from "./provider-error-classification.ts";
 import {
 	isUpstreamUnavailableMessage,
 	type ProviderResilienceSettings,
@@ -50,8 +50,18 @@ export function quotaRetryAction(errorMessage: string | undefined, autoFailoverO
 
 const UNIT_MS: Record<string, number> = { ms: 1, s: 1000, sec: 1000, secs: 1000, second: 1000, seconds: 1000 };
 
-/** Retry-After hint carried in provider error text, in milliseconds. */
-export function retryAfterHintMs(errorMessage: string | undefined): number | undefined {
+/** Retry-After hint from structured provider metadata or provider error text, in milliseconds. */
+export function retryAfterHintMs(
+	errorMessage: string | undefined,
+	structuredRetryAfterMs?: number,
+): number | undefined {
+	if (
+		typeof structuredRetryAfterMs === "number" &&
+		Number.isFinite(structuredRetryAfterMs) &&
+		structuredRetryAfterMs >= 0
+	) {
+		return Math.round(structuredRetryAfterMs);
+	}
 	if (!errorMessage) return undefined;
 	const ms = /retry[-_ ]after[-_ ]ms["']?\s*[:=]\s*(\d+(?:\.\d+)?)/i.exec(errorMessage);
 	if (ms) return Math.round(Number(ms[1]));
@@ -89,17 +99,18 @@ export function rateLimitBackoffMs(backoffMs: number, randomValue: number): numb
 	return Math.max(backoffMs, Math.round(stretched * (1 - randomValue * RATE_LIMIT_JITTER)));
 }
 
-/** One retry wait: 0 after a quota failover, else Retry-After (capped at 60s) or backoff, within the run budget. */
+/** One retry wait: 0 after a quota failover, else Retry-After (capped at 60s, ignored on switched routes) or backoff. */
 export function retryWaitMs(input: {
 	readonly quotaFailover: boolean;
+	readonly switched?: boolean;
 	readonly backoffMs: number;
 	readonly errorMessage: string | undefined;
+	readonly retryAfterMs?: number;
 	readonly remainingMs?: number;
 }): number {
 	if (input.quotaFailover) return 0;
-	// The 60 s cap bounds provider-directed Retry-After waits; the configured
-	// exponential backoff is left as-is (its default never reaches 60 s).
-	const hint = retryAfterHintMs(input.errorMessage);
+	// A route we just failed over or rotated to is not the route that emitted Retry-After.
+	const hint = input.switched ? undefined : retryAfterHintMs(input.errorMessage, input.retryAfterMs);
 	const requested = hint === undefined ? input.backoffMs : Math.min(hint, MAX_RETRY_WAIT_MS);
 	return Math.min(requested, input.remainingMs ?? Number.POSITIVE_INFINITY);
 }
@@ -123,11 +134,15 @@ export function summarizationRetryPolicy(settings: RetryPolicy, random: () => nu
 
 /** Retry gate: quota exhaustion is retryable only through failover. */
 export function quotaAllowsRetry(
-	errorMessage: string | undefined,
+	errorOrMessage: string | AssistantMessage | undefined,
 	settings: ProviderResilienceSettings | undefined,
 ): boolean {
-	const { autoFailoverOnQuotaExhaustion } = resolveProviderResilience(settings);
-	return quotaRetryAction(errorMessage, autoFailoverOnQuotaExhaustion) !== "end";
+	const isQuota =
+		typeof errorOrMessage === "object" && errorOrMessage !== null
+			? classifyAssistantError(errorOrMessage).kind === "quota_exhausted"
+			: isQuotaExhaustedError(errorOrMessage);
+	if (!isQuota) return true;
+	return resolveProviderResilience(settings).autoFailoverOnQuotaExhaustion;
 }
 
 /**
@@ -143,14 +158,22 @@ export function planRetryWait(
 	remainingMs: number | undefined,
 	random: () => number = Math.random,
 ): number | undefined {
-	const quota = isQuotaExhaustedError(message.errorMessage);
+	const classified = classifyAssistantError(message);
+	const quota = classified.kind === "quota_exhausted";
 	if (quota && failoverTo === undefined) return undefined;
 	const switched = failoverTo !== undefined || rotatedTo !== undefined;
 	const configuredMs = computeRetryDelayMs(settings.baseDelayMs, attempt, switched);
 	// A route that was just switched to is not the one being throttled.
-	const rateLimited = !switched && isRateLimitError(message.errorMessage);
+	const rateLimited = !switched && (classified.kind === "rate_limit" || isRateLimitError(message.errorMessage));
 	const backoffMs = rateLimited ? rateLimitBackoffMs(configuredMs, random()) : configuredMs;
-	return retryWaitMs({ quotaFailover: quota, backoffMs, errorMessage: message.errorMessage, remainingMs });
+	return retryWaitMs({
+		quotaFailover: quota,
+		switched,
+		backoffMs,
+		errorMessage: message.errorMessage,
+		retryAfterMs: message.providerError?.retryAfterMs,
+		remainingMs,
+	});
 }
 
 const quotaNoRetryErrors = new WeakMap<object, QuotaExhaustedNoRetryError>();
@@ -165,8 +188,8 @@ export function recordQuotaOutcome(
 	message: AssistantMessage,
 	settings: ProviderResilienceSettings | undefined,
 ): void {
-	if (message.errorMessage !== undefined && isQuotaExhaustedError(message.errorMessage)) {
-		const error = new QuotaExhaustedNoRetryError(message.errorMessage);
+	if (classifyAssistantError(message).kind === "quota_exhausted") {
+		const error = new QuotaExhaustedNoRetryError(message.errorMessage ?? "quota exhausted");
 		quotaNoRetryErrors.set(session, error);
 		const failover = resolveProviderResilience(settings).autoFailoverOnQuotaExhaustion;
 		// Privacy (spec 042): code, route and booleans only — never the provider message text.
@@ -194,6 +217,11 @@ export function quotaNoRetryErrorOf(session: object): QuotaExhaustedNoRetryError
  * failover target must end with the route unchanged.
  */
 export function shouldRotateRoute(message: AssistantMessage): boolean {
-	if (isQuotaExhaustedError(message.errorMessage)) return false;
-	return isUpstreamUnavailableMessage(message.errorMessage) || isEmptyStreamedCompletion(message);
+	const classified = classifyAssistantError(message);
+	if (classified.kind === "quota_exhausted") return false;
+	return (
+		classified.kind === "transient_transport" ||
+		isUpstreamUnavailableMessage(message.errorMessage) ||
+		isEmptyStreamedCompletion(message)
+	);
 }

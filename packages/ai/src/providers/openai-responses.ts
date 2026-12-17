@@ -15,6 +15,7 @@ import type {
 } from "../types.ts";
 import { AssistantMessageEventStream } from "../utils/event-stream.ts";
 import { headersToRecord } from "../utils/headers.ts";
+import { applyProviderErrorMetadata } from "../utils/provider-error-metadata.ts";
 import { retryProviderRequest } from "../utils/provider-retry.ts";
 import { isCloudflareProvider, resolveCloudflareBaseUrl } from "./cloudflare.ts";
 import { describeCodexBridgeConnectionError, withCodexTurnMetadata } from "./codex-turn-metadata.ts";
@@ -157,6 +158,7 @@ export const streamOpenAIResponses: StreamFunction<"openai-responses", OpenAIRes
 			}
 			output.stopReason = options?.signal?.aborted ? "aborted" : "error";
 			output.errorMessage = formatOpenAIResponsesError(error, model);
+			applyProviderErrorMetadata(output, error);
 			stream.push({ type: "error", reason: output.stopReason, error: output });
 			stream.end();
 		}
@@ -291,14 +293,9 @@ function getServiceTierCostMultiplier(
 	model: Pick<Model<"openai-responses">, "id">,
 	serviceTier: ResponseCreateParamsStreaming["service_tier"] | undefined,
 ): number {
-	switch (serviceTier) {
-		case "flex":
-			return 0.5;
-		case "priority":
-			return model.id === "gpt-5.5" ? 2.5 : 2;
-		default:
-			return 1;
-	}
+	if (serviceTier === "flex") return 0.5;
+	if (serviceTier === "priority") return model.id === "gpt-5.5" ? 2.5 : 2;
+	return 1;
 }
 
 function applyServiceTierPricing(

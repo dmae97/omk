@@ -134,6 +134,23 @@ describe("classifyProviderError (typed precedence)", () => {
 		expect(result.basis).toBe("known_permanent");
 	});
 
+	it("classifies structured auth and rate_limit provider codes accurately", () => {
+		for (const code of ["authentication_error", "invalid_api_key", "permission_error"]) {
+			expect(classifyProviderError({ errorCode: code })).toEqual({
+				kind: "auth",
+				retryable: false,
+				failoverEligible: true,
+				basis: "provider_code",
+			});
+		}
+		expect(classifyProviderError({ errorCode: "rate_limit_error" })).toEqual({
+			kind: "rate_limit",
+			retryable: true,
+			failoverEligible: true,
+			basis: "provider_code",
+		});
+	});
+
 	it("an empty input is unclassified and non-retryable", () => {
 		const result = classifyProviderError({});
 		expect(result.kind).toBe("unclassified");

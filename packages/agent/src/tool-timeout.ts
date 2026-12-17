@@ -72,12 +72,16 @@ export interface ToolLateSettlement {
  */
 export function resolveToolTimeoutMs(
 	tool: Pick<AgentTool<any>, "timeoutMs" | "resolveCallTimeoutMs">,
-	config: Pick<AgentLoopConfig, "toolTimeoutMs" | "toolTimeouts">,
+	config: Pick<AgentLoopConfig, "toolTimeoutMs" | "toolTimeouts" | "toolExecutionPolicy">,
 	toolName: string,
 	args?: unknown,
 ): number {
 	const chosen =
-		tool.timeoutMs ?? tool.resolveCallTimeoutMs?.(args) ?? config.toolTimeouts?.[toolName] ?? config.toolTimeoutMs;
+		tool.timeoutMs ??
+		tool.resolveCallTimeoutMs?.(args) ??
+		config.toolTimeouts?.[toolName] ??
+		config.toolExecutionPolicy?.timeoutMs ??
+		config.toolTimeoutMs;
 	if (typeof chosen !== "number" || !Number.isFinite(chosen) || chosen <= 0) {
 		return 0;
 	}

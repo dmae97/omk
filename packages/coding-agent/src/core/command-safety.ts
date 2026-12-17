@@ -2,7 +2,8 @@
 import { classifyShellExfilOrPipe } from "./command-safety-exfil.ts";
 import {
 	executableBasename,
-	extractFindExec,
+	extractAllFindExecs,
+	extractInterpreterInlineProgram,
 	hasLoaderInjectionPrefix,
 	skipTransparentWrappers,
 	stripXargsOptions,
@@ -160,14 +161,25 @@ function findClosingBacktick(text: string, openIndex: number): number {
  * inside them are collected. Bodies are recursed into for nested
  * substitutions up to {@link MAX_SUBSTITUTION_DEPTH}.
  */
-export function extractCommandSubstitutions(command: string, depth = 0): string[] {
-	if (depth >= MAX_SUBSTITUTION_DEPTH) return [];
+function collectCommandSubstitutions(
+	command: string,
+	depth = 0,
+): { readonly bodies: string[]; readonly depthExceeded: boolean } {
+	if (depth >= MAX_SUBSTITUTION_DEPTH) {
+		return { bodies: [], depthExceeded: /\$\(|`|[<>]\(/.test(command) };
+	}
 	const bodies: string[] = [];
+	let depthExceeded = false;
+	const pushBody = (body: string): void => {
+		bodies.push(body);
+		const nested = collectCommandSubstitutions(body, depth + 1);
+		bodies.push(...nested.bodies);
+		if (nested.depthExceeded) depthExceeded = true;
+	};
 	let quote: "'" | '"' | undefined;
 	for (let index = 0; index < command.length; index += 1) {
 		const character = command[index];
 		if (quote === "'") {
-			// No expansion of any kind happens inside single quotes.
 			if (character === "'") quote = undefined;
 			continue;
 		}
@@ -175,39 +187,41 @@ export function extractCommandSubstitutions(command: string, depth = 0): string[
 			index += 1;
 			continue;
 		}
-		if (!quote && (character === "'" || character === '"')) {
+		if (quote === '"') {
+			if (character === '"') {
+				quote = undefined;
+				continue;
+			}
+		} else if (character === "'" || character === '"') {
 			quote = character;
 			continue;
 		}
 		if (character === "$" && command[index + 1] === "(") {
 			const close = findMatchingParen(command, index + 1);
 			if (close === -1) break;
-			const body = command.slice(index + 2, close);
-			bodies.push(body);
-			bodies.push(...extractCommandSubstitutions(body, depth + 1));
+			pushBody(command.slice(index + 2, close));
 			index = close;
 			continue;
 		}
 		if (character === "`") {
 			const close = findClosingBacktick(command, index);
 			if (close === -1) break;
-			const body = command.slice(index + 1, close);
-			bodies.push(body);
-			bodies.push(...extractCommandSubstitutions(body, depth + 1));
+			pushBody(command.slice(index + 1, close));
 			index = close;
 			continue;
 		}
-		// Process substitution is only valid unquoted.
 		if (!quote && (character === "<" || character === ">") && command[index + 1] === "(") {
 			const close = findMatchingParen(command, index + 1);
 			if (close === -1) break;
-			const body = command.slice(index + 2, close);
-			bodies.push(body);
-			bodies.push(...extractCommandSubstitutions(body, depth + 1));
+			pushBody(command.slice(index + 2, close));
 			index = close;
 		}
 	}
-	return bodies;
+	return { bodies, depthExceeded };
+}
+
+export function extractCommandSubstitutions(command: string, depth = 0): string[] {
+	return collectCommandSubstitutions(command, depth).bodies;
 }
 
 /**
@@ -216,9 +230,15 @@ export function extractCommandSubstitutions(command: string, depth = 0): string[
  * so `echo $(rm -rf ~)` must not sail through as allow-tier.
  */
 function classifySubstitutionBodies(command: string, depth: number): CommandVerdict | null {
-	if (depth >= MAX_WRAP_DEPTH) return null;
-	let worst: CommandVerdict | null = null;
-	for (const body of extractCommandSubstitutions(command)) {
+	const { bodies, depthExceeded } = collectCommandSubstitutions(command);
+	const depthVerdict = verdict(
+		"confirm",
+		"shell.nested_depth_exceeded",
+		"Command substitution nesting depth exceeded static inspection limit.",
+	);
+	if (depth >= MAX_WRAP_DEPTH && (bodies.length > 0 || depthExceeded)) return depthVerdict;
+	let worst: CommandVerdict | null = depthExceeded ? depthVerdict : null;
+	for (const body of bodies) {
 		const bodyVerdict = classifyShellCommandInternal(body, depth + 1);
 		if (!worst || RISK_RANK[bodyVerdict.risk] > RISK_RANK[worst.risk]) worst = bodyVerdict;
 	}
@@ -584,35 +604,28 @@ function findShellCommandStringIndex(tokens: readonly string[]): number {
 }
 
 /**
- * Locate the inline program-string argument for an interpreter invocation
- * (`python -c`, `node -e`, `perl -e`, ...). Returns the token index of the
- * program string, or -1 when the interpreter runs a script file (no inline
- * program to classify).
- */
-function findInterpreterInlineIndex(tokens: readonly string[], flags: readonly string[]): number {
-	for (let index = 1; index < tokens.length; index += 1) {
-		const token = tokens[index];
-		if (token === "--") return -1;
-		if (!token.startsWith("-")) return -1;
-		if (flags.includes(token) || flags.includes(token.toLowerCase())) {
-			return index + 1 < tokens.length ? index + 1 : -1;
-		}
-	}
-	return -1;
-}
-
-/**
  * Classify the effective command hidden inside a wrapper executable so a
  * destructive or protected command cannot be smuggled past the classifier via
  * `bash -c`, `eval`, `xargs`, or `find -exec`. Returns null when the segment is
  * not a recognized wrapper.
  */
 function classifyWrappedCommand(command: string, depth: number): CommandVerdict | null {
-	if (depth >= MAX_WRAP_DEPTH) return null;
 	const { tokens } = stripCommandPrefixes(tokenizeShellSegment(unwrapShellGrouping(command)));
 	const executable = executableBasename(tokens[0]);
 	if (!executable) return null;
-
+	if (depth >= MAX_WRAP_DEPTH) {
+		return SHELL_WRAPPERS.has(executable) ||
+			executable === "eval" ||
+			executable === "xargs" ||
+			executable === "find" ||
+			INTERPRETER_INLINE_FLAGS[executable] !== undefined
+			? verdict(
+					"confirm",
+					"shell.nested_depth_exceeded",
+					"Wrapped shell command nesting depth exceeded static limit.",
+				)
+			: null;
+	}
 	if (SHELL_WRAPPERS.has(executable)) {
 		const innerIndex = findShellCommandStringIndex(tokens);
 		const inner = innerIndex === -1 ? undefined : tokens[innerIndex];
@@ -627,38 +640,35 @@ function classifyWrappedCommand(command: string, depth: number): CommandVerdict 
 		return inner ? classifyShellCommandInternal(inner, depth + 1) : null;
 	}
 	if (executable === "find") {
-		const lowered = tokens.map((token) => token.toLowerCase());
-		const hasDelete = lowered.includes("-delete");
-		const execTokens = extractFindExec(tokens);
-		const inner = execTokens?.join(" ").trim();
-		const innerVerdict = inner ? classifyShellCommandInternal(inner, depth + 1) : null;
-		if (hasDelete) {
-			const deleteVerdict = verdict(
-				"confirm",
-				"fs.find_delete",
-				"find -delete removes matched files and directories.",
-			);
-			if (!innerVerdict || RISK_RANK[deleteVerdict.risk] > RISK_RANK[innerVerdict.risk]) {
-				return deleteVerdict;
-			}
+		let worst: CommandVerdict | null = tokens.some((token) => token.toLowerCase() === "-delete")
+			? verdict("confirm", "fs.find_delete", "find -delete removes matched files and directories.")
+			: null;
+		for (const execTokens of extractAllFindExecs(tokens)) {
+			const inner = execTokens.join(" ").trim();
+			if (!inner) continue;
+			const candidate = classifyShellCommandInternal(inner, depth + 1);
+			if (!worst || RISK_RANK[candidate.risk] > RISK_RANK[worst.risk]) worst = candidate;
 		}
-		return innerVerdict ?? null;
+		return worst;
 	}
 	const inlineFlags = INTERPRETER_INLINE_FLAGS[executable];
 	if (inlineFlags) {
-		const innerIndex = findInterpreterInlineIndex(tokens, inlineFlags);
-		if (innerIndex === -1) return null; // script file path — allow
-		const program = tokens[innerIndex];
-		if (INLINE_DESTRUCTIVE_PATTERNS.some((pattern) => pattern.test(program))) {
+		const program = extractInterpreterInlineProgram(tokens, inlineFlags);
+		if (program !== null && INLINE_DESTRUCTIVE_PATTERNS.some((pattern) => pattern.test(program))) {
 			return verdict(
 				"confirm",
 				`interp.${executable}_inline_destructive`,
 				`${executable} inline program can execute destructive shell commands.`,
 			);
 		}
-		return null;
 	}
 	return null;
+}
+
+function verdictRank(verdict: CommandVerdict): number {
+	if (verdict.risk === "block") return 3;
+	if (verdict.risk === "confirm") return verdict.rule.startsWith("priv.") ? 2 : 1;
+	return 0;
 }
 
 function classifySingleCommand(command: string, depth: number): CommandVerdict {
@@ -666,11 +676,11 @@ function classifySingleCommand(command: string, depth: number): CommandVerdict {
 	if (!trimmed) return allowVerdict();
 
 	// Merge every signal by risk rank instead of returning on the first hit so a
-	// dangerous substitution body cannot hide behind a benign-looking or merely
-	// confirm-tier surrounding command (e.g. `git stash $(mkfs.ext4 /dev/sda)`).
+	// dangerous substitution body or privilege command cannot hide behind a
+	// non-privilege confirm-tier command (e.g. `git reset --hard && sudo id`).
 	let selected: CommandVerdict | undefined;
 	const consider = (candidate: CommandVerdict | null) => {
-		if (candidate && (!selected || RISK_RANK[candidate.risk] > RISK_RANK[selected.risk])) {
+		if (candidate && (!selected || verdictRank(candidate) > verdictRank(selected))) {
 			selected = candidate;
 		}
 	};
@@ -695,7 +705,7 @@ function classifyShellCommandInternal(command: string, depth: number): CommandVe
 	let selected = classifySingleCommand(command, depth);
 	for (const segment of splitShellCommands(command)) {
 		const candidate = classifySingleCommand(segment, depth);
-		if (RISK_RANK[candidate.risk] > RISK_RANK[selected.risk]) selected = candidate;
+		if (verdictRank(candidate) > verdictRank(selected)) selected = candidate;
 		if (selected.risk === "block") break;
 	}
 	return selected;

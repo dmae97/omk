@@ -7,11 +7,10 @@
 
 import type { AgentMessage, StreamFn, ThinkingLevel } from "omk-agent-core";
 import type { AssistantMessage, Model, RetryCallbacks, RetryPolicy, SimpleStreamOptions, Usage } from "omk-ai";
+import { summarizeConversationChunked } from "./chunked-summarization.ts";
 import { applyCompactionStateSections } from "./compaction-candidates.ts";
 import type { CompactionSettings } from "./compaction-headroom.ts";
 import { type CompactFailoverOptions, withCompactionModelFailover } from "./model-failover.ts";
-import { completeSummarization } from "./summary-completion.ts";
-import { summaryTextOrThrow } from "./summary-response.ts";
 
 export {
 	type CompactionHeadroomLimit,
@@ -41,8 +40,6 @@ import {
 	type FileOperations,
 	formatFileOperations,
 	getMessageFromEntryForCompaction,
-	SUMMARIZATION_SYSTEM_PROMPT,
-	serializeConversation,
 } from "./utils.ts";
 
 // ============================================================================
@@ -368,10 +365,16 @@ export function findCutPoint(
 
 	for (let i = endIndex - 1; i >= startIndex; i--) {
 		const entry = entries[i];
-		if (entry.type !== "message") continue;
-
-		// Estimate this message's size
-		const messageTokens = estimateTokens(entry.message);
+		let messageTokens = 0;
+		if (entry.type === "message") {
+			messageTokens = estimateTokens(entry.message);
+		} else if (entry.type === "custom_message") {
+			messageTokens = Math.ceil(estimateTextAndImageContentChars(entry.content) / 4);
+		} else if (entry.type === "branch_summary") {
+			messageTokens = Math.ceil(entry.summary.length / 4);
+		} else {
+			continue;
+		}
 		accumulatedTokens += messageTokens;
 
 		// Check if we've exceeded the budget
@@ -402,30 +405,27 @@ export function findCutPoint(
 		}
 	}
 
-	// Scan backwards from cutIndex to include any non-message entries (bash, settings, etc.)
+	// Scan backwards from cutIndex to include preceding non-message entries (bash, settings, initiating custom_message).
 	while (cutIndex > startIndex) {
 		const prevEntry = entries[cutIndex - 1];
-		// Stop at session header or compaction boundaries
-		if (prevEntry.type === "compaction") {
+		if (prevEntry.type === "compaction" || prevEntry.type === "message") {
 			break;
 		}
-		if (prevEntry.type === "message") {
-			// Stop if we hit any message
-			break;
-		}
-		// Include this non-message entry (bash, settings change, etc.)
 		cutIndex--;
 	}
 
-	// Determine if this is a split turn
+	// Determine if this is a split turn (custom_message and branch_summary are user-role turn starts).
 	const cutEntry = entries[cutIndex];
-	const isUserMessage = cutEntry.type === "message" && cutEntry.message.role === "user";
-	const turnStartIndex = isUserMessage ? -1 : findTurnStartIndex(entries, cutIndex, startIndex);
+	const isTurnStart =
+		(cutEntry.type === "message" && cutEntry.message.role === "user") ||
+		cutEntry.type === "custom_message" ||
+		cutEntry.type === "branch_summary";
+	const turnStartIndex = isTurnStart ? -1 : findTurnStartIndex(entries, cutIndex, startIndex);
 
 	return {
 		firstKeptEntryIndex: cutIndex,
 		turnStartIndex,
-		isSplitTurn: !isUserMessage && turnStartIndex !== -1,
+		isSplitTurn: !isTurnStart && turnStartIndex !== -1,
 	};
 }
 
@@ -543,47 +543,26 @@ export async function generateSummary(
 		model.maxTokens > 0 ? model.maxTokens : Number.POSITIVE_INFINITY,
 	);
 
-	// Use update prompt if we have a previous summary, otherwise initial prompt
-	let basePrompt = applyCompactionStateSections(
-		previousSummary ? UPDATE_SUMMARIZATION_PROMPT : SUMMARIZATION_PROMPT,
-		Boolean(previousSummary),
-	);
+	let initialPrompt = applyCompactionStateSections(SUMMARIZATION_PROMPT, false);
+	let updatePrompt = applyCompactionStateSections(UPDATE_SUMMARIZATION_PROMPT, true);
 	if (customInstructions) {
-		basePrompt = `${basePrompt}\n\nAdditional focus: ${customInstructions}`;
+		initialPrompt = `${initialPrompt}\n\nAdditional focus: ${customInstructions}`;
+		updatePrompt = `${updatePrompt}\n\nAdditional focus: ${customInstructions}`;
 	}
 
-	// Serialize conversation to text so model doesn't try to continue it
-	// Convert to LLM messages first (handles custom types like bashExecution, custom, etc.)
-	const llmMessages = convertToLlm(currentMessages);
-	const conversationText = serializeConversation(llmMessages);
-
-	// Build the prompt with conversation wrapped in tags
-	let promptText = `<conversation>\n${conversationText}\n</conversation>\n\n`;
-	if (previousSummary) {
-		promptText += `<previous-summary>\n${previousSummary}\n</previous-summary>\n\n`;
-	}
-	promptText += basePrompt;
-
-	const summarizationMessages = [
-		{
-			role: "user" as const,
-			content: [{ type: "text" as const, text: promptText }],
-			timestamp: Date.now(),
-		},
-	];
-
-	const completionOptions = createSummarizationOptions(model, maxTokens, apiKey, headers, signal, thinkingLevel);
-
-	const response = await completeSummarization(
+	return summarizeConversationChunked({
+		llmMessages: convertToLlm(currentMessages),
 		model,
-		{ systemPrompt: SUMMARIZATION_SYSTEM_PROMPT, messages: summarizationMessages },
-		completionOptions,
+		maxTokens,
+		initialPrompt,
+		updatePrompt,
+		previousSummary,
+		completionOptions: createSummarizationOptions(model, maxTokens, apiKey, headers, signal, thinkingLevel),
 		streamFn,
 		retry,
 		callbacks,
-	);
-
-	return summaryTextOrThrow(response, "Summarization failed");
+		failureLabel: "Summarization failed",
+	});
 }
 
 // ============================================================================
@@ -871,6 +850,8 @@ async function compactWithModel(
 	};
 }
 
+const TURN_PREFIX_UPDATE_PROMPT = `The messages above are additional PREFIX messages from the same oversized turn. Incorporate them into <previous-summary> while keeping the exact Original Request, Early Progress, and Context for Suffix format. Be concise.`;
+
 /**
  * Generate a summary for a turn prefix (when splitting a turn).
  */
@@ -890,25 +871,17 @@ async function generateTurnPrefixSummary(
 		Math.floor(0.5 * reserveTokens),
 		model.maxTokens > 0 ? model.maxTokens : Number.POSITIVE_INFINITY,
 	); // Smaller budget for turn prefix
-	const llmMessages = convertToLlm(messages);
-	const conversationText = serializeConversation(llmMessages);
-	const promptText = `<conversation>\n${conversationText}\n</conversation>\n\n${TURN_PREFIX_SUMMARIZATION_PROMPT}`;
-	const summarizationMessages = [
-		{
-			role: "user" as const,
-			content: [{ type: "text" as const, text: promptText }],
-			timestamp: Date.now(),
-		},
-	];
-
-	const response = await completeSummarization(
+	return summarizeConversationChunked({
+		llmMessages: convertToLlm(messages),
 		model,
-		{ systemPrompt: SUMMARIZATION_SYSTEM_PROMPT, messages: summarizationMessages },
-		createSummarizationOptions(model, maxTokens, apiKey, headers, signal, thinkingLevel),
+		maxTokens,
+		initialPrompt: TURN_PREFIX_SUMMARIZATION_PROMPT,
+		updatePrompt: TURN_PREFIX_UPDATE_PROMPT,
+		completionOptions: createSummarizationOptions(model, maxTokens, apiKey, headers, signal, thinkingLevel),
 		streamFn,
 		retry,
 		callbacks,
-	);
-
-	return summaryTextOrThrow(response, "Turn prefix summarization failed");
+		failureLabel: "Turn prefix summarization failed",
+		maxChunks: 4,
+	});
 }

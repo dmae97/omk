@@ -378,4 +378,62 @@ describe("finish-check pre-check snapshot handshake", () => {
 		// 90s on the clock, but 50s of it was the snapshot wait, so the run is at 40% and no save-now steer fired.
 		expect(JSON.parse(readFileSync(join(dir, "pre-check-1.result"), "utf8")).status).toBe("done");
 	});
+
+	it("skips firing a verification turn when goal-controller halts the goal during agent_settled", async () => {
+		const runs: string[] = [];
+		const harness = await createHarness({
+			tools: [writeToolFor(runs)],
+			extensionFactories: [
+				(omk) => {
+					omk.on("agent_settled", () => {
+						omk.events.emit("omk:goal:settled-outcome", { outcome: "stopped" });
+					});
+				},
+				(omk) => finishCheck(omk, { env: {} }),
+			],
+		});
+		harnesses.push(harness);
+		harness.setResponses([
+			fauxAssistantMessage([fauxToolCall("write", { path: "out.txt" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage("done"),
+			fauxAssistantMessage("should not run"),
+		]);
+		await harness.session.prompt("write the deliverable");
+		expect(harness.faux.state.callCount).toBe(2);
+	});
+
+	it("treats built-in discovery/search tools as read-only and injects <finish_discipline> idempotently", () => {
+		for (const toolName of [
+			"explore",
+			"tool_search",
+			"skill_search",
+			"skill_view",
+			"skills_list",
+			"session_search",
+			"vision_analyze",
+			"web_extract",
+		]) {
+			expect(isWorkspaceMutatingTool(toolName)).toBe(false);
+		}
+		expect(isWorkspaceMutatingTool("edit")).toBe(true);
+		expect(isWorkspaceMutatingTool("bash")).toBe(true);
+
+		const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+		finishCheck(
+			{
+				on: (event: string, fn: (e: unknown, c: unknown) => unknown) => {
+					handlers.set(event, fn);
+				},
+				events: { on: () => {}, emit: () => {} },
+				sendUserMessage: () => {},
+				appendEntry: () => {},
+			} as never,
+			{ env: { OMK_FINISH_CHECK: "always" } },
+		);
+		const beforeStart = handlers.get("before_agent_start")!;
+		const first = beforeStart({ systemPrompt: "BASE" }, { hasUI: false }) as { systemPrompt: string } | undefined;
+		expect(first?.systemPrompt).toContain("<finish_discipline>");
+		const second = beforeStart({ systemPrompt: first!.systemPrompt }, { hasUI: false });
+		expect(second).toBeUndefined();
+	});
 });

@@ -41,6 +41,8 @@ import { activeTodoKind } from "./todo-runtime-state.ts";
 export const ADAPTIVE_EFFORT_ENV = "OMK_ADAPTIVE_EFFORT";
 export const SWITCH_AFTER_CLASSIFICATIONS = 2;
 export const MAX_EFFORT_SWITCHES = 4;
+/** Stable non-clamped turns needed to refill one switch token in long sessions. */
+export const EFFORT_SWITCH_REFILL_TURNS = 16;
 /** Times per wrapper a `max`/`ultra` ceiling may be restored for a stretch of debug calls. */
 export const MAX_DEBUG_ESCALATIONS = 4;
 const LOW_GROUP_TARGET: ThinkingLevel = "high";
@@ -140,6 +142,8 @@ class AdaptiveEffortState {
 	private group: EffortGroup = "low";
 	private streak = 0;
 	private switches = 0;
+	private switchBudget = MAX_EFFORT_SWITCHES;
+	private turnsSinceSwitch = 0;
 
 	/** Feed the not-yet-seen tool calls of the last assistant message; the phase after the last one. */
 	private toolSignal(context: Context): Phase | undefined {
@@ -167,6 +171,13 @@ class AdaptiveEffortState {
 			} else {
 				phase = toolPhase(part.name);
 				if (phase === undefined) continue;
+				if (phase === "edit") {
+					const rawPath = typeof part.arguments?.path === "string" ? part.arguments.path.trim() : "";
+					key = rawPath ? `tool:${part.name}:${rawPath}` : `tool:${part.name}`;
+					if (failed && this.recent.slice(-RECENT_CALLS).some((call) => call.failed && call.key === key)) {
+						phase = "debug";
+					}
+				}
 			}
 			this.recent = [...this.recent, { key, failed }].slice(-RECENT_CALLS);
 			this.toolPrev = phase;
@@ -202,13 +213,24 @@ class AdaptiveEffortState {
 		const wanted = effortGroupOf(this.resolved?.phase);
 		let effortSwitch: LlmCallPhaseFields["effortSwitch"] = null;
 		// A clamped call sends the same effort in both groups, so it neither moves nor counts toward a switch.
-		if (!clamped && this.switches < MAX_EFFORT_SWITCHES) {
-			this.streak = wanted === this.group ? 0 : this.streak + 1;
-			if (this.streak >= SWITCH_AFTER_CLASSIFICATIONS) {
-				this.switches++;
-				effortSwitch = { from: this.group, to: wanted, n: this.switches };
-				this.group = wanted;
-				this.streak = 0;
+		if (!clamped) {
+			if (this.switchBudget < MAX_EFFORT_SWITCHES) {
+				this.turnsSinceSwitch += 1;
+				if (this.turnsSinceSwitch >= EFFORT_SWITCH_REFILL_TURNS) {
+					this.switchBudget += 1;
+					this.turnsSinceSwitch = 0;
+				}
+			}
+			if (this.switchBudget > 0) {
+				this.streak = wanted === this.group ? 0 : this.streak + 1;
+				if (this.streak >= SWITCH_AFTER_CLASSIFICATIONS) {
+					this.switches++;
+					this.switchBudget -= 1;
+					this.turnsSinceSwitch = 0;
+					effortSwitch = { from: this.group, to: wanted, n: this.switches };
+					this.group = wanted;
+					this.streak = 0;
+				}
 			}
 		}
 		return {

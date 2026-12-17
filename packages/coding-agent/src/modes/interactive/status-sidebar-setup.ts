@@ -21,6 +21,8 @@ type StatusSidebarSetup = {
 	/** Bound `/rnode` run; both the OpenTUI panel and the native fallback rail render it. */
 	rnode?: () => RNodePanelInput;
 	visible: (width: number, height: number) => boolean;
+	/** Optional companion right-side overlay gutter (e.g. unpinned control pane) when sidebar is hidden. */
+	extraGutter?: (width: number, height: number) => number;
 };
 
 /** Mount the pinned status rail and its optional tmux owner without changing visibility policy. */
@@ -70,9 +72,11 @@ export function setupStatusSidebar(options: StatusSidebarSetup) {
 		visible,
 	});
 	// Keep the overlay and reserved content width on the same visibility policy.
-	ui.setRightGutter((width, height) =>
-		visible(width, height) ? statusSidebarWidth(width) + STATUS_SIDEBAR_GUTTER_GAP : 0,
-	);
+	ui.setRightGutter((width, height) => {
+		const sidebarGutter = visible(width, height) ? statusSidebarWidth(width) + STATUS_SIDEBAR_GUTTER_GAP : 0;
+		const companionGutter = options.extraGutter ? options.extraGutter(width, height) : 0;
+		return Math.max(sidebarGutter, companionGutter);
+	});
 	return { sidebar, tmuxRail, statusPanel };
 }
 

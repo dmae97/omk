@@ -1,5 +1,7 @@
 import { buildNormalizedContentMap, type Edit, normalizeForFuzzyMatch, normalizeToLF } from "./edit-diff.ts";
 import { classifyEditMatchFailure, findIndentMatchLines } from "./edit-match-observe.ts";
+import { findSimilarLineRanges } from "./edit-similar-lines.ts";
+import { StagedEditMatchError } from "./edit-stage-match.ts";
 
 const MAX_CANDIDATES = 5;
 
@@ -8,7 +10,7 @@ function positionAt(content: string, offset: number): { line: number; column: nu
 	return { line: before.length, column: before[before.length - 1].length + 1 };
 }
 
-function recoveryHint(content: string, edits: readonly Edit[]): string | undefined {
+function recoveryHint(error: Error, content: string, edits: readonly Edit[]): string | undefined {
 	// Failure-only work is bounded independently of the edit's normal matching rules.
 	if (
 		content.length > 256_000 ||
@@ -17,7 +19,11 @@ function recoveryHint(content: string, edits: readonly Edit[]): string | undefin
 	) {
 		return undefined;
 	}
-	const { reason, editIndex } = classifyEditMatchFailure(content, edits);
+	const classified =
+		error instanceof StagedEditMatchError && error.editIndex >= 0 && error.editIndex < edits.length
+			? { reason: error.failureReason, editIndex: error.editIndex }
+			: classifyEditMatchFailure(content, edits);
+	const { reason, editIndex } = classified;
 	if (editIndex === null || reason === "unknown") return undefined;
 	const edit = edits[editIndex];
 	const oldText = normalizeToLF(edit.oldText);
@@ -45,7 +51,16 @@ function recoveryHint(content: string, edits: readonly Edit[]): string | undefin
 			const reads = starts.slice(0, MAX_CANDIDATES).map((offset) => `read(offset=${offset}, limit=${limit})`);
 			hint = `Indentation-only candidates: ${reads.join("; ")}${starts.length > MAX_CANDIDATES ? " (showing first 5)" : ""}. Re-read the current file at these ranges and retry with its exact indentation.`;
 		} else {
-			hint = "Re-read the current file and copy the exact oldText, including whitespace, before retrying.";
+			const similar = findSimilarLineRanges(content, oldText, 3);
+			if (similar.length > 0) {
+				const reads = similar.map(
+					(range) =>
+						`read(offset=${range.offset}, limit=${range.limit}) (~${Math.round(range.score * 100)}% match)`,
+				);
+				hint = `Closest candidate ranges: ${reads.join("; ")}. Re-read the current file and copy the exact oldText, including whitespace, before retrying.`;
+			} else {
+				hint = "Re-read the current file and copy the exact oldText, including whitespace, before retrying.";
+			}
 		}
 	}
 	return `Edit recovery for edits[${editIndex}]: ${hint} No changes were written.`;
@@ -54,7 +69,7 @@ function recoveryHint(content: string, edits: readonly Edit[]): string | undefin
 /** Recovery is advisory: preserve the original exception if diagnostics cannot be computed. */
 export function addEditFailureFeedback(error: Error, content: string, edits: readonly Edit[]): Error {
 	try {
-		const hint = recoveryHint(content, edits);
+		const hint = recoveryHint(error, content, edits);
 		return hint ? new Error(`${error.message}\n${hint}`, { cause: error }) : error;
 	} catch {
 		return error;

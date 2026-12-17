@@ -56,6 +56,11 @@ describe("detectProgressStall", () => {
 		expect(detectProgressStall(records.slice(0, 3), { warnAfter: 3, stopAfter: 6 })?.kind).toBe("warn");
 	});
 
+	it("does not steer when cat reads distinct Korean filenames", () => {
+		const names = "설계 사양 기록 기준 입력 출력 문서 목차 예제 검증 상태 오류 값".split(" ");
+		expect(detectProgressStall(names.map((name) => bash(`cat ${name}.md`)))).toBeUndefined();
+	});
+
 	it("steers on near-duplicate bash without file progress", () => {
 		const records: StallRecord[] = [];
 		for (let index = 0; index < 14; index += 1) {
@@ -153,6 +158,47 @@ describe("detectProgressStall", () => {
 				noProgressAfter: 12,
 			}),
 		).toBeUndefined();
+	});
+
+	it("steers when a non-bash tool (edit/MCP) fails 3+ times with the same normalized error", () => {
+		const records: StallRecord[] = [
+			{
+				toolName: "edit",
+				args: { path: "a.ts", oldText: "foo 1" },
+				errorSummary: "Could not find target text in /tmp/run-1/a.ts:10:2",
+			},
+			{
+				toolName: "edit",
+				args: { path: "a.ts", oldText: "foo 2" },
+				errorSummary: "Could not find target text in /tmp/run-2/a.ts:22:4",
+			},
+			{
+				toolName: "edit",
+				args: { path: "a.ts", oldText: "foo 3" },
+				errorSummary: "Could not find target text in /tmp/run-3/a.ts:44:8",
+			},
+		];
+		expect(detectProgressStall(records)).toMatchObject({ kind: "steer", toolName: "edit", similarCount: 3 });
+
+		// A successful mutation resets the non-bash error streak.
+		expect(
+			detectProgressStall([
+				...records.slice(0, 2),
+				{ toolName: "edit", args: { path: "a.ts", oldText: "ok" }, fileMutated: true },
+				records[2],
+			]),
+		).toBeUndefined();
+	});
+
+	it("does not fire recurring-error stall after an intervening settled success of the same tool", () => {
+		const records: StallRecord[] = [
+			{ toolName: "read", args: { path: "missing-1.ts" }, errorSummary: "ENOENT: no such file", settled: true },
+			{ toolName: "read", args: { path: "missing-2.ts" }, errorSummary: "ENOENT: no such file", settled: true },
+			{ toolName: "read", args: { path: "missing-3.ts" }, errorSummary: "ENOENT: no such file", settled: true },
+			{ toolName: "read", args: { path: "found.ts" }, settled: true },
+			{ toolName: "read", args: { path: "next.ts" }, settled: false },
+		];
+		expect(detectProgressStall(records)).toBeUndefined();
 	});
 
 	it("bounds the ring buffer at W after many pushes", () => {
