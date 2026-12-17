@@ -1,4 +1,6 @@
 import { execSync } from "node:child_process";
+import { lstatSync } from "node:fs";
+import { isAbsolute, join, relative, sep } from "node:path";
 import {
 	type BubblewrapFunctionalProbe,
 	explainLinuxSandboxFailure,
@@ -159,6 +161,30 @@ export function buildSeatbeltArgv(invocation: SandboxInvocation): readonly strin
 	return ["sandbox-exec", "-p", seatbeltProfile(invocation), ...invocation.argv];
 }
 
+function protectedAncestorsWithinRoot(root: string, protectedPaths: readonly string[]): string[] {
+	const ancestors = new Set<string>();
+	for (const protectedPath of protectedPaths) {
+		const rel = relative(root, protectedPath);
+		if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) continue;
+		const segments = rel.split(sep);
+		for (let depth = 1; depth < segments.length; depth++) {
+			const ancestor = join(root, ...segments.slice(0, depth));
+			// Only pin a real directory: a self-bind follows symlinks and would open the target.
+			if (!isRealDirectory(ancestor)) break;
+			ancestors.add(ancestor);
+		}
+	}
+	return [...ancestors].sort((a, b) => a.split(sep).length - b.split(sep).length || a.localeCompare(b));
+}
+
+function isRealDirectory(path: string): boolean {
+	try {
+		return lstatSync(path).isDirectory();
+	} catch {
+		return false;
+	}
+}
+
 export function buildBubblewrapArgv(invocation: SandboxInvocation): readonly string[] {
 	const argv: string[] = [
 		"bwrap",
@@ -187,6 +213,12 @@ export function buildBubblewrapArgv(invocation: SandboxInvocation): readonly str
 		if (path !== invocation.filesystem.root) {
 			argv.push("--bind", path, path);
 		}
+	}
+	// A read-only bind protects only the inode it covers. Self-bind every workspace ancestor of a
+	// protected path so it becomes a mount point: renaming it away then fails with EBUSY instead of
+	// leaving a fresh writable copy (for example a new .git/hooks) in its place.
+	for (const path of protectedAncestorsWithinRoot(invocation.filesystem.root, invocation.filesystem.denyWrite)) {
+		argv.push("--bind", path, path);
 	}
 	for (const path of invocation.filesystem.denyWrite) {
 		argv.push("--ro-bind", path, path);

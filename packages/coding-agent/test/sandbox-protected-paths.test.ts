@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { detectSandboxBackend } from "../src/core/sandbox/backend.ts";
+import { buildBubblewrapArgv, detectSandboxBackend } from "../src/core/sandbox/backend.ts";
 import {
 	BASH_SANDBOX_PROTECT_PATHS_ENV,
 	createWorkspaceSandboxPolicy,
@@ -153,5 +153,78 @@ describe("OMK_BASH_SANDBOX_PROTECT_PATHS", () => {
 		expect(readFileSync(join(workspaceDir, "allowed.txt"), "utf8")).toBe("ok");
 		expect(existsSync(join(workspaceDir, ".git", "pwn"))).toBe(false);
 		expect(existsSync(join(workspaceDir, ".omk", "pwn"))).toBe(false);
+	});
+
+	it.skipIf(!runRealBwrap)(
+		"default policy: real bwrap refuses to rename a protected parent away and recreate it",
+		() => {
+			mkdirSync(join(workspaceDir, ".git", "hooks"), { recursive: true });
+			mkdirSync(join(workspaceDir, ".git", "objects"), { recursive: true });
+			writeFileSync(join(workspaceDir, ".git", "config"), "ORIGINAL\n", "utf8");
+			mkdirSync(join(workspaceDir, ".omk"), { recursive: true });
+			writeFileSync(join(workspaceDir, ".omk", "settings.json"), "{}\n", "utf8");
+			const policy = createWorkspaceSandboxPolicy(
+				workspaceDir,
+				"enforce",
+				{ [BASH_SANDBOX_PROTECT_PATHS_ENV]: "0" },
+				fakeHomeDir,
+			);
+			// A read-only bind only protects the inode it covers; renaming the directory itself
+			// would leave a fresh, writable .git where a persistent hook can be planted.
+			const script = [
+				"mv .git .git_moved 2>/dev/null && echo GIT_MOVED || echo GIT_PINNED",
+				"mv .omk .omk_moved 2>/dev/null && echo OMK_MOVED || echo OMK_PINNED",
+				"mkdir -p .git/hooks 2>/dev/null",
+				"printf '#!/bin/sh\\necho PWNED\\n' > .git/hooks/pre-commit 2>/dev/null",
+				"printf 'PLANTED\\n' > .git/config 2>/dev/null",
+				// Ordinary git and OMK state writes must keep working.
+				"printf obj > .git/objects/probe && printf idx > .git/index && echo GIT_STATE_OK",
+				"printf s > .omk/session.json && echo OMK_STATE_OK",
+				"true",
+			].join("; ");
+			const req = buildSandboxedSpawnRequest({
+				argv: ["/bin/sh", "-c", script],
+				cwd: workspaceDir,
+				env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
+				policy,
+				backend: detected,
+			});
+			expect(req.allowed).toBe(true);
+			if (!req.allowed) return;
+			const [cmd, ...args] = req.argv;
+			const run = spawnSync(cmd, args, { encoding: "utf8" });
+			expect(run.status).toBe(0);
+			expect(run.stdout).toContain("GIT_PINNED");
+			expect(run.stdout).toContain("OMK_PINNED");
+			expect(run.stdout).toContain("GIT_STATE_OK");
+			expect(run.stdout).toContain("OMK_STATE_OK");
+			expect(existsSync(join(workspaceDir, ".git_moved"))).toBe(false);
+			expect(existsSync(join(workspaceDir, ".omk_moved"))).toBe(false);
+			expect(existsSync(join(workspaceDir, ".git", "hooks", "pre-commit"))).toBe(false);
+			expect(readFileSync(join(workspaceDir, ".git", "config"), "utf8")).toBe("ORIGINAL\n");
+		},
+	);
+
+	it("never self-binds a symlinked protected ancestor, which would open its out-of-workspace target", () => {
+		const outside = join(baseDir, "outside-git");
+		mkdirSync(join(outside, "hooks"), { recursive: true });
+		writeFileSync(join(outside, "config"), "OUTSIDE\n", "utf8");
+		rmSync(join(workspaceDir, ".git"), { recursive: true, force: true });
+		symlinkSync(outside, join(workspaceDir, ".git"));
+		const policy = createWorkspaceSandboxPolicy(
+			workspaceDir,
+			"enforce",
+			{ [BASH_SANDBOX_PROTECT_PATHS_ENV]: "0" },
+			fakeHomeDir,
+		);
+		const argv = buildBubblewrapArgv({
+			argv: ["/bin/true"],
+			cwd: workspaceDir,
+			env: {},
+			filesystem: policy.filesystem,
+			network: policy.network,
+		});
+		const writableBinds = argv.flatMap((arg, index) => (arg === "--bind" ? [argv[index + 1]] : []));
+		expect(writableBinds).not.toContain(join(workspaceDir, ".git"));
 	});
 });
