@@ -1,0 +1,30 @@
+[package]
+name = "omk-verify"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[dependencies]
+serde = { version = "1", default-features = false, features = ["std", "derive"] }
+sha2 = { version = "0.10", default-features = false }
+ignore = "0.4"
+thiserror = "2"
+tree-sitter = "0.25"
+tree-sitter-typescript = "0.23"
+tree-sitter-python = "0.25"
+tree-sitter-rust = "0.24"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
