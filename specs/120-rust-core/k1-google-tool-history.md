@@ -31,9 +31,10 @@ convertMessages part mapping. Arguments are re-emitted as
 `JSON.stringify(JSON.parse(raw))` by `tool_schema::js_reparse`: array-index keys
 first, first-insertion order with the last duplicate's value, ECMAScript numbers.
 
-Refused without partial stdout: thought signatures, non-object arguments, missing
-call fields, unknown stop reasons, image tool results, malformed results, thinking
-blocks and tool calls inside user content.
+Refused without partial stdout: non-object arguments, missing
+call fields, unknown stop reasons, image tool results, malformed results and tool calls
+inside user content. Thought signatures, thinking and cross-model ids: see
+`k1-google-signature.md`.
 
 ## Verification
 
@@ -48,5 +49,5 @@ blocks and tool calls inside user content.
 
 ## Open
 
-Cross-model id normalization, thought-signature replay, images in results,
+Images in results,
 multimodal function responses, the SSE response parser, Vertex and live transport.

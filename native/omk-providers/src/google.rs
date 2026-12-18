@@ -1,7 +1,8 @@
 //! Bounded port of packages/ai/src/providers/google.ts buildParams and the text-only part of
 //! google-shared.ts convertMessages with the transform-messages.ts tool-result repair (MIT; root
-//! LICENSE/NOTICE). Request bytes only: no client, response parser, images, thought signatures,
-//! thinking replay, cross-model id normalization or Vertex.
+//! LICENSE/NOTICE). Request bytes only: no client, response parser, images or Vertex. Thinking
+//! replay, thought signatures and cross-model id normalization follow transform-messages.ts;
+//! assistant `api` is not an input field, so it is always the target's.
 use crate::{
     openai_completions::endpoint,
     request::{Tool, compact_raw},
@@ -10,12 +11,14 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
-use std::collections::HashSet;
+use std::{borrow::Cow, collections::HashSet};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Input {
     base_url: String,
+    /// Target provider; assistant turns that name a provider are compared against it.
+    provider: Option<String>,
     model: String,
     reasoning: bool,
     system: String,
@@ -34,6 +37,8 @@ struct RawMessage {
     role: Role,
     content: Box<RawValue>,
     stop_reason: Option<Finish>,
+    provider: Option<String>,
+    model: Option<String>,
     tool_call_id: Option<String>,
     tool_name: Option<String>,
     is_error: Option<bool>,
@@ -62,6 +67,9 @@ enum Message {
     Assistant {
         blocks: Vec<AssistantBlock>,
         dropped: bool,
+        /// Absent means the target's own provider/model.
+        provider: Option<String>,
+        model: Option<String>,
     },
     ToolResult {
         id: String,
@@ -76,15 +84,18 @@ impl TryFrom<RawMessage> for Message {
         let content = m.content.get();
         let json = |e: serde_json::Error| e.to_string();
         let tool_fields = m.tool_call_id.is_some() || m.tool_name.is_some() || m.is_error.is_some();
+        let origin = m.provider.is_some() || m.model.is_some();
         match m.role {
-            Role::User if m.stop_reason.is_none() && !tool_fields => {
+            Role::User if m.stop_reason.is_none() && !tool_fields && !origin => {
                 Ok(Self::User(serde_json::from_str(content).map_err(json)?))
             }
             Role::Assistant if !tool_fields => Ok(Self::Assistant {
                 blocks: serde_json::from_str(content).map_err(json)?,
                 dropped: matches!(m.stop_reason, Some(Finish::Error | Finish::Aborted)),
+                provider: m.provider,
+                model: m.model,
             }),
-            Role::ToolResult if m.stop_reason.is_none() => {
+            Role::ToolResult if m.stop_reason.is_none() && !origin => {
                 let (Some(id), Some(name), Some(is_error)) =
                     (m.tool_call_id, m.tool_name, m.is_error)
                 else {
@@ -127,35 +138,69 @@ impl Block {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct RawBlock {
     r#type: Kind,
     text: Option<String>,
+    text_signature: Option<String>,
+    thinking: Option<String>,
+    thinking_signature: Option<String>,
+    redacted: Option<bool>,
     id: Option<String>,
     name: Option<String>,
     arguments: Option<Box<RawValue>>,
+    thought_signature: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Kind {
     Text,
+    Thinking,
     ToolCall,
 }
 #[derive(Deserialize)]
 #[serde(try_from = "RawBlock")]
 enum AssistantBlock {
-    Text(String),
+    Text {
+        text: String,
+        signature: Option<String>,
+    },
+    Thinking {
+        text: String,
+        signature: Option<String>,
+        redacted: bool,
+    },
     Call {
         id: String,
         name: String,
         args: Box<RawValue>,
+        signature: Option<String>,
     },
 }
 impl TryFrom<RawBlock> for AssistantBlock {
     type Error = String;
     fn try_from(b: RawBlock) -> Result<Self, String> {
+        let text_only = b.text_signature.is_none();
+        let thinking_only =
+            b.thinking.is_none() && b.thinking_signature.is_none() && b.redacted.is_none();
+        let call_only = b.thought_signature.is_none();
         match (b.r#type, b.text, b.id, b.name, b.arguments) {
-            (Kind::Text, Some(text), None, None, None) => Ok(Self::Text(text)),
-            (Kind::ToolCall, None, Some(id), Some(name), Some(raw)) => {
+            (Kind::Text, Some(text), None, None, None) if thinking_only && call_only => {
+                Ok(Self::Text {
+                    text,
+                    signature: b.text_signature,
+                })
+            }
+            (Kind::Thinking, None, None, None, None) if text_only && call_only => {
+                Ok(Self::Thinking {
+                    text: b.thinking.ok_or("thinking block needs thinking")?,
+                    signature: b.thinking_signature,
+                    redacted: b.redacted.unwrap_or(false),
+                })
+            }
+            (Kind::ToolCall, None, Some(id), Some(name), Some(raw))
+                if text_only && thinking_only =>
+            {
                 // Validates the whole value (including lone surrogates) before the order-preserving re-emit.
                 let value: Value = serde_json::from_str(raw.get()).map_err(|e| e.to_string())?;
                 if !value.is_object() {
@@ -163,7 +208,12 @@ impl TryFrom<RawBlock> for AssistantBlock {
                 }
                 let args = RawValue::from_string(tool_schema::js_reparse(&raw)?)
                     .map_err(|e| e.to_string())?;
-                Ok(Self::Call { id, name, args })
+                Ok(Self::Call {
+                    id,
+                    name,
+                    args,
+                    signature: b.thought_signature,
+                })
             }
             _ => Err("unsupported assistant block".into()),
         }
@@ -199,20 +249,35 @@ enum Level {
 enum Part<'a> {
     Text {
         text: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        thought: Option<bool>,
+        #[serde(rename = "thoughtSignature", skip_serializing_if = "Option::is_none")]
+        signature: Option<&'a str>,
     },
     Call {
         #[serde(rename = "functionCall")]
         call: Call<'a>,
+        #[serde(rename = "thoughtSignature", skip_serializing_if = "Option::is_none")]
+        signature: Option<&'a str>,
     },
     Response {
         #[serde(rename = "functionResponse")]
         response: Response<'a>,
     },
 }
+impl<'a> Part<'a> {
+    fn text(text: &'a str) -> Self {
+        Self::Text {
+            text,
+            thought: None,
+            signature: None,
+        }
+    }
+}
 #[derive(Serialize)]
 struct Call<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
-    id: Option<&'a str>,
+    id: Option<Cow<'a, str>>,
     args: &'a RawValue,
     name: &'a str,
 }
@@ -221,7 +286,7 @@ struct Response<'a> {
     name: &'a str,
     response: Outcome<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    id: Option<&'a str>,
+    id: Option<Cow<'a, str>>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -298,27 +363,75 @@ struct Body<'a> {
 /// A replayed turn after transform-messages.ts drops, synthesizes and trims tool results.
 enum Turn<'a> {
     User(&'a UserContent),
-    Model(&'a [AssistantBlock]),
+    Model {
+        blocks: &'a [AssistantBlock],
+        same: bool,
+    },
     Result {
-        id: &'a str,
+        id: Cow<'a, str>,
         name: &'a str,
         text: &'a str,
         is_error: bool,
     },
 }
 
-fn repair(messages: &[Message]) -> Vec<Turn<'_>> {
+/// Who the history is being replayed to.
+struct Target<'a> {
+    provider: Option<&'a str>,
+    model: &'a str,
+    with_id: bool,
+}
+impl Target<'_> {
+    /// transform-messages.ts isSameModel; an absent origin field is the target's own.
+    fn same(&self, provider: Option<&str>, model: Option<&str>) -> Result<bool, String> {
+        let provider = match (provider, self.provider) {
+            (None, _) => true,
+            (Some(p), Some(q)) => p == q,
+            (Some(_), None) => return Err("assistant provider needs an input provider".into()),
+        };
+        Ok(provider && model.is_none_or(|m| m == self.model))
+    }
+    /// The id a call keeps; cross-model ids are rewritten only for models that send them.
+    fn call_id<'a>(&self, id: &'a str, same: bool) -> Cow<'a, str> {
+        if same || !self.with_id {
+            return Cow::Borrowed(id);
+        }
+        normalize_id(id)
+    }
+}
+
+/// google-shared.ts normalizeToolCallId: per UTF-16 unit replace, then the first 64 units.
+fn normalize_id(id: &str) -> Cow<'_, str> {
+    let ok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
+    if id.len() <= 64 && id.chars().all(ok) {
+        return Cow::Borrowed(id);
+    }
+    let mut out = String::new();
+    for c in id.chars() {
+        if ok(c) {
+            out.push(c);
+        } else {
+            out.extend(std::iter::repeat_n('_', c.len_utf16()));
+        }
+    }
+    out.truncate(64);
+    Cow::Owned(out)
+}
+
+fn repair<'a>(messages: &'a [Message], target: &Target<'_>) -> Result<Vec<Turn<'a>>, String> {
     let mut out = Vec::new();
-    let mut pending: Vec<(&str, &str)> = Vec::new();
-    let mut answered: HashSet<&str> = HashSet::new();
-    let mut live: HashSet<&str> = HashSet::new();
+    let mut pending: Vec<(Cow<'a, str>, &'a str)> = Vec::new();
+    let mut answered: HashSet<Cow<'a, str>> = HashSet::new();
+    let mut live: HashSet<Cow<'a, str>> = HashSet::new();
+    // Raw ids rewritten so far; later tool results follow them (transform-messages.ts toolCallIdMap).
+    let mut renamed: HashSet<&'a str> = HashSet::new();
     fn flush<'a>(
         out: &mut Vec<Turn<'a>>,
-        pending: &mut Vec<(&'a str, &'a str)>,
-        answered: &mut HashSet<&'a str>,
+        pending: &mut Vec<(Cow<'a, str>, &'a str)>,
+        answered: &mut HashSet<Cow<'a, str>>,
     ) {
         for (id, name) in pending.drain(..) {
-            if !answered.contains(id) {
+            if !answered.contains(&id) {
                 out.push(Turn::Result {
                     id,
                     name,
@@ -331,20 +444,35 @@ fn repair(messages: &[Message]) -> Vec<Turn<'_>> {
     }
     for message in messages {
         match message {
-            Message::Assistant { blocks, dropped } => {
+            Message::Assistant {
+                blocks,
+                dropped,
+                provider,
+                model,
+            } => {
+                let same = target.same(provider.as_deref(), model.as_deref())?;
+                // The id map is filled before errored turns are dropped.
+                for block in blocks {
+                    if let AssistantBlock::Call { id, .. } = block
+                        && let Cow::Owned(_) = target.call_id(id, same)
+                    {
+                        renamed.insert(id);
+                    }
+                }
                 flush(&mut out, &mut pending, &mut answered);
                 if *dropped {
                     continue;
                 }
                 for block in blocks {
                     if let AssistantBlock::Call { id, name, .. } = block {
-                        pending.push((id, name));
+                        let id = target.call_id(id, same);
                         if !id.is_empty() {
-                            live.insert(id);
+                            live.insert(id.clone());
                         }
+                        pending.push((id, name));
                     }
                 }
-                out.push(Turn::Model(blocks));
+                out.push(Turn::Model { blocks, same });
             }
             Message::ToolResult {
                 id,
@@ -352,11 +480,15 @@ fn repair(messages: &[Message]) -> Vec<Turn<'_>> {
                 text,
                 is_error,
             } => {
-                let id = id.trim_matches(blank);
-                if id.is_empty() || !live.contains(id) {
+                let id = if renamed.contains(id.as_str()) {
+                    normalize_id(id)
+                } else {
+                    Cow::Borrowed(id.trim_matches(blank))
+                };
+                if id.is_empty() || !live.contains(&id) {
                     continue;
                 }
-                answered.insert(id);
+                answered.insert(id.clone());
                 out.push(Turn::Result {
                     id,
                     name,
@@ -371,40 +503,77 @@ fn repair(messages: &[Message]) -> Vec<Turn<'_>> {
         }
     }
     flush(&mut out, &mut pending, &mut answered);
-    out
+    Ok(out)
 }
 
-/// google-shared.ts: ids only for models served through Google that require them.
+/// google-shared.ts requiresToolCallId: ids only for models served through Google that need them.
 fn requires_tool_call_id(model: &str) -> bool {
     model.starts_with("claude-") || model.starts_with("gpt-oss-")
 }
 
-fn contents<'a>(messages: &'a [Message], model: &str) -> Vec<Content<'a>> {
-    let with_id = requires_tool_call_id(model);
+/// google-shared.ts isValidThoughtSignature.
+fn valid_signature(signature: &str) -> bool {
+    let body = signature.trim_end_matches('=');
+    signature.len().is_multiple_of(4)
+        && !body.is_empty()
+        && signature.len() - body.len() <= 2
+        && body
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/'))
+}
+
+/// One assistant block as google-shared.ts sees it after transform-messages.ts.
+fn model_part<'a>(block: &'a AssistantBlock, same: bool, target: &Target<'_>) -> Option<Part<'a>> {
+    let signature = |s: &'a Option<String>| s.as_deref().filter(|s| same && valid_signature(s));
+    match block {
+        AssistantBlock::Text { text, signature: s } => {
+            let signature = signature(s);
+            (nonblank(text) || signature.is_some()).then_some(Part::Text {
+                text,
+                thought: None,
+                signature,
+            })
+        }
+        AssistantBlock::Thinking { redacted: true, .. } if !same => None,
+        AssistantBlock::Thinking {
+            text, signature: s, ..
+        } => {
+            let signature = signature(s);
+            (nonblank(text) || signature.is_some()).then_some(Part::Text {
+                text,
+                thought: same.then_some(true),
+                signature,
+            })
+        }
+        AssistantBlock::Call {
+            id,
+            name,
+            args,
+            signature: s,
+        } => Some(Part::Call {
+            call: Call {
+                id: target.with_id.then(|| target.call_id(id, same)),
+                args,
+                name,
+            },
+            signature: signature(s),
+        }),
+    }
+}
+
+fn contents<'a>(messages: &'a [Message], target: &Target<'_>) -> Result<Vec<Content<'a>>, String> {
     let mut out: Vec<Content<'a>> = Vec::new();
-    for turn in repair(messages) {
+    for turn in repair(messages, target)? {
         let (parts, role): (Vec<Part<'a>>, _) = match turn {
-            Turn::User(UserContent::String(text)) => (vec![Part::Text { text }], "user"),
+            Turn::User(UserContent::String(text)) => (vec![Part::text(text)], "user"),
             Turn::User(UserContent::Blocks(blocks)) => (
-                blocks
-                    .iter()
-                    .map(|b| Part::Text { text: b.text() })
-                    .collect(),
+                blocks.iter().map(|b| Part::text(b.text())).collect(),
                 "user",
             ),
-            Turn::Model(blocks) => (
+            Turn::Model { blocks, same } => (
                 blocks
                     .iter()
-                    .filter_map(|block| match block {
-                        AssistantBlock::Text(text) => nonblank(text).then_some(Part::Text { text }),
-                        AssistantBlock::Call { id, name, args } => Some(Part::Call {
-                            call: Call {
-                                id: with_id.then_some(id.as_str()),
-                                args,
-                                name,
-                            },
-                        }),
-                    })
+                    .filter_map(|block| model_part(block, same, target))
                     .collect(),
                 "model",
             ),
@@ -422,7 +591,7 @@ fn contents<'a>(messages: &'a [Message], model: &str) -> Vec<Content<'a>> {
                         } else {
                             Outcome::Output(text)
                         },
-                        id: with_id.then_some(id),
+                        id: target.with_id.then_some(id),
                     },
                 };
                 // Consecutive function responses share one user turn.
@@ -439,7 +608,7 @@ fn contents<'a>(messages: &'a [Message], model: &str) -> Vec<Content<'a>> {
             out.push(Content { parts, role });
         }
     }
-    out
+    Ok(out)
 }
 
 /// Every index where `prefix` occurs, followed by the rest of `id`.
@@ -543,11 +712,16 @@ pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
         .into_iter()
         .collect();
     let body = Body {
-        contents: contents(&input.messages, model),
+        contents: contents(
+            &input.messages,
+            &Target {
+                provider: input.provider.as_deref(),
+                model,
+                with_id: requires_tool_call_id(model),
+            },
+        )?,
         system_instruction: (!input.system.is_empty()).then(|| Content {
-            parts: vec![Part::Text {
-                text: &input.system,
-            }],
+            parts: vec![Part::text(&input.system)],
             role: "user",
         }),
         tool_config: input

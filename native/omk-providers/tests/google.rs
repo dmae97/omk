@@ -98,10 +98,31 @@ fn unsupported_inputs_fail_without_partial_output() {
             variant("messages", json!([{"role":"toolResult","content":[]}])),
         ),
         (
-            "thinking block",
+            "origin on user turn",
             variant(
                 "messages",
-                json!([{"role":"assistant","content":[{"type":"thinking","thinking":"x"}]}]),
+                json!([{"role":"user","content":"hi","model":"x"}]),
+            ),
+        ),
+        (
+            "assistant provider without input provider",
+            variant(
+                "messages",
+                json!([{"role":"assistant","content":[{"type":"text","text":"x"}],"provider":"p"}]),
+            ),
+        ),
+        (
+            "thinking signature on text",
+            variant(
+                "messages",
+                json!([{"role":"assistant","content":[{"type":"text","text":"x","thinkingSignature":"c2ln"}]}]),
+            ),
+        ),
+        (
+            "thinking without thinking",
+            variant(
+                "messages",
+                json!([{"role":"assistant","content":[{"type":"thinking","thinkingSignature":"c2ln"}]}]),
             ),
         ),
         ("unknown choice", variant("toolChoice", json!("required"))),

@@ -10,6 +10,7 @@ if (args.some((arg) => arg !== "--check")) throw new Error("usage: record-google
 const sets = [
 	{ name: "google", schema: "omk.google-request.v1", count: 25 },
 	{ name: "google-tools", schema: "omk.google-tools-request.v1", count: 25 },
+	{ name: "google-signature", schema: "omk.google-signature-request.v1", count: 25 },
 ];
 for (const { name, schema, count } of sets) {
 	const target = `native/omk-providers/tests/fixtures/${name}.json`;
