@@ -1,7 +1,10 @@
 //! Bounded port of packages/ai/src/providers/google.ts buildParams and the text-only part of
 //! google-shared.ts convertMessages with the transform-messages.ts tool-result repair (MIT; root
-//! LICENSE/NOTICE). Request bytes only: no client, response parser, images, thought signatures,
-//! thinking replay, cross-model id normalization or Vertex.
+//! LICENSE/NOTICE). Request bytes only: no client or response parser. `api: "google-vertex"`
+//! selects the Vertex URL (google-vertex.ts buildHttpOptions with an API key); project/ADC
+//! resolution is not ported. Thinking
+//! replay, thought signatures and cross-model id normalization follow transform-messages.ts.
+use crate::request_content::{InputContent, TOOL_IMAGE, USER_IMAGE, texts};
 use crate::{
     openai_completions::endpoint,
     request::{Tool, compact_raw},
@@ -10,13 +13,19 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
-use std::collections::HashSet;
+use std::{borrow::Cow, collections::HashSet};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Input {
+    /// Target API; absent means `google-generative-ai`.
+    api: Option<TargetApi>,
     base_url: String,
+    /// Target provider; assistant turns that name a provider are compared against it.
+    provider: Option<String>,
     model: String,
+    /// `model.input` includes "image"; required once the history carries an image.
+    vision: Option<bool>,
     reasoning: bool,
     system: String,
     messages: Vec<Message>,
@@ -34,6 +43,9 @@ struct RawMessage {
     role: Role,
     content: Box<RawValue>,
     stop_reason: Option<Finish>,
+    provider: Option<String>,
+    model: Option<String>,
+    api: Option<String>,
     tool_call_id: Option<String>,
     tool_name: Option<String>,
     is_error: Option<bool>,
@@ -62,11 +74,16 @@ enum Message {
     Assistant {
         blocks: Vec<AssistantBlock>,
         dropped: bool,
+        /// Absent means the target's own provider/model.
+        provider: Option<String>,
+        model: Option<String>,
+        /// Absent means the target's own API.
+        api: Option<String>,
     },
     ToolResult {
         id: String,
         name: String,
-        text: String,
+        content: Vec<InputContent>,
         is_error: bool,
     },
 }
@@ -76,30 +93,28 @@ impl TryFrom<RawMessage> for Message {
         let content = m.content.get();
         let json = |e: serde_json::Error| e.to_string();
         let tool_fields = m.tool_call_id.is_some() || m.tool_name.is_some() || m.is_error.is_some();
+        let origin = m.provider.is_some() || m.model.is_some() || m.api.is_some();
         match m.role {
-            Role::User if m.stop_reason.is_none() && !tool_fields => {
+            Role::User if m.stop_reason.is_none() && !tool_fields && !origin => {
                 Ok(Self::User(serde_json::from_str(content).map_err(json)?))
             }
             Role::Assistant if !tool_fields => Ok(Self::Assistant {
                 blocks: serde_json::from_str(content).map_err(json)?,
                 dropped: matches!(m.stop_reason, Some(Finish::Error | Finish::Aborted)),
+                provider: m.provider,
+                model: m.model,
+                api: m.api,
             }),
-            Role::ToolResult if m.stop_reason.is_none() => {
+            Role::ToolResult if m.stop_reason.is_none() && !origin => {
                 let (Some(id), Some(name), Some(is_error)) =
                     (m.tool_call_id, m.tool_name, m.is_error)
                 else {
                     return Err("tool result needs toolCallId, toolName and isError".into());
                 };
-                let blocks: Vec<Block> = serde_json::from_str(content).map_err(json)?;
-                let text = blocks
-                    .iter()
-                    .map(Block::text)
-                    .collect::<Vec<_>>()
-                    .join("\n");
                 Ok(Self::ToolResult {
                     id,
                     name,
-                    text,
+                    content: serde_json::from_str(content).map_err(json)?,
                     is_error,
                 })
             }
@@ -111,51 +126,87 @@ impl TryFrom<RawMessage> for Message {
 #[serde(untagged)]
 enum UserContent {
     String(String),
-    Blocks(Vec<Block>),
+    Blocks(Vec<InputContent>),
 }
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
-enum Block {
-    Text { text: String },
-}
-impl Block {
-    fn text(&self) -> &str {
-        match self {
-            Self::Text { text } => text,
-        }
+impl Message {
+    fn has_images(&self) -> bool {
+        let blocks = match self {
+            Self::User(UserContent::Blocks(blocks))
+            | Self::ToolResult {
+                content: blocks, ..
+            } => blocks,
+            _ => return false,
+        };
+        blocks
+            .iter()
+            .any(|b| matches!(b, InputContent::Image { .. }))
     }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct RawBlock {
     r#type: Kind,
     text: Option<String>,
+    text_signature: Option<String>,
+    thinking: Option<String>,
+    thinking_signature: Option<String>,
+    redacted: Option<bool>,
     id: Option<String>,
     name: Option<String>,
     arguments: Option<Box<RawValue>>,
+    thought_signature: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Kind {
     Text,
+    Thinking,
     ToolCall,
 }
 #[derive(Deserialize)]
 #[serde(try_from = "RawBlock")]
 enum AssistantBlock {
-    Text(String),
+    Text {
+        text: String,
+        signature: Option<String>,
+    },
+    Thinking {
+        text: String,
+        signature: Option<String>,
+        redacted: bool,
+    },
     Call {
         id: String,
         name: String,
         args: Box<RawValue>,
+        signature: Option<String>,
     },
 }
 impl TryFrom<RawBlock> for AssistantBlock {
     type Error = String;
     fn try_from(b: RawBlock) -> Result<Self, String> {
+        let text_only = b.text_signature.is_none();
+        let thinking_only =
+            b.thinking.is_none() && b.thinking_signature.is_none() && b.redacted.is_none();
+        let call_only = b.thought_signature.is_none();
         match (b.r#type, b.text, b.id, b.name, b.arguments) {
-            (Kind::Text, Some(text), None, None, None) => Ok(Self::Text(text)),
-            (Kind::ToolCall, None, Some(id), Some(name), Some(raw)) => {
+            (Kind::Text, Some(text), None, None, None) if thinking_only && call_only => {
+                Ok(Self::Text {
+                    text,
+                    signature: b.text_signature,
+                })
+            }
+            (Kind::Thinking, None, None, None, None) if text_only && call_only => {
+                Ok(Self::Thinking {
+                    text: b.thinking.ok_or("thinking block needs thinking")?,
+                    signature: b.thinking_signature,
+                    redacted: b.redacted.unwrap_or(false),
+                })
+            }
+            (Kind::ToolCall, None, Some(id), Some(name), Some(raw))
+                if text_only && thinking_only =>
+            {
                 // Validates the whole value (including lone surrogates) before the order-preserving re-emit.
                 let value: Value = serde_json::from_str(raw.get()).map_err(|e| e.to_string())?;
                 if !value.is_object() {
@@ -163,7 +214,12 @@ impl TryFrom<RawBlock> for AssistantBlock {
                 }
                 let args = RawValue::from_string(tool_schema::js_reparse(&raw)?)
                     .map_err(|e| e.to_string())?;
-                Ok(Self::Call { id, name, args })
+                Ok(Self::Call {
+                    id,
+                    name,
+                    args,
+                    signature: b.thought_signature,
+                })
             }
             _ => Err("unsupported assistant block".into()),
         }
@@ -199,35 +255,86 @@ enum Level {
 enum Part<'a> {
     Text {
         text: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        thought: Option<bool>,
+        #[serde(rename = "thoughtSignature", skip_serializing_if = "Option::is_none")]
+        signature: Option<&'a str>,
     },
     Call {
         #[serde(rename = "functionCall")]
         call: Call<'a>,
+        #[serde(rename = "thoughtSignature", skip_serializing_if = "Option::is_none")]
+        signature: Option<&'a str>,
     },
     Response {
         #[serde(rename = "functionResponse")]
         response: Response<'a>,
     },
+    /// The SDK rebuilds top-level parts, so `data` comes first here.
+    Inline {
+        #[serde(rename = "inlineData")]
+        inline: Inline<'a>,
+    },
 }
 #[derive(Serialize)]
-struct Call<'a> {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    id: Option<&'a str>,
-    args: &'a RawValue,
-    name: &'a str,
+struct Inline<'a> {
+    data: &'a str,
+    #[serde(rename = "mimeType")]
+    mime_type: &'a str,
+}
+/// Parts nested in a function response pass through the SDK untouched (google-shared.ts order).
+#[derive(Serialize)]
+struct NestedPart<'a> {
+    #[serde(rename = "inlineData")]
+    inline: NestedInline<'a>,
+}
+#[derive(Serialize)]
+struct NestedInline<'a> {
+    #[serde(rename = "mimeType")]
+    mime_type: &'a str,
+    data: &'a str,
+}
+impl<'a> Part<'a> {
+    fn text(text: &'a str) -> Self {
+        Self::Text {
+            text,
+            thought: None,
+            signature: None,
+        }
+    }
+}
+/// The Gemini API path rebuilds `functionCall` (id, args, name); Vertex copies the
+/// google-shared.ts object (name, args, id).
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Call<'a> {
+    Gemini {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        id: Option<Cow<'a, str>>,
+        args: &'a RawValue,
+        name: &'a str,
+    },
+    Vertex {
+        name: &'a str,
+        args: &'a RawValue,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        id: Option<Cow<'a, str>>,
+    },
 }
 #[derive(Serialize)]
 struct Response<'a> {
     name: &'a str,
     response: Outcome<'a>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    parts: Vec<NestedPart<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    id: Option<&'a str>,
+    id: Option<Cow<'a, str>>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Outcome<'a> {
-    Output(&'a str),
-    Error(&'a str),
+    Output(Cow<'a, str>),
+    Error(Cow<'a, str>),
 }
 #[derive(Serialize)]
 struct Content<'a> {
@@ -298,31 +405,98 @@ struct Body<'a> {
 /// A replayed turn after transform-messages.ts drops, synthesizes and trims tool results.
 enum Turn<'a> {
     User(&'a UserContent),
-    Model(&'a [AssistantBlock]),
+    Model {
+        blocks: &'a [AssistantBlock],
+        same: bool,
+    },
     Result {
-        id: &'a str,
+        id: Cow<'a, str>,
         name: &'a str,
-        text: &'a str,
+        /// None is the synthetic "No result provided" for an unanswered call.
+        content: Option<&'a [InputContent]>,
         is_error: bool,
     },
 }
 
-fn repair(messages: &[Message]) -> Vec<Turn<'_>> {
+/// The `api` the Node providers stamp on their own assistant turns.
+#[derive(Deserialize, Clone, Copy, Default, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum TargetApi {
+    #[default]
+    GoogleGenerativeAi,
+    GoogleVertex,
+}
+impl TargetApi {
+    fn name(self) -> &'static str {
+        match self {
+            Self::GoogleGenerativeAi => "google-generative-ai",
+            Self::GoogleVertex => "google-vertex",
+        }
+    }
+}
+
+/// Who the history is being replayed to.
+struct Target<'a> {
+    api: TargetApi,
+    provider: Option<&'a str>,
+    model: &'a str,
+    with_id: bool,
+}
+impl Target<'_> {
+    /// transform-messages.ts isSameModel; an absent origin field is the target's own.
+    fn same(&self, provider: Option<&str>, model: Option<&str>) -> Result<bool, String> {
+        let provider = match (provider, self.provider) {
+            (None, _) => true,
+            (Some(p), Some(q)) => p == q,
+            (Some(_), None) => return Err("assistant provider needs an input provider".into()),
+        };
+        Ok(provider && model.is_none_or(|m| m == self.model))
+    }
+    /// The id a call keeps; cross-model ids are rewritten only for models that send them.
+    fn call_id<'a>(&self, id: &'a str, same: bool) -> Cow<'a, str> {
+        if same || !self.with_id {
+            return Cow::Borrowed(id);
+        }
+        normalize_id(id)
+    }
+}
+
+/// google-shared.ts normalizeToolCallId: per UTF-16 unit replace, then the first 64 units.
+fn normalize_id(id: &str) -> Cow<'_, str> {
+    let ok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
+    if id.len() <= 64 && id.chars().all(ok) {
+        return Cow::Borrowed(id);
+    }
+    let mut out = String::new();
+    for c in id.chars() {
+        if ok(c) {
+            out.push(c);
+        } else {
+            out.extend(std::iter::repeat_n('_', c.len_utf16()));
+        }
+    }
+    out.truncate(64);
+    Cow::Owned(out)
+}
+
+fn repair<'a>(messages: &'a [Message], target: &Target<'_>) -> Result<Vec<Turn<'a>>, String> {
     let mut out = Vec::new();
-    let mut pending: Vec<(&str, &str)> = Vec::new();
-    let mut answered: HashSet<&str> = HashSet::new();
-    let mut live: HashSet<&str> = HashSet::new();
+    let mut pending: Vec<(Cow<'a, str>, &'a str)> = Vec::new();
+    let mut answered: HashSet<Cow<'a, str>> = HashSet::new();
+    let mut live: HashSet<Cow<'a, str>> = HashSet::new();
+    // Raw ids rewritten so far; later tool results follow them (transform-messages.ts toolCallIdMap).
+    let mut renamed: HashSet<&'a str> = HashSet::new();
     fn flush<'a>(
         out: &mut Vec<Turn<'a>>,
-        pending: &mut Vec<(&'a str, &'a str)>,
-        answered: &mut HashSet<&'a str>,
+        pending: &mut Vec<(Cow<'a, str>, &'a str)>,
+        answered: &mut HashSet<Cow<'a, str>>,
     ) {
         for (id, name) in pending.drain(..) {
-            if !answered.contains(id) {
+            if !answered.contains(&id) {
                 out.push(Turn::Result {
                     id,
                     name,
-                    text: "No result provided",
+                    content: None,
                     is_error: true,
                 });
             }
@@ -331,36 +505,57 @@ fn repair(messages: &[Message]) -> Vec<Turn<'_>> {
     }
     for message in messages {
         match message {
-            Message::Assistant { blocks, dropped } => {
+            Message::Assistant {
+                blocks,
+                dropped,
+                provider,
+                model,
+                api,
+            } => {
+                let same = api.as_deref().is_none_or(|a| a == target.api.name())
+                    && target.same(provider.as_deref(), model.as_deref())?;
+                // The id map is filled before errored turns are dropped.
+                for block in blocks {
+                    if let AssistantBlock::Call { id, .. } = block
+                        && let Cow::Owned(_) = target.call_id(id, same)
+                    {
+                        renamed.insert(id);
+                    }
+                }
                 flush(&mut out, &mut pending, &mut answered);
                 if *dropped {
                     continue;
                 }
                 for block in blocks {
                     if let AssistantBlock::Call { id, name, .. } = block {
-                        pending.push((id, name));
+                        let id = target.call_id(id, same);
                         if !id.is_empty() {
-                            live.insert(id);
+                            live.insert(id.clone());
                         }
+                        pending.push((id, name));
                     }
                 }
-                out.push(Turn::Model(blocks));
+                out.push(Turn::Model { blocks, same });
             }
             Message::ToolResult {
                 id,
                 name,
-                text,
+                content,
                 is_error,
             } => {
-                let id = id.trim_matches(blank);
-                if id.is_empty() || !live.contains(id) {
+                let id = if renamed.contains(id.as_str()) {
+                    normalize_id(id)
+                } else {
+                    Cow::Borrowed(id.trim_matches(blank))
+                };
+                if id.is_empty() || !live.contains(&id) {
                     continue;
                 }
-                answered.insert(id);
+                answered.insert(id.clone());
                 out.push(Turn::Result {
                     id,
                     name,
-                    text,
+                    content: Some(content),
                     is_error: *is_error,
                 });
             }
@@ -371,49 +566,174 @@ fn repair(messages: &[Message]) -> Vec<Turn<'_>> {
         }
     }
     flush(&mut out, &mut pending, &mut answered);
-    out
+    Ok(out)
 }
 
-/// google-shared.ts: ids only for models served through Google that require them.
+/// google-shared.ts requiresToolCallId: ids only for models served through Google that need them.
 fn requires_tool_call_id(model: &str) -> bool {
     model.starts_with("claude-") || model.starts_with("gpt-oss-")
 }
 
-fn contents<'a>(messages: &'a [Message], model: &str) -> Vec<Content<'a>> {
-    let with_id = requires_tool_call_id(model);
+/// google-shared.ts isValidThoughtSignature.
+fn valid_signature(signature: &str) -> bool {
+    let body = signature.trim_end_matches('=');
+    signature.len().is_multiple_of(4)
+        && !body.is_empty()
+        && signature.len() - body.len() <= 2
+        && body
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/'))
+}
+
+/// One assistant block as google-shared.ts sees it after transform-messages.ts.
+fn model_part<'a>(block: &'a AssistantBlock, same: bool, target: &Target<'_>) -> Option<Part<'a>> {
+    let signature = |s: &'a Option<String>| s.as_deref().filter(|s| same && valid_signature(s));
+    match block {
+        AssistantBlock::Text { text, signature: s } => {
+            let signature = signature(s);
+            (nonblank(text) || signature.is_some()).then_some(Part::Text {
+                text,
+                thought: None,
+                signature,
+            })
+        }
+        AssistantBlock::Thinking { redacted: true, .. } if !same => None,
+        AssistantBlock::Thinking {
+            text, signature: s, ..
+        } => {
+            let signature = signature(s);
+            (nonblank(text) || signature.is_some()).then_some(Part::Text {
+                text,
+                thought: same.then_some(true),
+                signature,
+            })
+        }
+        AssistantBlock::Call {
+            id,
+            name,
+            args,
+            signature: s,
+        } => Some(Part::Call {
+            call: {
+                let id = target.with_id.then(|| target.call_id(id, same));
+                match target.api {
+                    TargetApi::GoogleGenerativeAi => Call::Gemini { id, args, name },
+                    TargetApi::GoogleVertex => Call::Vertex { name, args, id },
+                }
+            },
+            signature: signature(s),
+        }),
+    }
+}
+
+/// google-shared.ts getGeminiMajorVersion >= 3, or any model that is not Gemini.
+fn multimodal_response(model: &str) -> bool {
+    let lower = model.to_ascii_lowercase();
+    let Some(rest) = lower.strip_prefix("gemini-") else {
+        return true;
+    };
+    let rest = rest.strip_prefix("live-").unwrap_or(rest);
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 {
+        return true;
+    }
+    let major = rest[..digits].trim_start_matches('0');
+    major.len() > 1 || major.parse::<u8>().is_ok_and(|n| n >= 3)
+}
+
+/// `(data, mimeType)` of one image block.
+type Image<'a> = (&'a str, &'a str);
+
+fn inline(block: &InputContent) -> Option<Image<'_>> {
+    match block {
+        InputContent::Image { data, mime_type } => Some((data, mime_type)),
+        InputContent::Text { .. } => None,
+    }
+}
+
+fn check_len(blocks: &[InputContent]) -> Result<(), String> {
+    if blocks.len() > 4096 {
+        return Err("history content exceeds 4096 blocks".into());
+    }
+    Ok(())
+}
+
+fn user_parts<'a>(blocks: &'a [InputContent], vision: bool) -> Result<Vec<Part<'a>>, String> {
+    if !vision {
+        return Ok(texts(blocks, USER_IMAGE)?
+            .into_iter()
+            .map(Part::text)
+            .collect());
+    }
+    check_len(blocks)?;
+    Ok(blocks
+        .iter()
+        .map(|block| match block {
+            InputContent::Text { text } => Part::text(text),
+            InputContent::Image { data, mime_type } => Part::Inline {
+                inline: Inline { data, mime_type },
+            },
+        })
+        .collect())
+}
+
+/// The response text and the images google-shared.ts attaches to one tool result.
+fn result_body<'a>(
+    content: Option<&'a [InputContent]>,
+    vision: bool,
+) -> Result<(Cow<'a, str>, Vec<Image<'a>>), String> {
+    let Some(blocks) = content else {
+        return Ok((Cow::Borrowed("No result provided"), Vec::new()));
+    };
+    if !vision {
+        return Ok((
+            Cow::Owned(texts(blocks, TOOL_IMAGE)?.join("\n")),
+            Vec::new(),
+        ));
+    }
+    check_len(blocks)?;
+    let text = blocks
+        .iter()
+        .filter_map(|b| match b {
+            InputContent::Text { text } => Some(text.as_str()),
+            InputContent::Image { .. } => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let images: Vec<_> = blocks.iter().filter_map(inline).collect();
+    let text = if text.is_empty() && !images.is_empty() {
+        Cow::Borrowed("(see attached image)")
+    } else {
+        Cow::Owned(text)
+    };
+    Ok((text, images))
+}
+
+fn contents<'a>(
+    messages: &'a [Message],
+    target: &Target<'_>,
+    vision: bool,
+) -> Result<Vec<Content<'a>>, String> {
     let mut out: Vec<Content<'a>> = Vec::new();
-    for turn in repair(messages) {
+    let nested = multimodal_response(target.model);
+    for turn in repair(messages, target)? {
         let (parts, role): (Vec<Part<'a>>, _) = match turn {
-            Turn::User(UserContent::String(text)) => (vec![Part::Text { text }], "user"),
-            Turn::User(UserContent::Blocks(blocks)) => (
+            Turn::User(UserContent::String(text)) => (vec![Part::text(text)], "user"),
+            Turn::User(UserContent::Blocks(blocks)) => (user_parts(blocks, vision)?, "user"),
+            Turn::Model { blocks, same } => (
                 blocks
                     .iter()
-                    .map(|b| Part::Text { text: b.text() })
-                    .collect(),
-                "user",
-            ),
-            Turn::Model(blocks) => (
-                blocks
-                    .iter()
-                    .filter_map(|block| match block {
-                        AssistantBlock::Text(text) => nonblank(text).then_some(Part::Text { text }),
-                        AssistantBlock::Call { id, name, args } => Some(Part::Call {
-                            call: Call {
-                                id: with_id.then_some(id.as_str()),
-                                args,
-                                name,
-                            },
-                        }),
-                    })
+                    .filter_map(|block| model_part(block, same, target))
                     .collect(),
                 "model",
             ),
             Turn::Result {
                 id,
                 name,
-                text,
+                content,
                 is_error,
             } => {
+                let (text, images) = result_body(content, vision)?;
                 let part = Part::Response {
                     response: Response {
                         name,
@@ -422,24 +742,48 @@ fn contents<'a>(messages: &'a [Message], model: &str) -> Vec<Content<'a>> {
                         } else {
                             Outcome::Output(text)
                         },
-                        id: with_id.then_some(id),
+                        parts: if nested {
+                            images
+                                .iter()
+                                .map(|&(data, mime_type)| NestedPart {
+                                    inline: NestedInline { mime_type, data },
+                                })
+                                .collect()
+                        } else {
+                            Vec::new()
+                        },
+                        id: target.with_id.then_some(id),
                     },
                 };
                 // Consecutive function responses share one user turn.
-                if let Some(last) = out.last_mut().filter(|c| {
+                match out.last_mut().filter(|c| {
                     c.role == "user" && c.parts.iter().any(|p| matches!(p, Part::Response { .. }))
                 }) {
-                    last.parts.push(part);
-                    continue;
+                    Some(last) => last.parts.push(part),
+                    None => out.push(Content {
+                        parts: vec![part],
+                        role: "user",
+                    }),
                 }
-                (vec![part], "user")
+                // Gemini < 3 takes the images in a separate user turn after the response.
+                if !nested && !images.is_empty() {
+                    let mut parts = vec![Part::text("Tool result image:")];
+                    parts.extend(images.into_iter().map(|(data, mime_type)| Part::Inline {
+                        inline: Inline { data, mime_type },
+                    }));
+                    out.push(Content {
+                        parts,
+                        role: "user",
+                    });
+                }
+                continue;
             }
         };
         if !parts.is_empty() {
             out.push(Content { parts, role });
         }
     }
-    out
+    Ok(out)
 }
 
 /// Every index where `prefix` occurs, followed by the rest of `id`.
@@ -509,13 +853,54 @@ fn plain_model(model: &str) -> Result<&str, String> {
         .ok_or_else(|| format!("unsupported model id: {model}"))
 }
 
+/// google-vertex.ts with an API key: the SDK's global endpoint unless the model has its own
+/// base URL; a path segment like `v1`/`v1beta1` means the URL already names the version.
+fn vertex_url(base: &str, suffix: &str) -> Result<String, String> {
+    const DEFAULT: &str = "https://aiplatform.googleapis.com/";
+    let trimmed = base.trim_matches(blank);
+    let base = if trimmed.is_empty() || trimmed.contains("{location}") {
+        DEFAULT
+    } else {
+        trimmed
+    };
+    let versioned = base
+        .split_once("://")
+        .map_or("", |(_, rest)| {
+            rest.split_once('/').map_or("", |(_, path)| path)
+        })
+        .split('/')
+        .any(is_version);
+    let publisher = format!("publishers/google/{suffix}");
+    if versioned {
+        endpoint(base, &publisher)
+    } else {
+        let base = base.strip_suffix('/').unwrap_or(base);
+        endpoint(&format!("{base}/v1"), &publisher)
+    }
+}
+
+/// `^v\d+(?:beta\d*)?$`
+fn is_version(segment: &str) -> bool {
+    let Some(rest) = segment.strip_prefix('v') else {
+        return false;
+    };
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let tail = &rest[digits..];
+    digits > 0
+        && (tail.is_empty()
+            || tail
+                .strip_prefix("beta")
+                .is_some_and(|t| t.bytes().all(|b| b.is_ascii_digit())))
+}
+
 /// Builds the exact `{url, method, headers, body}` the Node SDK sends for the admitted surface.
 pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
     let model = plain_model(&input.model)?;
-    let url = endpoint(
-        &input.base_url,
-        &format!("models/{model}:streamGenerateContent?alt=sse"),
-    )?;
+    let suffix = format!("models/{model}:streamGenerateContent?alt=sse");
+    let url = match input.api.unwrap_or_default() {
+        TargetApi::GoogleGenerativeAi => endpoint(&input.base_url, &suffix)?,
+        TargetApi::GoogleVertex => vertex_url(&input.base_url, &suffix)?,
+    };
     let temperature = input
         .temperature
         .as_ref()
@@ -542,12 +927,27 @@ pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
         })
         .into_iter()
         .collect();
+    // Like the other providers, an image never reaches a model whose vision is unknown.
+    let vision = match input.vision {
+        Some(vision) => vision,
+        None if input.messages.iter().any(Message::has_images) => {
+            return Err("history with images needs vision".into());
+        }
+        None => true,
+    };
     let body = Body {
-        contents: contents(&input.messages, model),
+        contents: contents(
+            &input.messages,
+            &Target {
+                api: input.api.unwrap_or_default(),
+                provider: input.provider.as_deref(),
+                model,
+                with_id: requires_tool_call_id(model),
+            },
+            vision,
+        )?,
         system_instruction: (!input.system.is_empty()).then(|| Content {
-            parts: vec![Part::Text {
-                text: &input.system,
-            }],
+            parts: vec![Part::text(&input.system)],
             role: "user",
         }),
         tool_config: input

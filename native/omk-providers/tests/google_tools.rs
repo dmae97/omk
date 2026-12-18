@@ -92,9 +92,10 @@ fn unsupported_tool_history_fails_without_partial_output() {
     };
     for (label, input) in [
         (
-            "thought signature",
-            call(json!({"thoughtSignature": "c2ln"})),
+            "text signature on call",
+            call(json!({"textSignature": "c2ln"})),
         ),
+        ("redacted call", call(json!({"redacted": true}))),
         ("array arguments", call(json!({"arguments": [1]}))),
         ("string arguments", call(json!({"arguments": "{}"}))),
         ("null arguments", call(json!({"arguments": null}))),
@@ -117,10 +118,14 @@ fn unsupported_tool_history_fails_without_partial_output() {
             with(json!([{"role": "toolResult", "content": []}])),
         ),
         (
-            "thinking block",
+            "call signature on thinking",
             with(
-                json!([{"role": "assistant", "content": [{"type": "thinking", "thinking": "x"}]}]),
+                json!([{"role": "assistant", "content": [{"type": "thinking", "thinking": "x", "thoughtSignature": "c2ln"}]}]),
             ),
+        ),
+        (
+            "thinking without text",
+            with(json!([{"role": "assistant", "content": [{"type": "thinking", "text": "x"}]}])),
         ),
         (
             "tool call in user",
