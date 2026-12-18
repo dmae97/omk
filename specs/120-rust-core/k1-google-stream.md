@@ -52,3 +52,25 @@ the dispatch boundary.
 | Recorder `--check` (7 corpora), `google-fixtures.test.mjs` | pass |
 | `cargo clippy --all-targets -D warnings`, `cargo test` | 0 warnings, 37 ok |
 | `node scripts/check-native.mjs` | exit 0 |
+
+## Dispatch boundary
+
+`native/omk-providers/src/google_dispatch.rs`: `Prepared::new(request, provider, model)` takes
+the `google::build_request` value (POST only; `host`, `content-length` and
+`transfer-encoding` refused; header values marked sensitive; scheme, host and userinfo
+checked by the shared transport), and `send(transport, limits, cancellation, now_ms,
+on_event)` streams the body through `GoogleStream` and returns the final message.
+
+- A non-2xx status stops reading at the first byte; the body (the SDK's `ApiError`) is never
+  parsed or echoed, the error is `provider response failed`.
+- Cancellation reports `aborted` / `Request was aborted`; other transport failures report
+  `provider response failed`.
+
+`tests/google_dispatch.rs` runs over loopback HTTP: the request body reaches the server
+byte for byte with every recorded header, the recorded Node `tool-call` stream comes back
+as the same events, an SSE-shaped 403 body never reaches the events, and a mid-stream
+cancel ends `aborted`. Hand mutants (status ignored, abort as error, headers dropped,
+`host` allowed, non-POST allowed) all fail.
+
+Not yet: credential and catalog resolution (`dispatch::prepare` is Anthropic-only), retries,
+cost, and the `provider` binary route. Vertex project/location/ADC is still open.
