@@ -1,6 +1,8 @@
 //! Bounded port of packages/ai/src/providers/google.ts buildParams and the text-only part of
 //! google-shared.ts convertMessages with the transform-messages.ts tool-result repair (MIT; root
-//! LICENSE/NOTICE). Request bytes only: no client, response parser or Vertex. Thinking
+//! LICENSE/NOTICE). Request bytes only: no client or response parser. `api: "google-vertex"`
+//! selects the Vertex URL (google-vertex.ts buildHttpOptions with an API key); project/ADC
+//! resolution is not ported. Thinking
 //! replay, thought signatures and cross-model id normalization follow transform-messages.ts.
 use crate::request_content::{InputContent, TOOL_IMAGE, USER_IMAGE, texts};
 use crate::{
@@ -16,6 +18,8 @@ use std::{borrow::Cow, collections::HashSet};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Input {
+    /// Target API; absent means `google-generative-ai`.
+    api: Option<TargetApi>,
     base_url: String,
     /// Target provider; assistant turns that name a provider are compared against it.
     provider: Option<String>,
@@ -73,8 +77,8 @@ enum Message {
         /// Absent means the target's own provider/model.
         provider: Option<String>,
         model: Option<String>,
-        /// Whether the turn came from this provider's own API (absent counts as yes).
-        same_api: bool,
+        /// Absent means the target's own API.
+        api: Option<String>,
     },
     ToolResult {
         id: String,
@@ -99,7 +103,7 @@ impl TryFrom<RawMessage> for Message {
                 dropped: matches!(m.stop_reason, Some(Finish::Error | Finish::Aborted)),
                 provider: m.provider,
                 model: m.model,
-                same_api: m.api.is_none_or(|api| api == API),
+                api: m.api,
             }),
             Role::ToolResult if m.stop_reason.is_none() && !origin => {
                 let (Some(id), Some(name), Some(is_error)) =
@@ -299,12 +303,23 @@ impl<'a> Part<'a> {
         }
     }
 }
+/// The Gemini API path rebuilds `functionCall` (id, args, name); Vertex copies the
+/// google-shared.ts object (name, args, id).
 #[derive(Serialize)]
-struct Call<'a> {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    id: Option<Cow<'a, str>>,
-    args: &'a RawValue,
-    name: &'a str,
+#[serde(untagged)]
+enum Call<'a> {
+    Gemini {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        id: Option<Cow<'a, str>>,
+        args: &'a RawValue,
+        name: &'a str,
+    },
+    Vertex {
+        name: &'a str,
+        args: &'a RawValue,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        id: Option<Cow<'a, str>>,
+    },
 }
 #[derive(Serialize)]
 struct Response<'a> {
@@ -403,11 +418,26 @@ enum Turn<'a> {
     },
 }
 
-/// The `api` the Node provider stamps on its own assistant turns (google.ts).
-const API: &str = "google-generative-ai";
+/// The `api` the Node providers stamp on their own assistant turns.
+#[derive(Deserialize, Clone, Copy, Default, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum TargetApi {
+    #[default]
+    GoogleGenerativeAi,
+    GoogleVertex,
+}
+impl TargetApi {
+    fn name(self) -> &'static str {
+        match self {
+            Self::GoogleGenerativeAi => "google-generative-ai",
+            Self::GoogleVertex => "google-vertex",
+        }
+    }
+}
 
 /// Who the history is being replayed to.
 struct Target<'a> {
+    api: TargetApi,
     provider: Option<&'a str>,
     model: &'a str,
     with_id: bool,
@@ -480,9 +510,10 @@ fn repair<'a>(messages: &'a [Message], target: &Target<'_>) -> Result<Vec<Turn<'
                 dropped,
                 provider,
                 model,
-                same_api,
+                api,
             } => {
-                let same = *same_api && target.same(provider.as_deref(), model.as_deref())?;
+                let same = api.as_deref().is_none_or(|a| a == target.api.name())
+                    && target.same(provider.as_deref(), model.as_deref())?;
                 // The id map is filled before errored turns are dropped.
                 for block in blocks {
                     if let AssistantBlock::Call { id, .. } = block
@@ -583,10 +614,12 @@ fn model_part<'a>(block: &'a AssistantBlock, same: bool, target: &Target<'_>) ->
             args,
             signature: s,
         } => Some(Part::Call {
-            call: Call {
-                id: target.with_id.then(|| target.call_id(id, same)),
-                args,
-                name,
+            call: {
+                let id = target.with_id.then(|| target.call_id(id, same));
+                match target.api {
+                    TargetApi::GoogleGenerativeAi => Call::Gemini { id, args, name },
+                    TargetApi::GoogleVertex => Call::Vertex { name, args, id },
+                }
             },
             signature: signature(s),
         }),
@@ -820,13 +853,54 @@ fn plain_model(model: &str) -> Result<&str, String> {
         .ok_or_else(|| format!("unsupported model id: {model}"))
 }
 
+/// google-vertex.ts with an API key: the SDK's global endpoint unless the model has its own
+/// base URL; a path segment like `v1`/`v1beta1` means the URL already names the version.
+fn vertex_url(base: &str, suffix: &str) -> Result<String, String> {
+    const DEFAULT: &str = "https://aiplatform.googleapis.com/";
+    let trimmed = base.trim_matches(blank);
+    let base = if trimmed.is_empty() || trimmed.contains("{location}") {
+        DEFAULT
+    } else {
+        trimmed
+    };
+    let versioned = base
+        .split_once("://")
+        .map_or("", |(_, rest)| {
+            rest.split_once('/').map_or("", |(_, path)| path)
+        })
+        .split('/')
+        .any(is_version);
+    let publisher = format!("publishers/google/{suffix}");
+    if versioned {
+        endpoint(base, &publisher)
+    } else {
+        let base = base.strip_suffix('/').unwrap_or(base);
+        endpoint(&format!("{base}/v1"), &publisher)
+    }
+}
+
+/// `^v\d+(?:beta\d*)?$`
+fn is_version(segment: &str) -> bool {
+    let Some(rest) = segment.strip_prefix('v') else {
+        return false;
+    };
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let tail = &rest[digits..];
+    digits > 0
+        && (tail.is_empty()
+            || tail
+                .strip_prefix("beta")
+                .is_some_and(|t| t.bytes().all(|b| b.is_ascii_digit())))
+}
+
 /// Builds the exact `{url, method, headers, body}` the Node SDK sends for the admitted surface.
 pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
     let model = plain_model(&input.model)?;
-    let url = endpoint(
-        &input.base_url,
-        &format!("models/{model}:streamGenerateContent?alt=sse"),
-    )?;
+    let suffix = format!("models/{model}:streamGenerateContent?alt=sse");
+    let url = match input.api.unwrap_or_default() {
+        TargetApi::GoogleGenerativeAi => endpoint(&input.base_url, &suffix)?,
+        TargetApi::GoogleVertex => vertex_url(&input.base_url, &suffix)?,
+    };
     let temperature = input
         .temperature
         .as_ref()
@@ -865,6 +939,7 @@ pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
         contents: contents(
             &input.messages,
             &Target {
+                api: input.api.unwrap_or_default(),
                 provider: input.provider.as_deref(),
                 model,
                 with_id: requires_tool_call_id(model),

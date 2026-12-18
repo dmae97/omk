@@ -65,5 +65,5 @@ fixture before re-recording a changed scenario set.
 
 ## Open
 
-Images: see `k1-google-image.md`. Still open: the SSE response parser, Vertex and
-live transport.
+Images: `k1-google-image.md`. Vertex API-key requests: `k1-google-vertex.md`. Still
+open: the SSE response parser, Vertex project/ADC and live transport.
