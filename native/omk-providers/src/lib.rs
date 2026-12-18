@@ -26,6 +26,7 @@ mod catalog_overlay;
 mod config_value;
 pub mod dispatch;
 pub mod google;
+pub mod google_stream;
 pub mod json_parse;
 pub mod openai_completions;
 pub mod openai_responses;
