@@ -240,6 +240,18 @@ pub(crate) fn plain_header_value(value: &str) -> Result<&str, String> {
     Ok(value)
 }
 
+impl Input {
+    pub(crate) fn target(&self) -> crate::access::Target<'_> {
+        crate::access::Target {
+            base_url: &self.0.base_url,
+            model: &self.0.model,
+            api: None,
+            provider: self.0.provider.as_deref(),
+            vision: self.0.vision,
+        }
+    }
+}
+
 /// Builds the exact `{url, headers, body}` the Node SDK sends for the admitted surface.
 pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
     let input = &input.0;

@@ -77,3 +77,34 @@ required, final message not tracked) all fail on a fresh build.
 
 Not yet: credential and catalog resolution (`dispatch::prepare` is Anthropic-only), retries,
 cost, and the `provider` binary route. Vertex project/location/ADC is still open.
+
+## Credential and catalog access
+
+`native/omk-providers/src/access.rs` resolves what a request needs before it is built:
+`Access::resolve(catalog, Route {provider, model, api, unsupported}, snapshot, sources, env)`
+finds the catalog model, checks its API and refuses providers needing state this crate does
+not have, resolves the key (runtime, store, environment, then the provider config `apiKey`;
+an empty key is missing), and resolves catalog headers (model, provider config, model
+override, `$VAR` expansion, `authorization: Bearer` when `authHeader` is set).
+`Access::admit` refuses a built request whose base URL, model, API, provider or vision
+disagree with the catalog model, so the key only goes to the catalog's own endpoint.
+
+`Prepared::google` and `Prepared::completions` use it; catalog headers override the
+builder's, and `host`/`content-length`/`transfer-encoding` are refused from either source.
+Chat Completions refuses `github-copilot` (per-request headers) and the Cloudflare providers
+(templated endpoints).
+
+Refusal order: catalog, model, API/unsupported, credential, request target, headers. This
+differs from the Anthropic `dispatch::prepare`, where a bad catalog header wins over a wrong
+endpoint; the Anthropic path keeps its own copy (its OAuth and server-fallback rules) and is
+not merged here.
+
+`tests/stream_access.rs`: runtime and config keys, Bearer token, `$VAR` catalog headers
+overriding builder headers, each refusal's error (missing and empty stored key, wrong API,
+unknown model, foreign base URL, foreign provider, unresolved header, reserved header),
+unsupported providers. Found while testing: a `null` overlay `apiKey` makes the catalog
+invalid (Node's custom-provider rule), and no test covered an empty stored key until its
+mutant survived. Hand mutants (base URL, provider, API, unsupported list, empty key,
+config key, catalog headers, reserved catalog header) all fail.
+
+Not yet: retries, cost, the `provider` binary route, Vertex project/location/ADC.

@@ -1,15 +1,20 @@
 //! The HTTP boundary shared by the streaming providers whose request builders return a
 //! `{url, method, headers, body}` value (Google, OpenAI-compatible Chat Completions): validate
 //! it, send it through the shared transport and parse the body with a `ResponseStream`.
-//! Credential and catalog resolution stay with the caller. Like the Anthropic dispatch, the
+//! `google` and `completions` resolve the catalog model, key and catalog headers first. Like the Anthropic dispatch, the
 //! provider's error text is never exposed: a rejected body can echo secrets.
 use crate::{
+    access::{Access, Route, insert},
+    auth::{KeySources, Snapshot},
+    catalog::Catalog,
     dispatch::Error,
+    google,
     google_stream::GoogleStream,
+    openai_completions,
     openai_completions_stream::CompletionsStream,
     transport::{self, Cancellation, Limits, Transport},
 };
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::header::HeaderMap;
 use serde_json::Value;
 
 /// Largest request body sent; matches the other dispatch paths.
@@ -57,6 +62,65 @@ impl Prepared {
     /// omits `method` (it is always POST); any method other than POST is refused. Scheme,
     /// host and userinfo are checked once, by the transport.
     pub fn new(request: &Value) -> Result<Self, Error> {
+        Self::parse(request)?.checked()
+    }
+
+    /// A Google Generative AI request for a catalog model, with its resolved key and
+    /// catalog headers. Refusal order: catalog, model, API, credential, then the request's own
+    /// target (base URL, model, API, provider, vision) before any header is resolved. Unlike
+    /// the Anthropic `dispatch::prepare`, a wrong endpoint wins over a bad catalog header.
+    pub fn google(
+        catalog: &Catalog,
+        provider: &str,
+        input: &google::Input,
+        snapshot: &Snapshot,
+        sources: KeySources<'_>,
+        env: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, Error> {
+        let target = input.target();
+        let route = Route {
+            provider,
+            model: target.model,
+            api: "google-generative-ai",
+            unsupported: &[],
+        };
+        let access = Access::resolve(catalog, route, snapshot, sources, env)?;
+        access.admit(provider, target)?;
+        let request =
+            google::build_request(input, access.key()).map_err(|_| Error::InvalidRequest)?;
+        Self::parse(&request)?.with(&access)
+    }
+
+    /// An OpenAI-compatible Chat Completions request for a catalog model. Providers whose
+    /// requests need per-request headers or a templated endpoint are refused.
+    pub fn completions(
+        catalog: &Catalog,
+        provider: &str,
+        input: &openai_completions::Input,
+        snapshot: &Snapshot,
+        sources: KeySources<'_>,
+        env: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, Error> {
+        const UNSUPPORTED: [&str; 3] = [
+            "github-copilot",
+            "cloudflare-ai-gateway",
+            "cloudflare-workers-ai",
+        ];
+        let target = input.target();
+        let route = Route {
+            provider,
+            model: target.model,
+            api: "openai-completions",
+            unsupported: &UNSUPPORTED,
+        };
+        let access = Access::resolve(catalog, route, snapshot, sources, env)?;
+        access.admit(provider, target)?;
+        let request = openai_completions::build_request(input, access.key())
+            .map_err(|_| Error::InvalidRequest)?;
+        Self::parse(&request)?.with(&access)
+    }
+
+    fn parse(request: &Value) -> Result<Self, Error> {
         if request.get("method").is_some_and(|method| method != "POST") {
             return Err(Error::InvalidRequest);
         }
@@ -67,20 +131,40 @@ impl Prepared {
         }
         let mut headers = HeaderMap::new();
         for (name, value) in request["headers"].as_object().ok_or(Error::Headers)? {
-            let name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| Error::Headers)?;
-            if RESERVED_HEADERS.contains(&name.as_str()) {
-                return Err(Error::Headers);
-            }
-            let value = value.as_str().ok_or(Error::Headers)?;
-            let mut value = HeaderValue::from_str(value).map_err(|_| Error::Headers)?;
-            value.set_sensitive(true);
-            headers.insert(name, value);
+            insert(&mut headers, name, value.as_str().ok_or(Error::Headers)?)?;
         }
         Ok(Self {
             endpoint: endpoint.into(),
             headers,
             body: body.as_bytes().to_vec(),
         })
+    }
+
+    /// Catalog headers override the builder's, as models.json does in Node.
+    fn with(mut self, access: &Access<'_>) -> Result<Self, Error> {
+        access.apply(&mut self.headers)?;
+        self.checked()
+    }
+
+    /// Headers the transport owns may come from neither the builder nor the catalog.
+    fn checked(self) -> Result<Self, Error> {
+        match RESERVED_HEADERS
+            .iter()
+            .any(|name| self.headers.contains_key(*name))
+        {
+            true => Err(Error::Headers),
+            false => Ok(self),
+        }
+    }
+
+    /// Header names and values about to be sent; for tests and diagnostics that already
+    /// hold the key.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).and_then(|value| value.to_str().ok())
+    }
+
+    pub fn endpoint(&self) -> &str {
+        &self.endpoint
     }
 
     /// Streams the response through `parser` and `on_event`; returns the final assistant
