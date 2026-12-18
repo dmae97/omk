@@ -893,6 +893,18 @@ fn is_version(segment: &str) -> bool {
                 .is_some_and(|t| t.bytes().all(|b| b.is_ascii_digit())))
 }
 
+impl Input {
+    pub(crate) fn target(&self) -> crate::access::Target<'_> {
+        crate::access::Target {
+            base_url: &self.base_url,
+            model: &self.model,
+            api: Some(self.api.unwrap_or_default().name()),
+            provider: self.provider.as_deref(),
+            vision: self.vision,
+        }
+    }
+}
+
 /// Builds the exact `{url, method, headers, body}` the Node SDK sends for the admitted surface.
 pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
     let model = plain_model(&input.model)?;
