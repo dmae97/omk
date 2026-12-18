@@ -14,7 +14,7 @@ const sets = [
 	{ name: "google-api-mismatch", schema: "omk.google-api-mismatch-request.v1", count: 5 },
 	{ name: "google-image", schema: "omk.google-image-request.v1", count: 27 },
 	{ name: "google-vertex", schema: "omk.google-vertex-request.v1", count: 21 },
-	{ name: "google-stream", schema: "omk.google-stream.v1", count: 32 },
+	{ name: "google-stream", schema: "omk.google-stream.v1", count: 44 },
 ];
 for (const { name, schema, count } of sets) {
 	const target = `native/omk-providers/tests/fixtures/${name}.json`;

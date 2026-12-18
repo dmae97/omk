@@ -1,7 +1,7 @@
 {
   "schema": "omk.google-stream.v1",
   "source": {
-    "scripts/fixtures/google-stream-recorder.ts": "b523098d054c6ac5b5436dd605e51d3874d3ad00f06f7dcbfff8d5258c123d3c",
+    "scripts/fixtures/google-stream-recorder.ts": "bc09bb0891ed2cc6b9eb4e913bbbecf5d11dd5cd17aa680ce40c160581b73967",
     "packages/ai/src/providers/google.ts": "2d34e47a34510deba950e19c3a3894ae9216a123e1720ca16ff37f444a1f6689",
     "packages/ai/src/providers/google-shared.ts": "d20e9bfde1d51e334db916951cd801a389dec7d2dfd480464b25fafc56c61e32",
     "packages/ai/src/usage-share.ts": "816e644069688b9d3dd8391a33016bc3900061a7d3f33f3ac489edb4f7488835",
@@ -1815,6 +1815,1691 @@
               "totalTokens": 0
             },
             "stopReason": "stop"
+          }
+        }
+      ]
+    },
+    {
+      "id": "utf8-split-inside-emoji",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            99,
+            97,
+            110,
+            100,
+            105,
+            100,
+            97,
+            116,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            123,
+            34,
+            112,
+            97,
+            114,
+            116,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            116,
+            101,
+            120,
+            116,
+            34,
+            58,
+            34,
+            237,
+            149,
+            156,
+            240,
+            159
+          ],
+          [
+            140,
+            141,
+            195,
+            169,
+            34,
+            125,
+            93,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            82,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            34,
+            83,
+            84,
+            79,
+            80,
+            34,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": null
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "한🌍é"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "한🌍é"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "한🌍é"
+              }
+            ],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop"
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-byte-replaced",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            99,
+            97,
+            110,
+            100,
+            105,
+            100,
+            97,
+            116,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            123,
+            34,
+            112,
+            97,
+            114,
+            116,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            116,
+            101,
+            120,
+            116,
+            34,
+            58,
+            34,
+            97,
+            255,
+            98,
+            34,
+            125,
+            93,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            82,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            34,
+            83,
+            84,
+            79,
+            80,
+            34,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": null
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a�b"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a�b"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a�b"
+              }
+            ],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop"
+          }
+        }
+      ]
+    },
+    {
+      "id": "overlong-and-surrogate",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            99,
+            97,
+            110,
+            100,
+            105,
+            100,
+            97,
+            116,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            123,
+            34,
+            112,
+            97,
+            114,
+            116,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            116,
+            101,
+            120,
+            116,
+            34,
+            58,
+            34,
+            120,
+            192,
+            128,
+            121,
+            237,
+            160,
+            128,
+            122,
+            34,
+            125,
+            93,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            82,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            34,
+            83,
+            84,
+            79,
+            80,
+            34,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": null
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "x��y���z"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "x��y���z"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "x��y���z"
+              }
+            ],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop"
+          }
+        }
+      ]
+    },
+    {
+      "id": "truncated-then-ascii-across-pieces",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            99,
+            97,
+            110,
+            100,
+            105,
+            100,
+            97,
+            116,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            123,
+            34,
+            112,
+            97,
+            114,
+            116,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            116,
+            101,
+            120,
+            116,
+            34,
+            58,
+            34,
+            97,
+            226,
+            130
+          ],
+          [
+            98,
+            34,
+            125,
+            93,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            82,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            34,
+            83,
+            84,
+            79,
+            80,
+            34,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": null
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a�b"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a�b"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a�b"
+              }
+            ],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop"
+          }
+        }
+      ]
+    },
+    {
+      "id": "truncated-tail-dropped",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            99,
+            97,
+            110,
+            100,
+            105,
+            100,
+            97,
+            116,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            123,
+            34,
+            112,
+            97,
+            114,
+            116,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            116,
+            101,
+            120,
+            116,
+            34,
+            58,
+            34,
+            111,
+            107,
+            34,
+            125,
+            93,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            82,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            34,
+            83,
+            84,
+            79,
+            80,
+            34,
+            125,
+            93,
+            125,
+            10,
+            10
+          ],
+          [
+            226,
+            130
+          ]
+        ],
+        "end": null
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "ok"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "ok"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "ok"
+              }
+            ],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop"
+          }
+        }
+      ]
+    },
+    {
+      "id": "transport-error-mid-text",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            99,
+            97,
+            110,
+            100,
+            105,
+            100,
+            97,
+            116,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            123,
+            34,
+            112,
+            97,
+            114,
+            116,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            116,
+            101,
+            120,
+            116,
+            34,
+            58,
+            34,
+            112,
+            97,
+            114,
+            34,
+            125,
+            93,
+            125,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": {
+          "kind": "error",
+          "message": "socket closed"
+        }
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "par"
+        },
+        {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "par"
+              }
+            ],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "error",
+            "errorMessage": "socket closed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abort-mid-thinking",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            99,
+            97,
+            110,
+            100,
+            105,
+            100,
+            97,
+            116,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            123,
+            34,
+            114,
+            111,
+            108,
+            101,
+            34,
+            58,
+            34,
+            109,
+            111,
+            100,
+            101,
+            108,
+            34,
+            44,
+            34,
+            112,
+            97,
+            114,
+            116,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            116,
+            101,
+            120,
+            116,
+            34,
+            58,
+            34,
+            112,
+            108,
+            97,
+            110,
+            34,
+            44,
+            34,
+            116,
+            104,
+            111,
+            117,
+            103,
+            104,
+            116,
+            34,
+            58,
+            116,
+            114,
+            117,
+            101,
+            125,
+            93,
+            125,
+            44,
+            34,
+            105,
+            110,
+            100,
+            101,
+            120,
+            34,
+            58,
+            48,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": {
+          "kind": "abort",
+          "message": "socket closed"
+        }
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "thinking_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "thinking_delta",
+          "contentIndex": 0,
+          "delta": "plan"
+        },
+        {
+          "type": "error",
+          "reason": "aborted",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "plan"
+              }
+            ],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "aborted",
+            "errorMessage": "socket closed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "transport-error-after-tool-call",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            99,
+            97,
+            110,
+            100,
+            105,
+            100,
+            97,
+            116,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            123,
+            34,
+            114,
+            111,
+            108,
+            101,
+            34,
+            58,
+            34,
+            109,
+            111,
+            100,
+            101,
+            108,
+            34,
+            44,
+            34,
+            112,
+            97,
+            114,
+            116,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            102,
+            117,
+            110,
+            99,
+            116,
+            105,
+            111,
+            110,
+            67,
+            97,
+            108,
+            108,
+            34,
+            58,
+            123,
+            34,
+            105,
+            100,
+            34,
+            58,
+            34,
+            99,
+            49,
+            34,
+            44,
+            34,
+            110,
+            97,
+            109,
+            101,
+            34,
+            58,
+            34,
+            114,
+            101,
+            97,
+            100,
+            34,
+            44,
+            34,
+            97,
+            114,
+            103,
+            115,
+            34,
+            58,
+            123,
+            34,
+            97,
+            34,
+            58,
+            49,
+            125,
+            125,
+            125,
+            93,
+            125,
+            44,
+            34,
+            105,
+            110,
+            100,
+            101,
+            120,
+            34,
+            58,
+            48,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": {
+          "kind": "error",
+          "message": "socket closed"
+        }
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"a\":1}"
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c1",
+            "name": "read",
+            "arguments": {
+              "a": 1
+            }
+          }
+        },
+        {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "a": 1
+                }
+              }
+            ],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "error",
+            "errorMessage": "socket closed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "transport-error-after-stop",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            99,
+            97,
+            110,
+            100,
+            105,
+            100,
+            97,
+            116,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            123,
+            34,
+            112,
+            97,
+            114,
+            116,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            116,
+            101,
+            120,
+            116,
+            34,
+            58,
+            34,
+            100,
+            111,
+            110,
+            101,
+            34,
+            125,
+            93,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            82,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            34,
+            83,
+            84,
+            79,
+            80,
+            34,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": {
+          "kind": "error",
+          "message": "socket closed"
+        }
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "done"
+        },
+        {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "done"
+              }
+            ],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "error",
+            "errorMessage": "socket closed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abort-before-any-byte",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [],
+        "end": {
+          "kind": "abort",
+          "message": "socket closed"
+        }
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "error",
+          "reason": "aborted",
+          "error": {
+            "role": "assistant",
+            "content": [],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "aborted",
+            "errorMessage": "socket closed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abort-after-clean-body",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            99,
+            97,
+            110,
+            100,
+            105,
+            100,
+            97,
+            116,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            123,
+            34,
+            112,
+            97,
+            114,
+            116,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            116,
+            101,
+            120,
+            116,
+            34,
+            58,
+            34,
+            102,
+            117,
+            108,
+            108,
+            34,
+            125,
+            93,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            82,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            34,
+            83,
+            84,
+            79,
+            80,
+            34,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": {
+          "kind": "abort"
+        }
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "full"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "full"
+        },
+        {
+          "type": "error",
+          "reason": "aborted",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "full"
+              }
+            ],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "aborted",
+            "errorMessage": "Request was aborted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abort-after-safety-stop",
+      "input": {
+        "provider": "synthetic",
+        "model": "gemini-synthetic",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            99,
+            97,
+            110,
+            100,
+            105,
+            100,
+            97,
+            116,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            123,
+            34,
+            114,
+            111,
+            108,
+            101,
+            34,
+            58,
+            34,
+            109,
+            111,
+            100,
+            101,
+            108,
+            34,
+            44,
+            34,
+            112,
+            97,
+            114,
+            116,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            116,
+            101,
+            120,
+            116,
+            34,
+            58,
+            34,
+            110,
+            111,
+            34,
+            125,
+            93,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            82,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            34,
+            83,
+            65,
+            70,
+            69,
+            84,
+            89,
+            34,
+            44,
+            34,
+            105,
+            110,
+            100,
+            101,
+            120,
+            34,
+            58,
+            48,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": {
+          "kind": "abort"
+        }
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "no"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "no"
+        },
+        {
+          "type": "error",
+          "reason": "aborted",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "no"
+              }
+            ],
+            "api": "google-generative-ai",
+            "provider": "synthetic",
+            "model": "gemini-synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "aborted",
+            "errorMessage": "Request was aborted"
           }
         }
       ]

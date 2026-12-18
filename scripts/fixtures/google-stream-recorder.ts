@@ -3,11 +3,14 @@ import { readFileSync } from "node:fs";
 import { streamGoogle } from "../../packages/ai/src/providers/google.ts";
 import type { Model } from "../../packages/ai/src/types.ts";
 
-// Each scenario is the raw SSE body Google returns; the oracle is the event list and final
-// message streamGoogle produces from it. `partial`, `timestamp` and `usage.cost` are dropped:
+// Each scenario is the raw SSE body Google returns (a string, or byte pieces that may split
+// UTF-8 sequences and end in a transport error or abort); the oracle is the event list
+// streamGoogle produces from it. `partial`, `timestamp` and `usage.cost` are dropped:
 // partial aliases the final message, the clock is not part of the parser, and cost is the shared
 // pricing table, not Google parsing.
-type Scenario = { id: string; sse: string };
+// "abort" without a message cancels and then closes the body cleanly.
+type End = { kind: "error"; message: string } | { kind: "abort"; message?: string };
+type Scenario = { id: string; sse: string } | { id: string; pieces: number[][]; end?: End };
 const ev = (chunk: unknown, sep = "\n\n") => `data: ${JSON.stringify(chunk)}${sep}`;
 const cand = (parts: unknown[] | undefined, finishReason?: string) => ({
 	candidates: [{ content: parts && { role: "model", parts }, ...(finishReason && { finishReason }), index: 0 }],
@@ -18,6 +21,19 @@ const call = (id: string | undefined, name: string, args?: unknown, sig?: string
 	functionCall: { ...(id && { id }), name, ...(args !== undefined && { args }) },
 	...(sig && { thoughtSignature: sig }),
 });
+
+const utf8 = (text: string) => [...new TextEncoder().encode(text)];
+const bytes = (...parts: (string | number[])[]) => parts.flatMap((p) => (typeof p === "string" ? utf8(p) : p));
+// One text part whose string literal may carry raw (possibly invalid) UTF-8 bytes.
+const rawText = (raw: (string | number[])[], finish = true) =>
+	bytes('data: {"candidates":[{"content":{"parts":[{"text":"', ...raw, `"}]}${finish ? ',"finishReason":"STOP"' : ""}}]}\n\n`);
+// Splits a body right after the `offset`-th byte of the first occurrence of `byte`.
+const cut = (body: number[], byte: number, offset: number) => {
+	const at = body.indexOf(byte) + offset;
+	return [body.slice(0, at), body.slice(at)];
+};
+const closed = (kind: End["kind"]): End => ({ kind, message: "socket closed" });
+const cancelled: End = { kind: "abort" };
 
 const scenarios: Scenario[] = [
 	{ id: "text-one-chunk", sse: ev({ ...cand([{ text: "hello" }], "STOP"), responseId: "r1" }) },
@@ -51,6 +67,18 @@ const scenarios: Scenario[] = [
 	{ id: "comments-and-padding", sse: `: keepalive\n\n  ${ev(cand([{ text: "a" }], "STOP"))}event: x\n\n` },
 	{ id: "incomplete-tail", sse: ev(cand([{ text: "a" }])) + 'data: {"candidates"' },
 	{ id: "whitespace-tail-ok", sse: `${ev(cand([{ text: "a" }], "STOP"))}  \n` },
+	{ id: "utf8-split-inside-emoji", pieces: cut(rawText(["한🌍é"]), 0xf0, 2) },
+	{ id: "invalid-byte-replaced", pieces: [rawText(["a", [0xff], "b"])] },
+	{ id: "overlong-and-surrogate", pieces: [rawText(["x", [0xc0, 0x80], "y", [0xed, 0xa0, 0x80], "z"])] },
+	{ id: "truncated-then-ascii-across-pieces", pieces: cut(rawText(["a", [0xe2, 0x82], "b"]), 0xe2, 2) },
+	{ id: "truncated-tail-dropped", pieces: [rawText(["ok"]), [0xe2, 0x82]] },
+	{ id: "transport-error-mid-text", pieces: [rawText(["par"], false)], end: closed("error") },
+	{ id: "abort-mid-thinking", pieces: [bytes(ev(cand([{ text: "plan", thought: true }])))], end: closed("abort") },
+	{ id: "transport-error-after-tool-call", pieces: [bytes(ev(cand([call("c1", "read", { a: 1 })])))], end: closed("error") },
+	{ id: "transport-error-after-stop", pieces: [rawText(["done"])], end: closed("error") },
+	{ id: "abort-before-any-byte", pieces: [], end: closed("abort") },
+	{ id: "abort-after-clean-body", pieces: [rawText(["full"])], end: cancelled },
+	{ id: "abort-after-safety-stop", pieces: [bytes(ev(cand([{ text: "no" }], "SAFETY")))], end: cancelled },
 	{ id: "second-candidate-ignored", sse: ev({ candidates: [{ content: { parts: [{ text: "one" }] }, finishReason: "STOP" }, { content: { parts: [{ text: "two" }] } }] }) },
 ];
 
@@ -66,6 +94,20 @@ const strip = (value: Json): Json => {
 		return out;
 	}
 	return value;
+};
+
+// Serves the pieces one read at a time, then closes, errors, or aborts and errors.
+const body = (pieces: number[][], end: End | undefined, abort: AbortController) => {
+	let next = 0;
+	return new ReadableStream<Uint8Array>({
+		pull(controller) {
+			if (next < pieces.length) return controller.enqueue(new Uint8Array(pieces[next++]));
+			if (!end) return controller.close();
+			if (end.kind === "abort") abort.abort();
+			if (end.message === undefined) return controller.close();
+			controller.error(new Error(end.message));
+		},
+	});
 };
 
 const original = globalThis.fetch;
@@ -84,18 +126,21 @@ try {
 			contextWindow: 4096,
 			maxTokens: 64,
 		};
+		const abort = new AbortController();
+		const headers = { "content-type": "text/event-stream" };
 		let called = false;
 		globalThis.fetch = async (_url, init) => {
 			if (called) throw new Error("unexpected retry");
 			called = true;
 			if (new Headers(init?.headers).get("x-goog-api-key") !== "faux-key") throw new Error("non-synthetic credentials refused");
-			return new Response(s.sse, { headers: { "content-type": "text/event-stream" } });
+			return new Response("sse" in s ? s.sse : body(s.pieces, s.end, abort), { headers });
 		};
-		const stream = streamGoogle(model, { messages: [{ role: "user", content: "hi", timestamp: 0 }] }, { apiKey: "faux-key", maxTokens: 64 });
+		const stream = streamGoogle(model, { messages: [{ role: "user", content: "hi", timestamp: 0 }] }, { apiKey: "faux-key", maxTokens: 64, signal: abort.signal });
 		const events = [];
 		for await (const event of stream) events.push(strip(JSON.parse(JSON.stringify(event)) as Json));
 		if (!called) throw new Error(`no request: ${s.id}`);
-		cases.push({ id: s.id, input: { provider: model.provider, model: model.id, sse: s.sse }, events });
+		const wire = "sse" in s ? { sse: s.sse } : { pieces: s.pieces, end: s.end ?? null };
+		cases.push({ id: s.id, input: { provider: model.provider, model: model.id, ...wire }, events });
 	}
 	const source = Object.fromEntries(
 		[

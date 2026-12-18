@@ -11,8 +11,8 @@ cost calculation or Vertex auth.
 `streamGoogle` and `@google/genai` `processStreamResponse` through an in-memory
 `fetch` (synthetic key, no network) and records every event. `partial`, `timestamp` and
 `usage.cost` are removed: `partial` aliases the final message, the clock is not parsing,
-and cost comes from the pricing table. 32 cases recorded before the Rust parser.
-SHA-256 of `google-stream.json`: `30fef5b53dadfd874e001214b5e69cc3d08cfe4685c1eb5109726f32b371df24`.
+and cost comes from the pricing table. 44 cases (32 recorded before the parser, 12 before
+the byte-level revision). SHA-256 of `google-stream.json`: `5ac72a90792bf92dd78b9e84f22f353b54c5e1b77cfa0dec65088282f2707427`.
 
 Covered: text/thinking block switching and deltas, `thought: false`, signatures
 (latest non-empty wins, signature-only parts ignored), tool calls (JS-order argument
@@ -22,22 +22,33 @@ error), usage (cached input, thoughts, replacement, negative and fractional coun
 missing total), framing (`\n\n`, `\r\r`, `\r\n\r\n`, comments, non-`data:` events,
 incomplete tail, whitespace tail), first candidate only.
 
+Byte level (the body is served as recorded `ReadableStream` reads): a UTF-8 sequence split
+across reads, invalid bytes and overlong/surrogate encodings as U+FFFD per maximal subpart
+(`TextDecoder`), a truncated sequence completed or dropped at the end; a transport error in
+an open text block, after a tool call and after `STOP`; an abort mid-thinking, before any
+byte, and after a clean or `SAFETY` body (abort wins over the finish reason).
+
 ## Rust
 
 `native/omk-providers/src/google_stream.rs`: `GoogleStream::new(provider, model, now_ms)`,
-`feed(&str) -> events`, `finish() -> events`. Arguments reuse `tool_schema::js_reparse`.
+`feed(&[u8]) -> events`, `finish(transport_error, aborted) -> events`. Decoding uses
+`<[u8]>::utf8_chunks`; only a sequence cut off by the end of a read is carried over.
+`finish` follows streamGoogle's order: a transport error or incomplete tail fails with the
+block still open; otherwise the block closes, then abort, then an error finish reason. Arguments reuse `tool_schema::js_reparse`.
 Generated ids follow `name_Date.now()_counter`; the counter is per stream, while Node's
 is module-global, so ids for calls without an id differ across Node streams in one
 process. That difference is not observable in one stream and is documented, not hidden.
-Not ported: a raw (non-SSE) `{"error": ...}` body that the SDK turns into an `ApiError`.
+A non-2xx body never reaches the parser: the SDK raises an `ApiError` first, so it belongs to
+the dispatch boundary.
 
 ## Verification
 
 | Check | Result |
 | --- | --- |
-| Whole body / one-character pieces | 32/32 each |
+| Recorded reads / one-byte reads | 44/44 each |
 | Generated id rule (missing and duplicate ids) | pass |
-| Hand mutants (12: delimiters, order, `thought`, empty signature, toolUse override, responseId, negative tokens, total, incomplete tail, unknown reason, name default, candidate) | all fail |
+| Hand mutants, byte revision (7: pending carry, replacement, truncation position, abort reason, transport error, abort check, close order) | all fail |
+| Hand mutants, first revision (12: delimiters, order, `thought`, empty signature, toolUse override, responseId, negative tokens, total, incomplete tail, unknown reason, name default, candidate) | all fail |
 | Recorder `--check` (7 corpora), `google-fixtures.test.mjs` | pass |
 | `cargo clippy --all-targets -D warnings`, `cargo test` | 0 warnings, 37 ok |
 | `node scripts/check-native.mjs` | exit 0 |
