@@ -30,6 +30,7 @@ pub mod google_dispatch;
 pub mod google_stream;
 pub mod json_parse;
 pub mod openai_completions;
+pub mod openai_completions_stream;
 pub mod openai_responses;
 mod partial_json;
 mod reducer;
