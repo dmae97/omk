@@ -2,7 +2,8 @@
 
 Date: 2026-12-18. Branch: `feat/k1-google-stream` (PR #636).
 Scope: the events and final message `streamOpenAICompletions` builds from a streamed body.
-Not dispatch wiring, credentials, retries, cost, or the Responses API.
+Sent through the shared `stream_dispatch` boundary (see `k1-google-stream.md`). Not credentials,
+retries, cost, or the Responses API.
 
 ## Oracle
 

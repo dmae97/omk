@@ -55,22 +55,25 @@ the dispatch boundary.
 
 ## Dispatch boundary
 
-`native/omk-providers/src/google_dispatch.rs`: `Prepared::new(request, provider, model)` takes
-the `google::build_request` value (POST only; `host`, `content-length` and
-`transfer-encoding` refused; header values marked sensitive; scheme, host and userinfo
-checked by the shared transport), and `send(transport, limits, cancellation, now_ms,
-on_event)` streams the body through `GoogleStream` and returns the final message.
+`native/omk-providers/src/stream_dispatch.rs` is shared by Google and OpenAI-compatible Chat
+Completions. `Prepared::new(request)` takes a builder's `{url, method?, headers, body}` value
+(an omitted method is POST, any other refused; `host`, `content-length` and
+`transfer-encoding` refused; header values marked sensitive; scheme, host and userinfo checked
+by the transport). `send(parser, transport, limits, cancellation, on_event)` streams the body
+through a `ResponseStream` (`GoogleStream`, `CompletionsStream`) and returns the final message.
 
-- A non-2xx status stops reading at the first byte; the body (the SDK's `ApiError`) is never
-  parsed or echoed, the error is `provider response failed`.
+- A non-2xx status stops reading at its first byte; the body is never parsed or echoed and
+  the error is `provider response failed`.
 - Cancellation reports `aborted` / `Request was aborted`; other transport failures report
   `provider response failed`.
 
-`tests/google_dispatch.rs` runs over loopback HTTP: the request body reaches the server
-byte for byte with every recorded header, the recorded Node `tool-call` stream comes back
-as the same events, an SSE-shaped 403 body never reaches the events, and a mid-stream
-cancel ends `aborted`. Hand mutants (status ignored, abort as error, headers dropped,
-`host` allowed, non-POST allowed) all fail.
+`tests/stream_dispatch.rs` runs both providers over loopback HTTP: the request body arrives
+byte for byte with every recorded header, a recorded Node stream comes back as the same
+events and final message, an SSE-shaped 403 body never reaches the events, and a mid-stream
+cancel ends `aborted`. Defect found here: the shared boundary first required `method`, which
+the Chat Completions builder omits, so every OpenAI request was refused. Hand mutants (status
+ignored, abort as error, headers dropped, `host` allowed, non-POST allowed, `method`
+required, final message not tracked) all fail on a fresh build.
 
 Not yet: credential and catalog resolution (`dispatch::prepare` is Anthropic-only), retries,
 cost, and the `provider` binary route. Vertex project/location/ADC is still open.
