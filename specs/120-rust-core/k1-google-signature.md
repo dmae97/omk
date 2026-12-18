@@ -65,5 +65,5 @@ fixture before re-recording a changed scenario set.
 
 ## Open
 
-Images in results, multimodal function responses, the SSE
-response parser, Vertex and live transport.
+Images: see `k1-google-image.md`. Still open: the SSE response parser, Vertex and
+live transport.

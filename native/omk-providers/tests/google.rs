@@ -105,6 +105,20 @@ fn unsupported_inputs_fail_without_partial_output() {
             ),
         ),
         (
+            "image without vision",
+            variant(
+                "messages",
+                json!([{"role":"user","content":[{"type":"image","data":"aW1n","mimeType":"image/png"}]}]),
+            ),
+        ),
+        (
+            "unknown user block",
+            variant(
+                "messages",
+                json!([{"role":"user","content":[{"type":"audio","data":"aW1n"}]}]),
+            ),
+        ),
+        (
             "api on tool result",
             variant(
                 "messages",

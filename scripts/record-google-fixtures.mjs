@@ -12,6 +12,7 @@ const sets = [
 	{ name: "google-tools", schema: "omk.google-tools-request.v1", count: 25 },
 	{ name: "google-signature", schema: "omk.google-signature-request.v1", count: 25 },
 	{ name: "google-api-mismatch", schema: "omk.google-api-mismatch-request.v1", count: 5 },
+	{ name: "google-image", schema: "omk.google-image-request.v1", count: 27 },
 ];
 for (const { name, schema, count } of sets) {
 	const target = `native/omk-providers/tests/fixtures/${name}.json`;

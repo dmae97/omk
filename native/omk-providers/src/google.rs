@@ -1,7 +1,8 @@
 //! Bounded port of packages/ai/src/providers/google.ts buildParams and the text-only part of
 //! google-shared.ts convertMessages with the transform-messages.ts tool-result repair (MIT; root
-//! LICENSE/NOTICE). Request bytes only: no client, response parser, images or Vertex. Thinking
+//! LICENSE/NOTICE). Request bytes only: no client, response parser or Vertex. Thinking
 //! replay, thought signatures and cross-model id normalization follow transform-messages.ts.
+use crate::request_content::{InputContent, TOOL_IMAGE, USER_IMAGE, texts};
 use crate::{
     openai_completions::endpoint,
     request::{Tool, compact_raw},
@@ -19,6 +20,8 @@ pub struct Input {
     /// Target provider; assistant turns that name a provider are compared against it.
     provider: Option<String>,
     model: String,
+    /// `model.input` includes "image"; required once the history carries an image.
+    vision: Option<bool>,
     reasoning: bool,
     system: String,
     messages: Vec<Message>,
@@ -76,7 +79,7 @@ enum Message {
     ToolResult {
         id: String,
         name: String,
-        text: String,
+        content: Vec<InputContent>,
         is_error: bool,
     },
 }
@@ -104,16 +107,10 @@ impl TryFrom<RawMessage> for Message {
                 else {
                     return Err("tool result needs toolCallId, toolName and isError".into());
                 };
-                let blocks: Vec<Block> = serde_json::from_str(content).map_err(json)?;
-                let text = blocks
-                    .iter()
-                    .map(Block::text)
-                    .collect::<Vec<_>>()
-                    .join("\n");
                 Ok(Self::ToolResult {
                     id,
                     name,
-                    text,
+                    content: serde_json::from_str(content).map_err(json)?,
                     is_error,
                 })
             }
@@ -125,18 +122,20 @@ impl TryFrom<RawMessage> for Message {
 #[serde(untagged)]
 enum UserContent {
     String(String),
-    Blocks(Vec<Block>),
+    Blocks(Vec<InputContent>),
 }
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
-enum Block {
-    Text { text: String },
-}
-impl Block {
-    fn text(&self) -> &str {
-        match self {
-            Self::Text { text } => text,
-        }
+impl Message {
+    fn has_images(&self) -> bool {
+        let blocks = match self {
+            Self::User(UserContent::Blocks(blocks))
+            | Self::ToolResult {
+                content: blocks, ..
+            } => blocks,
+            _ => return false,
+        };
+        blocks
+            .iter()
+            .any(|b| matches!(b, InputContent::Image { .. }))
     }
 }
 #[derive(Deserialize)]
@@ -267,6 +266,29 @@ enum Part<'a> {
         #[serde(rename = "functionResponse")]
         response: Response<'a>,
     },
+    /// The SDK rebuilds top-level parts, so `data` comes first here.
+    Inline {
+        #[serde(rename = "inlineData")]
+        inline: Inline<'a>,
+    },
+}
+#[derive(Serialize)]
+struct Inline<'a> {
+    data: &'a str,
+    #[serde(rename = "mimeType")]
+    mime_type: &'a str,
+}
+/// Parts nested in a function response pass through the SDK untouched (google-shared.ts order).
+#[derive(Serialize)]
+struct NestedPart<'a> {
+    #[serde(rename = "inlineData")]
+    inline: NestedInline<'a>,
+}
+#[derive(Serialize)]
+struct NestedInline<'a> {
+    #[serde(rename = "mimeType")]
+    mime_type: &'a str,
+    data: &'a str,
 }
 impl<'a> Part<'a> {
     fn text(text: &'a str) -> Self {
@@ -288,14 +310,16 @@ struct Call<'a> {
 struct Response<'a> {
     name: &'a str,
     response: Outcome<'a>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    parts: Vec<NestedPart<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<Cow<'a, str>>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Outcome<'a> {
-    Output(&'a str),
-    Error(&'a str),
+    Output(Cow<'a, str>),
+    Error(Cow<'a, str>),
 }
 #[derive(Serialize)]
 struct Content<'a> {
@@ -373,7 +397,8 @@ enum Turn<'a> {
     Result {
         id: Cow<'a, str>,
         name: &'a str,
-        text: &'a str,
+        /// None is the synthetic "No result provided" for an unanswered call.
+        content: Option<&'a [InputContent]>,
         is_error: bool,
     },
 }
@@ -441,7 +466,7 @@ fn repair<'a>(messages: &'a [Message], target: &Target<'_>) -> Result<Vec<Turn<'
                 out.push(Turn::Result {
                     id,
                     name,
-                    text: "No result provided",
+                    content: None,
                     is_error: true,
                 });
             }
@@ -484,7 +509,7 @@ fn repair<'a>(messages: &'a [Message], target: &Target<'_>) -> Result<Vec<Turn<'
             Message::ToolResult {
                 id,
                 name,
-                text,
+                content,
                 is_error,
             } => {
                 let id = if renamed.contains(id.as_str()) {
@@ -499,7 +524,7 @@ fn repair<'a>(messages: &'a [Message], target: &Target<'_>) -> Result<Vec<Turn<'
                 out.push(Turn::Result {
                     id,
                     name,
-                    text,
+                    content: Some(content),
                     is_error: *is_error,
                 });
             }
@@ -568,15 +593,100 @@ fn model_part<'a>(block: &'a AssistantBlock, same: bool, target: &Target<'_>) ->
     }
 }
 
-fn contents<'a>(messages: &'a [Message], target: &Target<'_>) -> Result<Vec<Content<'a>>, String> {
+/// google-shared.ts getGeminiMajorVersion >= 3, or any model that is not Gemini.
+fn multimodal_response(model: &str) -> bool {
+    let lower = model.to_ascii_lowercase();
+    let Some(rest) = lower.strip_prefix("gemini-") else {
+        return true;
+    };
+    let rest = rest.strip_prefix("live-").unwrap_or(rest);
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 {
+        return true;
+    }
+    let major = rest[..digits].trim_start_matches('0');
+    major.len() > 1 || major.parse::<u8>().is_ok_and(|n| n >= 3)
+}
+
+/// `(data, mimeType)` of one image block.
+type Image<'a> = (&'a str, &'a str);
+
+fn inline(block: &InputContent) -> Option<Image<'_>> {
+    match block {
+        InputContent::Image { data, mime_type } => Some((data, mime_type)),
+        InputContent::Text { .. } => None,
+    }
+}
+
+fn check_len(blocks: &[InputContent]) -> Result<(), String> {
+    if blocks.len() > 4096 {
+        return Err("history content exceeds 4096 blocks".into());
+    }
+    Ok(())
+}
+
+fn user_parts<'a>(blocks: &'a [InputContent], vision: bool) -> Result<Vec<Part<'a>>, String> {
+    if !vision {
+        return Ok(texts(blocks, USER_IMAGE)?
+            .into_iter()
+            .map(Part::text)
+            .collect());
+    }
+    check_len(blocks)?;
+    Ok(blocks
+        .iter()
+        .map(|block| match block {
+            InputContent::Text { text } => Part::text(text),
+            InputContent::Image { data, mime_type } => Part::Inline {
+                inline: Inline { data, mime_type },
+            },
+        })
+        .collect())
+}
+
+/// The response text and the images google-shared.ts attaches to one tool result.
+fn result_body<'a>(
+    content: Option<&'a [InputContent]>,
+    vision: bool,
+) -> Result<(Cow<'a, str>, Vec<Image<'a>>), String> {
+    let Some(blocks) = content else {
+        return Ok((Cow::Borrowed("No result provided"), Vec::new()));
+    };
+    if !vision {
+        return Ok((
+            Cow::Owned(texts(blocks, TOOL_IMAGE)?.join("\n")),
+            Vec::new(),
+        ));
+    }
+    check_len(blocks)?;
+    let text = blocks
+        .iter()
+        .filter_map(|b| match b {
+            InputContent::Text { text } => Some(text.as_str()),
+            InputContent::Image { .. } => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let images: Vec<_> = blocks.iter().filter_map(inline).collect();
+    let text = if text.is_empty() && !images.is_empty() {
+        Cow::Borrowed("(see attached image)")
+    } else {
+        Cow::Owned(text)
+    };
+    Ok((text, images))
+}
+
+fn contents<'a>(
+    messages: &'a [Message],
+    target: &Target<'_>,
+    vision: bool,
+) -> Result<Vec<Content<'a>>, String> {
     let mut out: Vec<Content<'a>> = Vec::new();
+    let nested = multimodal_response(target.model);
     for turn in repair(messages, target)? {
         let (parts, role): (Vec<Part<'a>>, _) = match turn {
             Turn::User(UserContent::String(text)) => (vec![Part::text(text)], "user"),
-            Turn::User(UserContent::Blocks(blocks)) => (
-                blocks.iter().map(|b| Part::text(b.text())).collect(),
-                "user",
-            ),
+            Turn::User(UserContent::Blocks(blocks)) => (user_parts(blocks, vision)?, "user"),
             Turn::Model { blocks, same } => (
                 blocks
                     .iter()
@@ -587,9 +697,10 @@ fn contents<'a>(messages: &'a [Message], target: &Target<'_>) -> Result<Vec<Cont
             Turn::Result {
                 id,
                 name,
-                text,
+                content,
                 is_error,
             } => {
+                let (text, images) = result_body(content, vision)?;
                 let part = Part::Response {
                     response: Response {
                         name,
@@ -598,17 +709,41 @@ fn contents<'a>(messages: &'a [Message], target: &Target<'_>) -> Result<Vec<Cont
                         } else {
                             Outcome::Output(text)
                         },
+                        parts: if nested {
+                            images
+                                .iter()
+                                .map(|&(data, mime_type)| NestedPart {
+                                    inline: NestedInline { mime_type, data },
+                                })
+                                .collect()
+                        } else {
+                            Vec::new()
+                        },
                         id: target.with_id.then_some(id),
                     },
                 };
                 // Consecutive function responses share one user turn.
-                if let Some(last) = out.last_mut().filter(|c| {
+                match out.last_mut().filter(|c| {
                     c.role == "user" && c.parts.iter().any(|p| matches!(p, Part::Response { .. }))
                 }) {
-                    last.parts.push(part);
-                    continue;
+                    Some(last) => last.parts.push(part),
+                    None => out.push(Content {
+                        parts: vec![part],
+                        role: "user",
+                    }),
                 }
-                (vec![part], "user")
+                // Gemini < 3 takes the images in a separate user turn after the response.
+                if !nested && !images.is_empty() {
+                    let mut parts = vec![Part::text("Tool result image:")];
+                    parts.extend(images.into_iter().map(|(data, mime_type)| Part::Inline {
+                        inline: Inline { data, mime_type },
+                    }));
+                    out.push(Content {
+                        parts,
+                        role: "user",
+                    });
+                }
+                continue;
             }
         };
         if !parts.is_empty() {
@@ -718,6 +853,14 @@ pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
         })
         .into_iter()
         .collect();
+    // Like the other providers, an image never reaches a model whose vision is unknown.
+    let vision = match input.vision {
+        Some(vision) => vision,
+        None if input.messages.iter().any(Message::has_images) => {
+            return Err("history with images needs vision".into());
+        }
+        None => true,
+    };
     let body = Body {
         contents: contents(
             &input.messages,
@@ -726,6 +869,7 @@ pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
                 model,
                 with_id: requires_tool_call_id(model),
             },
+            vision,
         )?,
         system_instruction: (!input.system.is_empty()).then(|| Content {
             parts: vec![Part::text(&input.system)],
