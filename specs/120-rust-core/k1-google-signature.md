@@ -33,8 +33,7 @@ Recorded surface:
 ## Rust
 
 `Input` takes an optional target `provider`; assistant messages take optional
-`provider`/`model` (absent = the target's). Assistant `api` is not an input field,
-so it is always the target's. An assistant `provider` without an input `provider`
+`provider`/`model`/`api` (absent = the target's). An assistant `provider` without an input `provider`
 is refused instead of guessed. `RawBlock` accepts each signature field only on its
 own block type; cross-type fields are refused.
 
@@ -47,8 +46,24 @@ own block type; cross-type fields are refused.
 | GREEN `--test google_signature` / `google_tools` / `google` | 25 cases each, refusals pass |
 | Hand mutants (length check, cross keeps signature, cross `thought`, no ids) | all 4 fail |
 | `node scripts/check-native.mjs` | exit 0 |
+| `cargo test` (all targets) after the `api` unit | 34 ok, 0 failed |
+
+## Assistant `api` mismatch
+
+`scripts/fixtures/google-api-mismatch-recorder.ts`, 5 cases recorded before the Rust
+change (a new recorder, so the 25-case signature corpus and its source hash stay
+fixed). SHA-256 of `google-api-mismatch.json`: `31baba17888d7bf794848a18aba6d707c2003ddac4f03b401e3e5c4290b08f30`.
+An assistant `api` other than `google-generative-ai` makes the turn cross-model in
+`transformMessages`: signatures dropped, thinking turned into text, redacted and
+empty-but-signed blocks removed, `claude-` ids normalized. An explicit
+`google-generative-ai` stays same-model. `api` on user/tool-result turns is refused.
+RED: refused unknown `api`. GREEN 5/5. Mutants (ignore `api`, any `api` = cross,
+`api` allowed on tool results) all fail.
+
+Note: `record-google-fixtures.mjs` never rewrites an existing oracle; delete the
+fixture before re-recording a changed scenario set.
 
 ## Open
 
-Assistant `api` mismatch, images in results, multimodal function responses, the SSE
+Images in results, multimodal function responses, the SSE
 response parser, Vertex and live transport.

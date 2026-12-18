@@ -105,6 +105,13 @@ fn unsupported_inputs_fail_without_partial_output() {
             ),
         ),
         (
+            "api on tool result",
+            variant(
+                "messages",
+                json!([{"role":"toolResult","toolCallId":"c","toolName":"r","content":[],"isError":false,"api":"x"}]),
+            ),
+        ),
+        (
             "assistant provider without input provider",
             variant(
                 "messages",

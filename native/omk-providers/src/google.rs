@@ -1,8 +1,7 @@
 //! Bounded port of packages/ai/src/providers/google.ts buildParams and the text-only part of
 //! google-shared.ts convertMessages with the transform-messages.ts tool-result repair (MIT; root
 //! LICENSE/NOTICE). Request bytes only: no client, response parser, images or Vertex. Thinking
-//! replay, thought signatures and cross-model id normalization follow transform-messages.ts;
-//! assistant `api` is not an input field, so it is always the target's.
+//! replay, thought signatures and cross-model id normalization follow transform-messages.ts.
 use crate::{
     openai_completions::endpoint,
     request::{Tool, compact_raw},
@@ -39,6 +38,7 @@ struct RawMessage {
     stop_reason: Option<Finish>,
     provider: Option<String>,
     model: Option<String>,
+    api: Option<String>,
     tool_call_id: Option<String>,
     tool_name: Option<String>,
     is_error: Option<bool>,
@@ -70,6 +70,8 @@ enum Message {
         /// Absent means the target's own provider/model.
         provider: Option<String>,
         model: Option<String>,
+        /// Whether the turn came from this provider's own API (absent counts as yes).
+        same_api: bool,
     },
     ToolResult {
         id: String,
@@ -84,7 +86,7 @@ impl TryFrom<RawMessage> for Message {
         let content = m.content.get();
         let json = |e: serde_json::Error| e.to_string();
         let tool_fields = m.tool_call_id.is_some() || m.tool_name.is_some() || m.is_error.is_some();
-        let origin = m.provider.is_some() || m.model.is_some();
+        let origin = m.provider.is_some() || m.model.is_some() || m.api.is_some();
         match m.role {
             Role::User if m.stop_reason.is_none() && !tool_fields && !origin => {
                 Ok(Self::User(serde_json::from_str(content).map_err(json)?))
@@ -94,6 +96,7 @@ impl TryFrom<RawMessage> for Message {
                 dropped: matches!(m.stop_reason, Some(Finish::Error | Finish::Aborted)),
                 provider: m.provider,
                 model: m.model,
+                same_api: m.api.is_none_or(|api| api == API),
             }),
             Role::ToolResult if m.stop_reason.is_none() && !origin => {
                 let (Some(id), Some(name), Some(is_error)) =
@@ -375,6 +378,9 @@ enum Turn<'a> {
     },
 }
 
+/// The `api` the Node provider stamps on its own assistant turns (google.ts).
+const API: &str = "google-generative-ai";
+
 /// Who the history is being replayed to.
 struct Target<'a> {
     provider: Option<&'a str>,
@@ -449,8 +455,9 @@ fn repair<'a>(messages: &'a [Message], target: &Target<'_>) -> Result<Vec<Turn<'
                 dropped,
                 provider,
                 model,
+                same_api,
             } => {
-                let same = target.same(provider.as_deref(), model.as_deref())?;
+                let same = *same_api && target.same(provider.as_deref(), model.as_deref())?;
                 // The id map is filled before errored turns are dropped.
                 for block in blocks {
                     if let AssistantBlock::Call { id, .. } = block
