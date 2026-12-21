@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.1.5] - 2026-12-21
+
+### Fixed
+
+- Kept Anthropic settled-turn user-text block bytes stable for prompt cache hits (#628).
+
 ## [3.1.4] - 2026-12-17
 
 ### Added

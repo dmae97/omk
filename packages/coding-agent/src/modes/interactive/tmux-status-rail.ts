@@ -21,6 +21,7 @@ export class TmuxStatusRail {
 	private startedAt = 0;
 	private previousFrame = "";
 	private lastResizeAttemptColumns: number | undefined;
+	private columnsBeforeSplit: number | undefined;
 
 	constructor(render: (columns: number, rows: number) => string[], options: RailOptions) {
 		this.render = render;
@@ -45,6 +46,7 @@ export class TmuxStatusRail {
 		if (this.active) return true;
 		if (process.stdout.columns && process.stdout.columns < 114) return false;
 		try {
+			const columnsBeforeSplit = process.stdout.columns;
 			this.directory = mkdtempSync(join(tmpdir(), "omk-status-rail-"));
 			const suffix = import.meta.url.endsWith(".ts") ? ".ts" : ".js";
 			const viewer = fileURLToPath(new URL(`./status-pane-viewer${suffix}`, import.meta.url));
@@ -70,6 +72,7 @@ export class TmuxStatusRail {
 			]).trim();
 			if (!/^%\d+$/.test(pane) || pane === this.options.pane) throw new Error("Invalid status pane");
 			this.pane = pane;
+			this.columnsBeforeSplit = columnsBeforeSplit;
 			this.startedAt = performance.now();
 			this.publish();
 			if (!this.active) return false;
@@ -126,6 +129,29 @@ export class TmuxStatusRail {
 		}
 	}
 
+	async waitForInitialResize(timeoutMs = 150): Promise<void> {
+		if (
+			!this.active ||
+			!process.stdout.isTTY ||
+			this.columnsBeforeSplit === undefined ||
+			process.stdout.columns !== this.columnsBeforeSplit
+		) {
+			return;
+		}
+		await new Promise<void>((resolve) => {
+			const onResize = () => {
+				clearTimeout(timer);
+				resolve();
+			};
+			const timer = setTimeout(() => {
+				process.stdout.removeListener("resize", onResize);
+				resolve();
+			}, timeoutMs);
+			timer.unref();
+			process.stdout.once("resize", onResize);
+		});
+	}
+
 	stop(): void {
 		if (this.timer) clearInterval(this.timer);
 		this.timer = undefined;
@@ -142,6 +168,7 @@ export class TmuxStatusRail {
 		this.directory = undefined;
 		this.previousFrame = "";
 		this.lastResizeAttemptColumns = undefined;
+		this.columnsBeforeSplit = undefined;
 		if (pane) this.options.onClose?.();
 	}
 
