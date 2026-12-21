@@ -35,6 +35,14 @@ function formatNotification(note: SubagentNotification): string {
 	].join("\n");
 }
 
+function formatKilled(mgr: SubagentManager, killed: readonly string[]): string {
+	const kept = killed.flatMap((id) => mgr.get(id)?.keptWorkspace ?? []);
+	return [
+		`Killed ${killed.length} subagent(s): ${killed.join(", ") || "none"}.`,
+		...kept.map((path) => `Kept ${path}: it holds uncommitted files or unmerged commits.`),
+	].join("\n");
+}
+
 export function createNativeSubagentsExtension(options: NativeSubagentsExtensionOptions = {}) {
 	return function nativeSubagentsExtension(omk: ExtensionAPI): void {
 		if (!isNativeSubagentsEnabled(options.env)) return;
@@ -201,9 +209,7 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 				if (params.action === "kill_all") {
 					const killed = await mgr.killAll();
 					return {
-						content: [
-							{ type: "text", text: `Killed ${killed.length} subagent(s): ${killed.join(", ") || "none"}.` },
-						],
+						content: [{ type: "text", text: formatKilled(mgr, killed) }],
 						details: { killed },
 					};
 				}
@@ -213,9 +219,7 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 				}
 				const killed = await mgr.kill(ids);
 				return {
-					content: [
-						{ type: "text", text: `Killed ${killed.length} subagent(s): ${killed.join(", ") || "none"}.` },
-					],
+					content: [{ type: "text", text: formatKilled(mgr, killed) }],
 					details: { killed },
 				};
 			},

@@ -6,7 +6,6 @@
  */
 
 import { execFile } from "node:child_process";
-import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -61,19 +60,29 @@ export async function prepareSubagentWorkspace(
 	return { mode: "branch", cwd: worktreeDir, ephemeral: true, branchName, parentCwd };
 }
 
-/** Tear down an ephemeral `share` or `branch` worktree without touching `parentCwd` or preserved logs. */
+/** True when removing the worktree would lose files or commits that no other ref holds. */
+async function holdsUnsavedWork(handle: SubagentWorkspaceHandle, git: GitCommandRunner): Promise<boolean> {
+	if ((await git(["status", "--porcelain"], handle.cwd)).stdout.trim()) return true;
+	const ownBranch = handle.branchName ? [`--exclude=${handle.branchName}`] : [];
+	const refs = ["--not", ...ownBranch, "--branches", "--remotes", "--tags"];
+	return (await git(["rev-list", "--max-count=1", "HEAD", ...refs], handle.cwd)).stdout.trim() !== "";
+}
+
+/**
+ * Remove an ephemeral worktree and its branch. Returns false and leaves both in place when they
+ * hold unsaved work, or when git cannot tell.
+ */
 export async function cleanupSubagentWorkspace(
 	handle: SubagentWorkspaceHandle,
 	git: GitCommandRunner = defaultGitRunner,
-): Promise<void> {
-	if (!handle.ephemeral) return;
+): Promise<boolean> {
+	if (!handle.ephemeral) return true;
 	try {
-		await git(["worktree", "remove", "--force", handle.cwd], handle.parentCwd);
+		if (await holdsUnsavedWork(handle, git)) return false;
+		await git(["worktree", "remove", handle.cwd], handle.parentCwd);
 	} catch {
-		await rm(handle.cwd, { recursive: true, force: true }).catch(() => {});
-		await git(["worktree", "prune"], handle.parentCwd).catch(() => {});
+		return false;
 	}
-	if (handle.branchName) {
-		await git(["branch", "-D", handle.branchName], handle.parentCwd).catch(() => {});
-	}
+	if (handle.branchName) await git(["branch", "-D", handle.branchName], handle.parentCwd).catch(() => {});
+	return true;
 }

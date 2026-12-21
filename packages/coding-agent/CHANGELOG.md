@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Killing a native subagent no longer deletes its `share` or `branch` worktree while it holds uncommitted files or commits that no other ref has. The kill result names the worktree it kept.
+
 ### Removed
 
 - Removed internal modules that nothing called: the lane isolation planner, package gallery, run usage ledger, computer-use MCP presets and verified-cost metric, plus the operation-trace and effect-journal modules in `omk-agent-core`.

@@ -14,6 +14,8 @@ import type {
 const TYPE_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 
 export interface ManagedSubagentRecord {
+	/** Worktree left on disk by kill because it holds unsaved work. */
+	keptWorkspace?: string;
 	readonly id: string;
 	readonly spec: SubagentTypeSpec;
 	readonly role: string;
@@ -54,6 +56,7 @@ export function buildSubagentSnapshot(record: ManagedSubagentRecord): SubagentIn
 		turns: record.turns,
 		...(record.lastMessagePreview ? { lastMessagePreview: record.lastMessagePreview } : {}),
 		...(record.error ? { error: record.error } : {}),
+		...(record.keptWorkspace ? { keptWorkspace: record.keptWorkspace } : {}),
 		...(record.loopGuardStop ? { loopGuardStop: record.loopGuardStop } : {}),
 		createdAt: record.createdAt,
 		updatedAt: record.updatedAt,
