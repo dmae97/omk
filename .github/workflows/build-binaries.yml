@@ -207,12 +207,9 @@ jobs:
     environment: npm-publish
     permissions:
       contents: read
-      # No id-token: with it set, npm attempts an OIDC trusted-publisher
-      # exchange first and a failed exchange clobbers NODE_AUTH_TOKEN auth
-      # (npm/cli#8730), surfacing as E404 on publish. Until trusted publishing
-      # is registered for all seven packages, authenticate with the token only.
-      # This also turns provenance off, matching 0.98.0, which shipped without
-      # an attestation.
+      # npm provenance needs the id-token. npm also tries an OIDC trusted-publisher
+      # exchange with it; the pinned npm keeps NODE_AUTH_TOKEN when that fails.
+      id-token: write
     env:
       COREPACK_HOME: /tmp/omk-corepack
       RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
