@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,18 @@ type RailOptions = {
 	runTmux?: (args: string[]) => string;
 	onClose?: () => void;
 };
+
+// publish() writes synchronously every second, so a busy disk under TMPDIR stalls the UI. Prefer tmpfs.
+function railRoot(): string {
+	const runtime = process.env.XDG_RUNTIME_DIR;
+	if (!runtime) return tmpdir();
+	try {
+		accessSync(runtime, constants.W_OK | constants.X_OK);
+		return runtime;
+	} catch {
+		return tmpdir();
+	}
+}
 
 /** Owns only the pane it creates; failure leaves the in-process rail available. */
 export class TmuxStatusRail {
@@ -47,7 +59,7 @@ export class TmuxStatusRail {
 		if (process.stdout.columns && process.stdout.columns < 114) return false;
 		try {
 			const columnsBeforeSplit = process.stdout.columns;
-			this.directory = mkdtempSync(join(tmpdir(), "omk-status-rail-"));
+			this.directory = mkdtempSync(join(railRoot(), "omk-status-rail-"));
 			const suffix = import.meta.url.endsWith(".ts") ? ".ts" : ".js";
 			const viewer = fileURLToPath(new URL(`./status-pane-viewer${suffix}`, import.meta.url));
 			// Drop inspector/debug port flags so the viewer child does not collide on the parent's debug port.
