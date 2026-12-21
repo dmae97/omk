@@ -8,6 +8,13 @@ describe("mcpAttachDiagnostics", () => {
 		expect(mcpAttachDiagnostics([{ name: "playwright", state: "ready" }])).toEqual([]);
 	});
 
+	it("omits errorless idle servers while keeping idle errors visible", () => {
+		expect(mcpAttachDiagnostics([{ name: "adaptorch", state: "idle" }])).toEqual([]);
+		expect(mcpAttachDiagnostics([{ name: "broken", state: "idle", error: "boom" }])).toEqual([
+			{ type: "warning", message: 'MCP server "broken" idle: boom' },
+		]);
+	});
+
 	it("omits intentional disablement while preserving missing-key and package failures", () => {
 		// Given disabled servers alongside genuine startup failures.
 		const statuses = [

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TmuxStatusRail } from "../src/modes/interactive/tmux-status-rail.ts";
@@ -131,10 +132,14 @@ describe("tmux status rail ownership", () => {
 
 	it.skipIf(!hasTmux)("runs end-to-end inside a real isolated tmux server and cleans up on dispose", async () => {
 		const socket = `omk-rail-test-${process.pid}-${Date.now()}`;
+		const tmuxTmpDir = mkdtempSync(join(tmpdir(), "omk-tmux-rail-test-"));
+		chmodSync(tmuxTmpDir, 0o700);
+		const tmuxEnv = { ...process.env, TMUX_TMPDIR: tmuxTmpDir };
 		const tmux = (args: string[]) =>
 			execFileSync("tmux", ["-L", socket, ...args], {
 				encoding: "utf8",
 				timeout: 3000,
+				env: tmuxEnv,
 				stdio: ["ignore", "pipe", "pipe"],
 			});
 		try {
@@ -155,6 +160,44 @@ describe("tmux status rail ownership", () => {
 			} catch {
 				// Already closed.
 			}
+			rmSync(tmuxTmpDir, { recursive: true, force: true });
+		}
+	});
+
+	it("waits for initial resize after split, bounds timeout, and skips when inactive or already resized", async () => {
+		const origIsTTY = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+		const origColumns = Object.getOwnPropertyDescriptor(process.stdout, "columns");
+		const setStdout = (key: "isTTY" | "columns", value: boolean | number) => {
+			Object.defineProperty(process.stdout, key, { value, configurable: true, writable: true });
+		};
+		try {
+			setStdout("isTTY", true);
+			setStdout("columns", 160);
+			const rail = new TmuxStatusRail(() => ["Session"], { pane: "%7", runTmux: () => "%8" });
+			rails.push(rail);
+
+			await rail.waitForInitialResize(50);
+
+			expect(rail.start()).toBe(true);
+			let resolvedOnEvent = false;
+			const waitEvent = rail.waitForInitialResize(200).then(() => {
+				resolvedOnEvent = true;
+			});
+			expect(resolvedOnEvent).toBe(false);
+			setStdout("columns", 119);
+			process.stdout.emit("resize");
+			await waitEvent;
+			expect(resolvedOnEvent).toBe(true);
+
+			await rail.waitForInitialResize(50);
+
+			setStdout("columns", 160);
+			const listenersBefore = process.stdout.listenerCount("resize");
+			await rail.waitForInitialResize(20);
+			expect(process.stdout.listenerCount("resize")).toBe(listenersBefore);
+		} finally {
+			if (origIsTTY) Object.defineProperty(process.stdout, "isTTY", origIsTTY);
+			if (origColumns) Object.defineProperty(process.stdout, "columns", origColumns);
 		}
 	});
 });

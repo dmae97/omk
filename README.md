@@ -150,7 +150,7 @@ See the [evaluation criteria](packages/coding-agent/docs/metrics.md).
 - [Documentation](packages/coding-agent/docs/index.md) · [Runtime architecture](packages/coding-agent/docs/runtime-architecture.md) · [Pareto harness algorithms](packages/coding-agent/docs/pareto-harness.md) · [Harness v3.2 / v3.3 safeguards](packages/coding-agent/docs/harness-v33.md) · [npm package](https://www.npmjs.com/package/open-multi-agent-kit)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Notices](NOTICE) · [Discord](https://discord.gg/zgCX5uRy4)
 - [AdaptOrch](https://adaptorch.com/) sponsors OMK. Its [integration](packages/coding-agent/docs/omk-adaptorch.md) is optional and off by default.
-- [Release notes for v3.1.4](.github/RELEASE_NOTES_v3.1.4.md)
+- [Release notes for v3.1.5](.github/RELEASE_NOTES_v3.1.5.md)
 
 ### Repository understanding
 
@@ -158,6 +158,22 @@ Optional OpenWiki retrieval uses [context budget settings](packages/coding-agent
 Generated pages are advisory. Check claims against the current source and tests.
 
 <!-- releases:start -->
+
+## Release v3.1.5
+
+### Added
+
+- Added native Rust `omk-harness` tool-result interceptor (#630) and `omk-verify` lock snapshot and AST audit gate (#632), with Anthropic user-text block-form parity in `omk-providers` (#628) and committed `Cargo.lock` enforcement banning system-library crates.
+
+### Fixed
+
+- Suppressed errorless `idle` MCP server startup warnings in `cli/mcp-attach.ts` while preserving warnings for `idle` entries carrying an error.
+- Waited for tmux post-split terminal resize (`TmuxStatusRail.waitForInitialResize`) before initial TUI render in `modes/interactive/interactive-mode.ts` to avoid 160-column first-frame border wraps in tmux scrollback, and isolated `TMUX_TMPDIR` in `test/tmux-status-rail.test.ts`.
+- Pinned protected sandbox ancestors against rename-away (#629).
+- Failed bash executions when the git control area changes (#631).
+- Updated three production dependencies to patched versions to clear npm audit findings (#627).
+
+Release notes live in [RELEASE_NOTES_v3.1.5.md](.github/RELEASE_NOTES_v3.1.5.md).
 
 ## Release v3.1.4
 
@@ -200,24 +216,6 @@ Release notes live in [RELEASE_NOTES_v3.1.4.md](.github/RELEASE_NOTES_v3.1.4.md)
 - Hardened `wpl-pre-tool-guard-extension.ts`, `l1-after-edit-trigger.ts`, `independent-critic.ts`, `verified-memory-admission.ts`, `rust-hotpath-bridge.ts`, and `system-prompt-cache-boundary.ts` against bash redirection bypasses/false positives, workspace/symlink escapes before `.slice(0, 3)` and test lookup, critic `error`/`aborted` stop bypasses, `-`-terminated Google API keys, sub-ms TTL truncation, and UTF-16 surrogate-splitting cache boundaries.
 
 Release notes live in [RELEASE_NOTES_v3.1.3.md](.github/RELEASE_NOTES_v3.1.3.md).
-
-## Release v3.1.2
-
-### Added
-
-- Opt-in Pareto harness bundle (`OMK_PARETO_HARNESS=1` and 9 individual flags, default off so G0 flag-off sessions stay byte-identical), expanding all 10 active entries in `omk doctor harness` (`docs/pareto-harness.md`).
-- Model-family tool morphing (`OMK_TOOL_MORPHING`) and bounded `<= 1,800`-token cross-provider handoff (`OMK_CROSS_PROVIDER_HANDOFF`) wired through `SessionTurnAdmission.fitTools` and `AgentSession.setModel` (`core/tool-morphing/`, `pareto-session-bridge.ts`).
-- Deterministic Stall-Entropy auto-escalation controller and extension (`OMK_AUTO_ESCALATION`, `core/harness-loop/`) tracking `EditThrashIndex`, `VerifyStallCount`, and `PatchParseFailureStreak` with immediate de-escalation on signature change or passing verification.
-- Zero-config `/goal verify --auto` inference, 2-stage reverse-import verification (`OMK_GOAL_VERIFY_TWO_STAGE`, `<= 15 s` Stage-1 with `status: "timeout"` classification), and zero-dependency multi-language AST Anti-Reward-Hacking auditing (`OMK_GOAL_AST_AUDIT`) wired into `GoalAcceptance.check` (`core/goal-verify/`).
-- Core-4 lazy tool schema prefix (`OMK_CORE4_LAZY_SCHEMA`, `< 1,200` tokens with `AGENTS.md` preserved in dynamic tail) and 4-tier observation compaction (`OMK_TIERED_COMPACTION`, atomic per-UID `0600` `TIER_3_BULK_STDOUT` spilling wired into `bash.ts` `OutputAccumulator`).
-- Coupling-density parallel write gate (`OMK_COUPLING_GATE`, $\rho \ge 0.25$ sequential downgrade using session `cwd`) and Best-of-2 cross-family worktree racing (`OMK_WORKTREE_RACE`, dirty-state mirroring and full losing-lane PGID cleanup).
-- Optional `omk-tui-ide` plugin boundary (`OMK_TUI_IDE_PLUGIN=0` / `OMK_MINIMAL_CLI=1`) disabling Ctrl+B sidebar and progress-diagram overlays while keeping `/todos` and `Alt+T` active via `createLeanTodosOnlyController`, plus reproducible HarnessTax/Pareto benchmark CLI (`scripts/bench/harnesstax-pareto.mjs`) and owner-gated legacy npm deprecation script (`scripts/deprecate-legacy-npm.sh`).
-
-### Changed
-
-- Root `README.md` restores a centered hero header, top badge bar with the `badges`-branch npm downloads indicator, and centered verify-first demo alongside the scoped Linux sandbox probe diagnostics (#619).
-
-Release notes live in [RELEASE_NOTES_v3.1.2.md](.github/RELEASE_NOTES_v3.1.2.md).
 
 <!-- releases:end -->
 

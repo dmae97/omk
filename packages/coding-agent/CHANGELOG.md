@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.1.5] - 2026-12-21
+
+### Added
+
+- Added native Rust `omk-harness` tool-result interceptor (#630) and `omk-verify` lock snapshot and AST audit gate (#632), with Anthropic user-text block-form parity in `omk-providers` (#628) and committed `Cargo.lock` enforcement banning system-library crates.
+
+### Fixed
+
+- Suppressed errorless `idle` MCP server startup warnings in `cli/mcp-attach.ts` while preserving warnings for `idle` entries carrying an error.
+- Waited for tmux post-split terminal resize (`TmuxStatusRail.waitForInitialResize`) before initial TUI render in `modes/interactive/interactive-mode.ts` to avoid 160-column first-frame border wraps in tmux scrollback, and isolated `TMUX_TMPDIR` in `test/tmux-status-rail.test.ts`.
+- Pinned protected sandbox ancestors against rename-away (#629).
+- Failed bash executions when the git control area changes (#631).
+- Updated three production dependencies to patched versions to clear npm audit findings (#627).
+
 ## [3.1.4] - 2026-12-17
 
 ### Added

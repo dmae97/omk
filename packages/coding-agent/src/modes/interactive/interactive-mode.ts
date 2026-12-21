@@ -932,6 +932,7 @@ export class InteractiveMode {
 		this.setupEditorSubmitHandler();
 
 		// Start the UI before initializing extensions so session_start handlers can use interactive dialogs
+		await this.tmuxStatusRail?.waitForInitialResize();
 		this.ui.start();
 		this.isInitialized = true;
 

@@ -51,7 +51,11 @@ export function mcpAttachDiagnostics(
 	statuses: readonly McpAttachStatus[],
 ): Array<{ type: "warning"; message: string }> {
 	return statuses.flatMap((status) => {
-		if (status.state === "ready" || (status.state === "failed" && status.error === "disabled by configuration")) {
+		if (
+			status.state === "ready" ||
+			(status.state === "idle" && !status.error) ||
+			(status.state === "failed" && status.error === "disabled by configuration")
+		) {
 			return [];
 		}
 		const reason = status.error ? `: ${status.error}` : "";
