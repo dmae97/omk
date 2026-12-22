@@ -22,6 +22,7 @@
 - With `OMK_TOOL_MORPHING=1` the system prompt describes the edit tool a request carries (`apply_patch` or `str_replace`) instead of telling the model to call `edit`.
 - A model switch during a run, such as a quota failover, keeps the rules that extensions added to the system prompt, including the finish discipline for destructive changes.
 - A turn that a message starts, such as a subagent report, keeps the skill choice of the first prompt. Before, the system prompt changed for that turn and changed back on the next one, and the provider billed the whole conversation again both times.
+- A tool that an extension activates twice is sent once.
 
 ### Removed
 

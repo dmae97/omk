@@ -103,4 +103,11 @@ describe("system prompt on extension follow-up runs", () => {
 		expect(systemPrompts[1]).toBe(systemPrompts[0]);
 		expect(systemPrompts[2]).toBe(systemPrompts[0]);
 	});
+
+	it("activates a tool once when a caller names it twice", async () => {
+		const harness = await createHarness();
+		harnesses.push(harness);
+		harness.session.setActiveToolsByName(["read", "bash", "read"]);
+		expect(harness.session.getActiveToolNames()).toEqual(["read", "bash"]);
+	});
 });

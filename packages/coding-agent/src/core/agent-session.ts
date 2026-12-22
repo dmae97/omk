@@ -1836,7 +1836,7 @@ export class AgentSession {
 			);
 		}
 
-		const desiredToolNames = lockedToolNames ? [...lockedToolNames] : toolNames;
+		const desiredToolNames = lockedToolNames ?? new Set(toolNames);
 		const tools: AgentTool[] = [];
 		const validToolNames: string[] = [];
 		for (const name of desiredToolNames) {
