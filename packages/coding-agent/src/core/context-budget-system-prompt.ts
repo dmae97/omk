@@ -91,11 +91,14 @@ export function renderSystemPromptBudgetedResources(
 	return { text: text ? `${text}\n${note}` : note, plan };
 }
 
+/**
+ * Only facts about the content. Anything about how the plan was found, such as a cache hit, differs between
+ * two renderings of the same prompt, and one changed byte makes the provider bill the whole conversation again.
+ */
 function renderEmptyBudgetNote(plan: PromptContextBudgetPlanV2): string {
 	return [
 		"<context_budget>",
 		`  <policy>${escapeXml(plan.policyVersion)}</policy>`,
-		`  <cache_decision plan_hit="${plan.observability.cache.planCache.hit ? "true" : "false"}" />`,
 		renderTokenOptimizerStatus(plan, "  "),
 		"</context_budget>",
 	].join("\n");
@@ -103,11 +106,7 @@ function renderEmptyBudgetNote(plan: PromptContextBudgetPlanV2): string {
 
 function renderBudgetNote(plan: PromptContextBudgetPlanV2, baseTokens: number): string {
 	const omitted = plan.omittedItemIds.length;
-	const { cache, counts, diagnosticReasons, tokens } = plan.observability;
-	const selectedCacheHits =
-		cache.representationCache.exactHits +
-		cache.representationCache.semanticHits +
-		cache.representationCache.pointerHits;
+	const { counts, diagnosticReasons, tokens } = plan.observability;
 	const renderedDiagnosticReasons =
 		diagnosticReasons.length === 0
 			? '    <diagnostic_reasons count="0" />'
@@ -128,7 +127,6 @@ function renderBudgetNote(plan: PromptContextBudgetPlanV2, baseTokens: number): 
 		"  <decision_observability>",
 		`    <counts selected="${formatObservableInteger(counts.selected)}" omitted="${formatObservableInteger(counts.omitted)}" pointer="${formatObservableInteger(counts.pointer)}" compressed="${formatObservableInteger(counts.compressed)}" full="${formatObservableInteger(counts.full)}" retrieval_fallbacks="${formatObservableInteger(counts.retrievalFallback)}" />`,
 		`    <tokens available="${formatObservableInteger(tokens.available)}" used="${formatObservableInteger(tokens.used)}" raw="${formatObservableInteger(tokens.raw)}" omitted="${formatObservableInteger(tokens.omitted)}" token_savings="${formatObservableInteger(tokens.tokenSavings)}" />`,
-		`    <cache_decision plan_hit="${cache.planCache.hit ? "true" : "false"}" selected_hits="${formatObservableInteger(selectedCacheHits)}" misses="${formatObservableInteger(cache.representationCache.misses)}" stale_rejects="${formatObservableInteger(cache.representationCache.staleRejects)}" negative_hits="${formatObservableInteger(cache.representationCache.negativeHits)}" writes="${formatObservableInteger(cache.representationCache.writes)}" />`,
 		renderedDiagnosticReasons,
 		renderTokenOptimizerStatus(plan, "    "),
 		"  </decision_observability>",

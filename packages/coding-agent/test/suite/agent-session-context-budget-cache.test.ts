@@ -1,5 +1,6 @@
 import { fauxAssistantMessage } from "omk-ai";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ContextBudgetCacheProviderV2 } from "../../src/core/context-budget-governor-v2.ts";
 import type { ResourceLoader } from "../../src/index.ts";
 import { createTestResourceLoader } from "../utilities.ts";
 import { createHarness, type Harness } from "./harness.ts";
@@ -9,8 +10,13 @@ const MAX_PROMPT_TOKENS_ENV = "OMK_CONTEXT_GOVERNOR_MAX_PROMPT_TOKENS";
 let previousContextGovernor: string | undefined;
 let previousMaxPromptTokens: string | undefined;
 
-function expectPlanCacheHit(prompt: string, expected: boolean): void {
-	expect(prompt).toContain(`<cache_decision plan_hit="${expected}"`);
+/** Plans this session has computed instead of taking them from its cache. */
+function countPlansWritten(harness: Harness): () => number {
+	const { _contextBudgetCacheProvider: provider } = harness.session as unknown as {
+		_contextBudgetCacheProvider: ContextBudgetCacheProviderV2;
+	};
+	const write = vi.spyOn(provider, "writePlan");
+	return () => write.mock.calls.length;
 }
 
 function rebuildSystemPrompt(harness: Harness): string {
@@ -34,14 +40,29 @@ describe("AgentSession context-budget cache", () => {
 
 	it("reuses the plan cache when rebuilding a system prompt in one session", async () => {
 		const harness = await createHarness();
-		const freshHarness = await createHarness();
 		try {
-			expectPlanCacheHit(harness.session.systemPrompt, false);
-			expectPlanCacheHit(rebuildSystemPrompt(harness), true);
-			expectPlanCacheHit(freshHarness.session.systemPrompt, false);
+			const plansWritten = countPlansWritten(harness);
+			rebuildSystemPrompt(harness);
+			expect(plansWritten()).toBe(0);
+			harness.session.setActiveToolsByName(["read"]);
+			expect(plansWritten()).toBe(1);
 		} finally {
 			harness.cleanup();
-			freshHarness.cleanup();
+		}
+	});
+
+	it("keeps the system prompt byte-identical when cached plans expire", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const harness = await createHarness();
+		try {
+			const first = harness.session.systemPrompt;
+			for (const minutes of [1, 5, 6, 11]) {
+				vi.setSystemTime(Date.now() + minutes * 60_000);
+				expect(rebuildSystemPrompt(harness), `after ${minutes} more minutes`).toBe(first);
+			}
+		} finally {
+			vi.useRealTimers();
+			harness.cleanup();
 		}
 	});
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryContextBudgetCacheProviderV2 } from "../src/core/context-budget-governor-v2.ts";
+import { renderSystemPromptBudgetedResources } from "../src/core/context-budget-system-prompt.ts";
 import type { Skill } from "../src/core/skills.ts";
 import type { SourceInfo } from "../src/core/source-info.ts";
 import { buildSystemPrompt } from "../src/core/system-prompt.ts";
@@ -48,7 +49,6 @@ describe("buildSystemPrompt context budget", () => {
 		});
 
 		expect(prompt).toContain("<context_budget>");
-		expect(prompt).toContain('<cache_decision plan_hit="false" />');
 		expect(prompt).toContain(
 			'<token_optimizer optimizer_id="legacy-token-optimizer" status="quarantined_compatibility" active="false" active_context_budget_optimizer="context-budget-v2" compatibility_only="true" />',
 		);
@@ -167,9 +167,6 @@ describe("buildSystemPrompt context budget", () => {
 			/<counts selected="\d+" omitted="\d+" pointer="\d+" compressed="\d+" full="\d+" retrieval_fallbacks="\d+" \/>/u,
 		);
 		expect(prompt).toMatch(/<tokens available="\d+" used="\d+" raw="\d+" omitted="\d+" token_savings="\d+" \/>/u);
-		expect(prompt).toMatch(
-			/<cache_decision plan_hit="false" selected_hits="\d+" misses="\d+" stale_rejects="\d+" negative_hits="\d+" writes="\d+" \/>/u,
-		);
 		expect(prompt).toContain("<diagnostic_reasons");
 		expect(prompt).toContain(
 			'<token_optimizer optimizer_id="legacy-token-optimizer" status="quarantined_compatibility" active="false" active_context_budget_optimizer="context-budget-v2" compatibility_only="true" />',
@@ -224,7 +221,7 @@ describe("buildSystemPrompt context budget", () => {
 		expect(prompt.indexOf("<runtime_trust_boundary>")).toBeLessThan(prompt.indexOf("<project_instructions"));
 	});
 
-	it("renders bounded cache decision observability without cached raw text", () => {
+	it("reports cache decisions on the plan and keeps them out of the prompt", () => {
 		const cacheProvider = createMemoryContextBudgetCacheProviderV2();
 		const budget = {
 			maxPromptTokens: 1700,
@@ -247,12 +244,24 @@ describe("buildSystemPrompt context budget", () => {
 			contextBudget: budget,
 		};
 
-		const first = buildSystemPrompt(input);
-		const second = buildSystemPrompt(input);
+		const render = () =>
+			renderSystemPromptBudgetedResources({
+				basePrompt: "base",
+				contextFiles: input.contextFiles,
+				skills: input.skills,
+				includeSkills: true,
+				options: budget,
+			});
+		const first = render();
+		const second = render();
 
-		expect(first).toMatch(/<cache_decision plan_hit="false" selected_hits="0" misses="\d+"/u);
-		expect(second).toMatch(/<cache_decision plan_hit="true" selected_hits="0" misses="0"/u);
-		expect(second).not.toContain("SECRET_CACHE_SURFACE_TEXT");
+		expect(first.plan.observability.cache.planCache.hit).toBe(false);
+		expect(first.plan.observability.cache.representationCache.misses).toBeGreaterThan(0);
+		expect(second.plan.observability.cache.planCache.hit).toBe(true);
+		expect(second.plan.observability.cache.representationCache.misses).toBe(0);
+		expect(second.text).toBe(first.text);
+		expect(second.text).not.toContain("SECRET_CACHE_SURFACE_TEXT");
+		expect(buildSystemPrompt(input)).toBe(buildSystemPrompt(input));
 	});
 
 	describe("instruction files", () => {
