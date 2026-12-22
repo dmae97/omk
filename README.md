@@ -150,7 +150,7 @@ See the [evaluation criteria](packages/coding-agent/docs/metrics.md).
 - [Documentation](packages/coding-agent/docs/index.md) · [Runtime architecture](packages/coding-agent/docs/runtime-architecture.md) · [Pareto harness algorithms](packages/coding-agent/docs/pareto-harness.md) · [Harness v3.2 / v3.3 safeguards](packages/coding-agent/docs/harness-v33.md) · [npm package](https://www.npmjs.com/package/open-multi-agent-kit)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Notices](NOTICE) · [Discord](https://discord.gg/zgCX5uRy4)
 - [AdaptOrch](https://adaptorch.com/) sponsors OMK. Its [integration](packages/coding-agent/docs/omk-adaptorch.md) is optional and off by default.
-- [Release notes for v3.1.5](.github/RELEASE_NOTES_v3.1.5.md)
+- [Release notes for v3.1.6](.github/RELEASE_NOTES_v3.1.6.md)
 
 ### Repository understanding
 
@@ -158,6 +158,19 @@ Optional OpenWiki retrieval uses [context budget settings](packages/coding-agent
 Generated pages are advisory. Check claims against the current source and tests.
 
 <!-- releases:start -->
+
+## Release v3.1.6
+
+### Fixed
+
+- With `OMK_NATIVE_SUBAGENTS=1`, the CLI now registers the session runner, so `invoke_subagent` can start a worker. Before, only the SDK entry point registered it.
+- Killing a native subagent no longer deletes its `share` or `branch` worktree while it holds uncommitted files or commits that no other ref has. The kill result names the worktree it kept.
+
+### Removed
+
+- Removed internal modules that nothing called: the lane isolation planner, package gallery, run usage ledger, computer-use MCP presets and verified-cost metric, plus the operation-trace and effect-journal modules in `omk-agent-core`.
+
+Release notes live in [RELEASE_NOTES_v3.1.6.md](.github/RELEASE_NOTES_v3.1.6.md).
 
 ## Release v3.1.5
 
@@ -195,27 +208,6 @@ Release notes live in [RELEASE_NOTES_v3.1.5.md](.github/RELEASE_NOTES_v3.1.5.md)
 - Fixed frozen argument mutation and in-queue enforcement checks in `core/tools/edit.ts` and `core/tools/write.ts`, and fixed extension runner isolation edge cases in `core/extensions/runner.ts`.
 
 Release notes live in [RELEASE_NOTES_v3.1.4.md](.github/RELEASE_NOTES_v3.1.4.md).
-
-## Release v3.1.3
-
-### Added
-
-- Opt-in Harness v3.2 / v3.3 safeguard and context bundle (`OMK_HARNESS_V32=1` and 6 individual flags, default off for G0 parity), expanding all 39 opt-in entries in `omk doctor harness` (`docs/harness-v33.md`).
-- Structural Symbol-Graph RepoMap with deterministic Personalized PageRank (`OMK_REPO_MAP`, `core/repo-map-pagerank.ts`, `core/repo-map-symbols.ts`, `core/repo-map-extension.ts`) ranking TS/JS, Python, Rust, and Go symbols seeded on active files and fitting `<= 1,500` tokens in the dynamic prompt tail while skipping symlinks and build directories.
-- Scoped Sub-Trajectory Context Folding (`OMK_CONTEXT_FOLDING`, `core/context-folding.ts`, `core/context-folding-extension.ts`) implementing a bounded branch/fold/abort state machine and `/fold` command (`MAX_FOLD_DEPTH=4`, `<= 400`-token SHA-256 receipts) that preserves `pinned`, `system`, and active error invariants.
-- Hash-Anchored Line Edit Verifier (`OMK_HASHLINE_EDIT`, `core/hashline-edit.ts`, `core/hashline-edit-extension.ts`) annotating `read` outputs with deterministic 4-hex-char content hashes (`L:hhhh|`) for atomic multi-hunk patching with bounded unique relocation (`+-12` lines), offset-locked range ends, EOL preservation, and fail-closed candidate diagnostics.
-- Local 40-task `omk eval` CLI (#621), L1 after-edit verification trigger (`OMK_L1_AFTER_EDIT`, #622), fresh-context 2-round independent `/goal` critic (`OMK_GOAL_CRITIC`, #622/#624), quote-aware WPL pre-tool guard (`OMK_WPL_TOOL_GUARD`, `wpl-scope-paths.ts`, #622/#623), verified-receipt memory admission with prompt-injection/credential defense (#622/#624), and `omk doctor` Rust hotpath bridge (#622/#624).
-
-### Changed
-
-- `tool-output-compactor.ts` adds extended ESC/backspace stripping, repeating ISO-8601 CI timestamp stripping on non-protected lines (preserving `ERROR`/`FAIL` timestamps, tables, and coverage rows), and multi-line progress-bar collapsing with strict non-inflation fallback.
-- Root `README.md` adds the fail-closed control-loop flow diagram, opt-in harness v3.2/v3.3 overview table, and full 8-package workspace matrix.
-
-### Fixed
-
-- Hardened `wpl-pre-tool-guard-extension.ts`, `l1-after-edit-trigger.ts`, `independent-critic.ts`, `verified-memory-admission.ts`, `rust-hotpath-bridge.ts`, and `system-prompt-cache-boundary.ts` against bash redirection bypasses/false positives, workspace/symlink escapes before `.slice(0, 3)` and test lookup, critic `error`/`aborted` stop bypasses, `-`-terminated Google API keys, sub-ms TTL truncation, and UTF-16 surrogate-splitting cache boundaries.
-
-Release notes live in [RELEASE_NOTES_v3.1.3.md](.github/RELEASE_NOTES_v3.1.3.md).
 
 <!-- releases:end -->
 
