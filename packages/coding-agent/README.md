@@ -240,10 +240,17 @@ The TypeScript SDK exposes session creation, provider configuration, tools, even
 ## OMK + AdaptOrch
 
 OMK is a local, MIT-licensed coding agent. AdaptOrch is an optional, separate
-evidence and risk layer for changes an AI wrote: it runs a change in an isolated
-copy of the project and reports what it touched, whether it ran, and what the
-tests said before and after. Its free Starter tier is self-hosted and runs on
-your own machine; a bring-your-own model key is required on every tier.
+service that keeps records of hosted agent runs for review. Checks against your
+repository, such as test results before and after a change, need a separately
+configured execution environment. The Free plan covers 30 hosted runs a month
+and needs no credit card. Model costs are separate on every plan.
+
+Two AdaptOrch tools need no account.
+[adaptorch-verify](https://github.com/dmae97/adaptorch-skills) is an Agent Skill
+that asks a coding agent which assertions ran.
+[AdaptOrch PR Guard](https://github.com/dmae97/adaptorch-action) is a GitHub
+Action that flags pull requests with source changes but no test changes, removed
+test lines or likely credentials. Both are free to use but proprietary.
 
 **[Review AdaptOrch plans →](https://adaptorch.com/?utm_source=npm&utm_medium=readme&utm_campaign=omk#pricing)** · [claim boundary](https://adaptorch.com/claim-boundary?utm_source=npm&utm_medium=readme&utm_campaign=omk)
 

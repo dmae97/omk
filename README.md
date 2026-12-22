@@ -103,6 +103,18 @@ These are starting configurations. A host CLI or a container can add its own ver
 | Completion | Application decides | Process exit status | Approved check and a fresh receipt |
 | Checkout | Current directory | Mounted or copied tree | Optional `/branch worktree` |
 
+### If you use another agent
+
+`--lock-tests` works only inside OMK. Two separate AdaptOrch tools cover a smaller
+part of the same problem for Claude Code, Codex and Grok Build (formerly Cursor):
+
+- [adaptorch-verify](https://github.com/dmae97/adaptorch-skills) is an Agent Skill. It asks the agent to tie "tests passed" to a Git revision, the exact command and the assertions that ran.
+- [AdaptOrch PR Guard](https://github.com/dmae97/adaptorch-action) is a GitHub Action. It warns when a pull request changes source files without test files, or removes more test lines than it adds next to a source change. It fails on likely credentials.
+
+Neither tool needs an account. Both are free to use but proprietary, unlike OMK's
+MIT code. A skill is an instruction that an agent can ignore. A clean guard report
+does not show that the tests ran.
+
 ## Control loop & opt-in harness stack
 
 OMK keeps default sessions lean and deterministic (G0 flag-off parity). Turn on targeted safeguards individually or by bundle without changing your base model.

@@ -91,9 +91,9 @@ It explicitly **does not prove semantic correctness** — shadow reports carry
 oracle labels as selector inputs. A verification pass, a manifest hash, or a
 signed receipt is evidence about a run, not authorization to ship it.
 
-The free Starter tier is self-hosted and runs on your own machine; bring-your-own
-model key is required on every tier, so no key means no run. Paid tiers add a
-hosted dashboard, shared projects, and exports.
+The Free plan covers 30 hosted runs a month and needs no credit card. Paid plans
+raise the monthly run count, and the Team plan adds a shared workspace. Model
+costs are separate on every plan.
 
 **[Review AdaptOrch plans →](https://adaptorch.com/?utm_source=github&utm_medium=package-readme&utm_campaign=omk-adaptorch-wpl#pricing)** · [claim boundary](https://adaptorch.com/claim-boundary?utm_source=github&utm_medium=package-readme&utm_campaign=omk-adaptorch-wpl)
 
