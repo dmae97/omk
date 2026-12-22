@@ -21,6 +21,7 @@ import {
 } from "../src/core/harness-flag-extended.ts";
 import { collectOptInHarnessFlags } from "../src/core/harness-flag-snapshot.ts";
 import { isAutoEscalationEnabled } from "../src/core/harness-loop/index.ts";
+import { isHarness2Enabled } from "../src/core/harness2/harness2-extension.ts";
 import { isHashlineEditEnabled } from "../src/core/hashline-edit.ts";
 import { isL1AfterEditEnabled } from "../src/core/l1-after-edit-trigger.ts";
 import { isProgressDiagramEnabled } from "../src/core/progress-diagram.ts";
@@ -58,10 +59,10 @@ describe("Extended global harnessFlags settings", () => {
 		expect(resolveExtendedHarnessFlagEnv(undefined, baseEnv)).toBe(baseEnv);
 		expect(applyExtendedGlobalHarnessFlagsToEnv(undefined, baseEnv)).toEqual([]);
 		expect(Object.keys(baseEnv)).toEqual(["PATH"]);
-		expect(ALL_HARNESS_FLAG_SPECS).toHaveLength(39);
+		expect(ALL_HARNESS_FLAG_SPECS).toHaveLength(40);
 	});
 
-	it("activates all 21 extended opt-in flags from global settings.json and ignores project settings.json", () => {
+	it("activates every extended opt-in flag from global settings.json and ignores project settings.json", () => {
 		const { agentDir, cwd } = makeDirs();
 		fs.writeFileSync(
 			path.join(agentDir, "settings.json"),
@@ -95,6 +96,7 @@ describe("Extended global harnessFlags settings", () => {
 					repoMap: true,
 					contextFolding: true,
 					hashlineEdit: true,
+					harness2: true,
 				},
 			}),
 		);
@@ -139,6 +141,7 @@ describe("Extended global harnessFlags settings", () => {
 		expect(isRepoMapEnabled(env)).toBe(true);
 		expect(isContextFoldingEnabled(env)).toBe(true);
 		expect(isHashlineEditEnabled(env)).toBe(true);
+		expect(isHarness2Enabled(env)).toBe(true);
 
 		const activeSnapshot = collectOptInHarnessFlags(env);
 		for (const spec of EXTENDED_HARNESS_FLAG_SPECS) {

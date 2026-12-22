@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `OMK_HARNESS2=1` (default off) remembers what this machine refuses or lacks, such as programs outside a shell allowlist or tools that cannot leave the project root, and tells later sessions in one short note that stays byte-identical for the whole session. `/harness2` lists, forgets and audits.
+
 ## [3.1.6] - 2026-12-22
 
 ### Fixed
