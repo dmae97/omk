@@ -747,7 +747,6 @@ export class AgentSession {
 
 	// Model registry for API key resolution
 	private _modelRegistry: ModelRegistry;
-	/** Lazy provider: representations persist per workspace by default; plans stay session-memory-only. */
 	private _contextBudgetCacheProvider: ContextBudgetCacheProviderV2 | undefined;
 	/** Latest read-only shadow comparison. Evidence only; never feeds prompt selection. */
 	ontologyShadowObservation: OntologyShadowObservation | null = null;
@@ -1744,21 +1743,14 @@ export class AgentSession {
 	}
 
 	/**
-	 * Build the context-budget cache provider for this session.
-	 *
-	 * Defaults to a workspace-layer provider persisted under `<cwd>/.omk/cache`,
-	 * so a second session reuses representations the first one already rendered
-	 * (representation keys are content-addressed; see
-	 * `context-budget-v2-cache-keys.ts`). Set
-	 * `OMK_CONTEXT_GOVERNOR_CACHE=memory` to opt out, or
-	 * `OMK_CONTEXT_GOVERNOR_CACHE_DIR` to relocate the snapshot.
+	 * A snapshot on disk copies the user's global instruction files, and loading one takes longer than
+	 * rendering them again, so entries stay in memory unless the user names a folder for them.
 	 */
 	private _createContextBudgetCacheProvider(): ContextBudgetCacheProviderV2 {
-		if (process.env.OMK_CONTEXT_GOVERNOR_CACHE === "memory") {
+		const dir = process.env.OMK_CONTEXT_GOVERNOR_CACHE_DIR;
+		if (!dir || process.env.OMK_CONTEXT_GOVERNOR_CACHE === "memory") {
 			return createMemoryContextBudgetCacheProviderV2("session");
 		}
-		const dir =
-			process.env.OMK_CONTEXT_GOVERNOR_CACHE_DIR ?? joinPath(this._cwd, ".omk", "cache", "context-budget-v2");
 		try {
 			return createDiskContextBudgetCacheProviderV2({ dir, layer: "workspace" });
 		} catch {

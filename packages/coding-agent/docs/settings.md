@@ -141,7 +141,7 @@ All numeric token reserves must be non-negative safe integers. Ratios must be fi
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `contextBudget.enabled` | boolean | `false` | Globally enable prompt resource budgeting; representation entries persist per workspace by default while plan entries stay in session memory |
+| `contextBudget.enabled` | boolean | `false` | Globally enable prompt resource budgeting |
 | `contextBudget.openwiki` | boolean | `false` | Offer the workspace's `openwiki/` pages as budget candidates, ranked against each turn's query. Requires `contextBudget.enabled` |
 
 ```json
@@ -150,7 +150,7 @@ All numeric token reserves must be non-negative safe integers. Ratios must be fi
 }
 ```
 
-This setting is global-only: `.omk/settings.json` cannot enable or disable it. Use `OMK_CONTEXT_GOVERNOR=1` to force it on for one process or `OMK_CONTEXT_GOVERNOR=0` to force it off for a baseline run. When enabled, content-addressed representation and negative-result entries persist under `.omk/cache/context-budget-v2`; plan entries stay in session memory. Set `OMK_CONTEXT_GOVERNOR_CACHE=memory` to keep every entry in session memory or `OMK_CONTEXT_GOVERNOR_CACHE_DIR` to relocate the representation snapshot.
+This setting is global-only: `.omk/settings.json` cannot enable or disable it. Use `OMK_CONTEXT_GOVERNOR=1` to force it on for one process or `OMK_CONTEXT_GOVERNOR=0` to force it off for a baseline run. Rendered entries stay in session memory. Set `OMK_CONTEXT_GOVERNOR_CACHE_DIR` to persist them in a folder of your choice; the snapshot contains the text of your instruction files, global ones included. Earlier versions wrote it to `.omk/cache/context-budget-v2` in every project; nothing reads that folder now and you can delete it.
 
 #### Repository wiki retrieval
 

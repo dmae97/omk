@@ -17,6 +17,7 @@
 - With the context governor on, a compacted session no longer refuses every later prompt when an extension's `context` handler receives copies of the messages.
 - With the context governor on, `AGENTS.md` and other instruction files reach the model in full while they fit. Before, a project file over about 2.5KB was replaced by a bare pointer and a global one was cut to 3,000 characters, even with most of the budget free.
 - With the context governor on, the system prompt no longer carries cache-hit counters. They changed twice every five minutes, and each change made the provider bill the whole conversation again.
+- The context governor no longer copies your global instruction files into `.omk/cache/context-budget-v2` of every project. Rendered entries stay in memory, which is also faster: loading a grown snapshot took 43 ms and rendering from nothing takes 7 ms. Set `OMK_CONTEXT_GOVERNOR_CACHE_DIR` to persist them in a folder you choose, and delete the old folder if a project still has one.
 
 ### Removed
 

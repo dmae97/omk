@@ -1,12 +1,9 @@
 /**
- * Workspace-layer disk persistence for the context-budget-v2 representation
- * cache.
+ * Opt-in disk persistence for the context-budget-v2 representation cache.
  *
- * The in-memory provider (`context-budget-v2-cache-provider.ts`) dies with the
- * process, so every new session re-renders and re-compresses context it already
- * paid for. This provider keeps the same synchronous
- * `ContextBudgetCacheProviderV2` contract and adds a bounded, atomically
- * written JSON snapshot on disk.
+ * Keeps the synchronous `ContextBudgetCacheProviderV2` contract of the in-memory
+ * provider (`context-budget-v2-cache-provider.ts`) and adds a bounded, atomically
+ * written JSON snapshot in the folder the caller names.
  *
  * Scope: representation entries and negative entries only. Plan entries stay in
  * memory on purpose — a plan is session-scoped (its key folds in the
