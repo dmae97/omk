@@ -35,6 +35,7 @@ if (args.length === 1 && (args[0] === "--version" || args[0] === "-v")) {
 	const [{ installHttpDispatcherFetchHook }, { main }] = await Promise.all([
 		import("./core/http-dispatcher-install.ts"),
 		import("./main.ts"),
+		import("./core/subagents/session-runner.ts"),
 	]);
 	// Install a fetch hook that configures undici's global dispatcher on the first
 	// network request. Runtime timeout is scheduled once SettingsManager loads.

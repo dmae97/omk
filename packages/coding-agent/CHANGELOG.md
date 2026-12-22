@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- With `OMK_NATIVE_SUBAGENTS=1`, the CLI now registers the session runner, so `invoke_subagent` can start a worker. Before, only the SDK entry point registered it.
 - Killing a native subagent no longer deletes its `share` or `branch` worktree while it holds uncommitted files or commits that no other ref has. The kill result names the worktree it kept.
 
 ### Removed
