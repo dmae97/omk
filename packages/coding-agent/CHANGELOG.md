@@ -6,6 +6,10 @@
 
 - `OMK_HARNESS2=1` (default off) remembers what this machine refuses or lacks, such as programs outside a shell allowlist or tools that cannot leave the project root, and tells later sessions in one short note that stays byte-identical for the whole session. `/harness2` lists, forgets and audits.
 
+### Fixed
+
+- Sessions on Claude Opus 5.6, Sonnet 5.6 and Fable 5.2 no longer stop with `The block is bound to a different conversation` after a compaction, a tool-set change or a changed system prompt. OMK drops the thinking the provider refused and sends the request again.
+
 ## [3.1.6] - 2026-12-22
 
 ### Fixed
