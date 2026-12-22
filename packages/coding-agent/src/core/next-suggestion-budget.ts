@@ -80,14 +80,25 @@ export function estimateContextInputTokens(context: Context): number {
 }
 
 /**
- * Pre-flight upper-bound estimate in USD: every input token at the highest of
- * the model's input / cache-read / cache-write rates, plus the full output cap.
- * Rates are per million tokens.
+ * Pre-flight estimate in USD: every input token at the highest of the model's
+ * input / cache-read / cache-write rates, plus the full output cap. Tokens of
+ * `cachedPrefix`, passed only when the cache check finds it warm, are priced at
+ * the cache-read rate, so a provider cache miss can cost more than this. Rates
+ * are per million tokens.
  */
-export function estimateSuggestionCostUsd(model: Model<Api>, context: Context, maxOutputTokens: number): number {
+export function estimateSuggestionCostUsd(
+	model: Model<Api>,
+	context: Context,
+	maxOutputTokens: number,
+	cachedPrefix?: Context,
+): number {
 	const cost = model.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 	const inputRate = Math.max(cost.input ?? 0, cost.cacheRead ?? 0, cost.cacheWrite ?? 0);
-	return (estimateContextInputTokens(context) * inputRate + maxOutputTokens * (cost.output ?? 0)) / 1_000_000;
+	const readRate = cost.cacheRead > 0 ? cost.cacheRead : inputRate;
+	const inputTokens = estimateContextInputTokens(context);
+	const cachedTokens = cachedPrefix ? Math.min(estimateContextInputTokens(cachedPrefix), inputTokens) : 0;
+	const inputCost = cachedTokens * readRate + (inputTokens - cachedTokens) * inputRate;
+	return (inputCost + maxOutputTokens * (cost.output ?? 0)) / 1_000_000;
 }
 
 // Subscription and local-proxy endpoints may report zero prices even on a measured cache hit.

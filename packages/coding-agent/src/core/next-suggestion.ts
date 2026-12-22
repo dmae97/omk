@@ -162,11 +162,13 @@ export function planSuggestion(input: SuggestionPlanInput): SuggestionPlan {
 		return skip("model_changed");
 	}
 	const observedCodexHit = hasObservedCodexHit(record.model, final, record.options);
+	let warm = false;
 	if (input.caps) {
 		const cache = checkSuggestionCache(record.model, record.options, input.nowMs - record.atMs);
 		if (cache === "cache_capability_unknown" && observedCodexHit) {
 			if (input.nowMs - record.atMs >= SHORT_CACHE_TTL_MS) return skip("cache_cold");
 		} else if (cache !== "ok") return skip(cache);
+		warm = cache === "ok";
 	} else {
 		if (!supportsPromptCache(record.model, record.options) && !observedCodexHit) return skip("no_cache_support");
 		if (input.nowMs - record.atMs >= cacheTtlMs(record.options)) return skip("cache_cold");
@@ -179,11 +181,13 @@ export function planSuggestion(input: SuggestionPlanInput): SuggestionPlan {
 	const budget = input.caps.budget;
 	if (!budget) return skip("budget_unset");
 	const options = cappedSuggestionOptions(record.options, budget);
-	const context = buildSuggestionContext(record, final);
+	const reasoningCapped = options?.reasoning !== record.options?.reasoning;
 	const estimatedCostUsd = estimateSuggestionCostUsd(
 		record.model,
-		context,
+		buildSuggestionContext(record, final),
 		suggestionEffectiveMaxTokens(record.model, options),
+		// A warm cache holds the recorded request; a changed thinking level starts a new prefix.
+		warm && !reasoningCapped ? record.context : undefined,
 	);
 	if (!(estimatedCostUsd <= budget.maxCostUsd)) {
 		return { kind: "skip", reason: "over_cost_cap", costCap: { estimatedCostUsd, maxCostUsd: budget.maxCostUsd } };
@@ -192,12 +196,7 @@ export function planSuggestion(input: SuggestionPlanInput): SuggestionPlan {
 		kind: "request",
 		record,
 		finalAssistant: final,
-		caps: {
-			options,
-			deadlineMs: budget.deadlineMs,
-			estimatedCostUsd,
-			reasoningCapped: options?.reasoning !== record.options?.reasoning,
-		},
+		caps: { options, deadlineMs: budget.deadlineMs, estimatedCostUsd, reasoningCapped },
 	};
 }
 

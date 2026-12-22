@@ -202,6 +202,27 @@ describe("spec 103 §2.1: independent caps (caps flag on)", () => {
 		);
 	});
 
+	it("prices a warm recorded context at the cache-read rate, and as a write once lower reasoning misses it", () => {
+		const priced = { ...anthropic, cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } };
+		// About 20k tokens: $0.075 written, $0.006 read back.
+		const large: RecordedMainRequest = {
+			...record(priced, { cacheRetention: "short" }),
+			context: { ...context, systemPrompt: "x".repeat(60_000) },
+		};
+		expect(reason(plan(large, 2000, { budget: { ...BUDGET, maxCostUsd: 0.02 } }))).toBe("request");
+
+		const estimate = (options: SimpleStreamOptions, maxReasoning: SuggestionBudget["maxReasoning"]) => {
+			const p = plan({ ...large, options }, 2000, { budget: { ...BUDGET, maxReasoning } });
+			return p.kind === "request" ? (p.caps?.estimatedCostUsd ?? Number.NaN) : Number.NaN;
+		};
+		const output = (reasoning: "low" | "minimal") =>
+			(suggestionEffectiveMaxTokens(priced, { reasoning }) * 15) / 1_000_000;
+		const reasoned: SimpleStreamOptions = { cacheRetention: "short", reasoning: "low" };
+		expect(estimate(reasoned, "inherit") - output("low")).toBeLessThan(0.01);
+		// Changing the thinking configuration starts a new cache prefix.
+		expect(estimate(reasoned, "minimal") - output("minimal")).toBeGreaterThan(0.07);
+	});
+
 	it("maxReasoning inherit keeps the options object; a lower cap only lowers", () => {
 		const options: SimpleStreamOptions = { reasoning: "high" };
 		expect(cappedSuggestionOptions(options, BUDGET)).toBe(options);
