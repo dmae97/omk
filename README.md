@@ -154,7 +154,7 @@ See the [evaluation criteria](packages/coding-agent/docs/metrics.md).
 
 ### Repository understanding
 
-Optional OpenWiki retrieval uses [context budget settings](packages/coding-agent/docs/settings.md#repository-wiki-retrieval).
+The scheduled `openwiki-update` workflow can generate a wiki of this repository in `openwiki/`.
 Generated pages are advisory. Check claims against the current source and tests.
 
 <!-- releases:start -->

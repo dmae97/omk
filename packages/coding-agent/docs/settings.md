@@ -142,30 +142,14 @@ All numeric token reserves must be non-negative safe integers. Ratios must be fi
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
 | `contextBudget.enabled` | boolean | `false` | Globally enable prompt resource budgeting |
-| `contextBudget.openwiki` | boolean | `false` | Offer the workspace's `openwiki/` pages as budget candidates, ranked against each turn's query. Requires `contextBudget.enabled` |
 
 ```json
 {
-  "contextBudget": { "enabled": true, "openwiki": true }
+  "contextBudget": { "enabled": true }
 }
 ```
 
 This setting is global-only: `.omk/settings.json` cannot enable or disable it. Use `OMK_CONTEXT_GOVERNOR=1` to force it on for one process or `OMK_CONTEXT_GOVERNOR=0` to force it off for a baseline run. Rendered entries stay in session memory. Set `OMK_CONTEXT_GOVERNOR_CACHE_DIR` to persist them in a folder of your choice; the snapshot contains the text of your instruction files, global ones included. Earlier versions wrote it to `.omk/cache/context-budget-v2` in every project; nothing reads that folder now and you can delete it.
-
-#### Repository wiki retrieval
-
-`contextBudget.openwiki` lets a generated [`openwiki/`](https://github.com/dmae97/omk/blob/main/README.md#repository-understanding) corpus take part in prompt budgeting. The corpus is loaded once per session and never enters the prompt directly: each page becomes a low-priority `evidence` candidate that the governor ranks against the turn's query, so pages compete for leftover budget and can never displace instructions or skills.
-
-A corpus is admitted only on the same terms `scripts/check-openwiki.mjs` applies, because generated prose about a repository is exactly the kind of content that is expensive to be wrong about:
-
-| Generator state | Result |
-|---|---|
-| `complete`, generated at the current `HEAD` | Page titles, declared symbols, and bounded page text are all offered |
-| `complete`, but `HEAD` has moved | Titles and symbols only. Page text is withheld, and entries are marked stale |
-| `interrupted`, with `openwiki/.manual-review.json` bound to the exact corpus digest | Treated as complete |
-| `interrupted` without that review, unknown status, missing `gitHead`, or unreadable state | Refused; no page reaches the prompt |
-
-A corpus over 200 pages or 4 MiB is refused rather than truncated, so the runtime and the gate always agree on the digest of the same directory. Symlinked pages are skipped. Source code and tests stay authoritative over every page; the pages are leads to verify, not claims to repeat.
 
 ### Opt-in Harness Flags
 
