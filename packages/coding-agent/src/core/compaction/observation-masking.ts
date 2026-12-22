@@ -8,12 +8,14 @@
  */
 
 import type { AgentMessage } from "omk-agent-core";
-import type { ToolResultMessage } from "omk-ai";
+import type { Api, Model, ToolResultMessage } from "omk-ai";
 import { FrontierHarnessEngine, type FrontierModelRef, isFrontierHarnessEnabled } from "../frontier-harness/index.ts";
 import { appendRunLog, RUN_LOG_DIR_ENV } from "../run-log.ts";
 import { invalidateSessionReadDedupByToolCallIds, isReadDedupEnabled } from "../tools/read-dedup.ts";
+import { AgedResultFolder } from "./aged-result-folding.ts";
 import { isOverflowEmergencyShedEnabled, shedOversizedToolResults } from "./emergency-shed.ts";
-import { applyTieredObservationCompaction, isTieredCompactionEnabled } from "./tiered-observation-compaction.ts";
+import { isTieredCompactionEnabled } from "./tiered-compaction-flag.ts";
+import { type ToolResultPlaceholder, toolResultPlaceholder } from "./tool-result-placeholder.ts";
 
 export const COMPACT_MASK_STALE_ENV = "OMK_COMPACT_MASK_STALE_TOOL_OUTPUT";
 export const COMPACTION_MASK_RUN_LOG = "compaction-mask";
@@ -40,49 +42,12 @@ export function isObservationMaskingEnabled(env: NodeJS.ProcessEnv = process.env
 	return env[COMPACT_MASK_STALE_ENV]?.trim() === "1";
 }
 
-function measureTextContent(message: ToolResultMessage): { readonly bytes: number; readonly lines: number } {
-	let bytes = 0;
-	let lines = 0;
-	let hasText = false;
-	for (const block of message.content) {
-		if (block.type !== "text") continue;
-		hasText = true;
-		bytes += Buffer.byteLength(block.text, "utf8");
-		lines += block.text.length === 0 ? 0 : block.text.split("\n").length;
-	}
-	return { bytes, lines: hasText ? Math.max(1, lines) : 0 };
-}
-
-function maskPlaceholder(lines: number, bytes: number): string {
-	return `[old tool output: ${lines} lines, ${bytes} bytes omitted; re-run to see]`;
-}
-
-function maskToolResultMessage(message: ToolResultMessage): {
-	readonly message: ToolResultMessage;
-	readonly savedBytes: number;
-} {
-	const { bytes, lines } = measureTextContent(message);
-	if (bytes === 0) return { message, savedBytes: 0 };
-	const placeholder = maskPlaceholder(lines, bytes);
-	const placeholderBytes = Buffer.byteLength(placeholder, "utf8");
-	if (bytes <= placeholderBytes) return { message, savedBytes: 0 };
-	const nonText = message.content.filter((block) => block.type !== "text");
-	const masked: ToolResultMessage = {
-		...message,
-		content: [{ type: "text", text: placeholder }, ...nonText],
-	};
-	return { message: masked, savedBytes: Math.max(0, bytes - placeholderBytes) };
-}
-
 /**
  * Pure cache-stable observation masking engine.
  * Caches masked copies per original message reference via WeakMap to avoid churn.
  */
 export class ObservationMasker {
-	private readonly maskedCache = new WeakMap<
-		ToolResultMessage,
-		{ readonly message: ToolResultMessage; readonly savedBytes: number }
-	>();
+	private readonly maskedCache = new WeakMap<ToolResultMessage, ToolResultPlaceholder>();
 
 	project(
 		messages: AgentMessage[],
@@ -129,7 +94,7 @@ export class ObservationMasker {
 
 			let entry = this.maskedCache.get(toolMsg);
 			if (!entry) {
-				entry = maskToolResultMessage(toolMsg);
+				entry = toolResultPlaceholder(toolMsg);
 				this.maskedCache.set(toolMsg, entry);
 			}
 			if (entry.message === toolMsg) return msg;
@@ -173,17 +138,18 @@ export interface SessionBranchReader {
 	getSessionId(): string;
 }
 
+function latestCompactionIndex(branch: ReturnType<SessionBranchReader["getBranch"]>): number {
+	for (let i = branch.length - 1; i >= 0; i--) {
+		if (branch[i].type === "compaction") return i;
+	}
+	return -1;
+}
+
 /** Collect toolCallIds inside the latest compaction's kept tail so C1 never masks them. */
 export function collectKeptTailToolCallIds(
 	branch: ReturnType<SessionBranchReader["getBranch"]>,
 ): ReadonlySet<string> | undefined {
-	let compactionIdx = -1;
-	for (let i = branch.length - 1; i >= 0; i--) {
-		if (branch[i].type === "compaction") {
-			compactionIdx = i;
-			break;
-		}
-	}
+	const compactionIdx = latestCompactionIndex(branch);
 	if (compactionIdx < 0) return undefined;
 	const firstKeptId = branch[compactionIdx].firstKeptEntryId;
 	if (!firstKeptId) return undefined;
@@ -243,23 +209,30 @@ export function applySessionObservationMasking(
 	return current;
 }
 
-const frontierEngines = new WeakMap<ObservationMasker, FrontierHarnessEngine>();
+/** Requests answered since the latest compaction. */
+function requestsSinceCompaction(branch: ReturnType<SessionBranchReader["getBranch"]>): number {
+	return branch.slice(latestCompactionIndex(branch) + 1).filter((entry) => entry.message?.role === "assistant").length;
+}
 
-/** Convenience wrapper for sdk.ts outbound context assembly (C1 masking + opt-in frontier pruning + emergency shed). */
+const frontierEngines = new WeakMap<ObservationMasker, FrontierHarnessEngine>();
+const agedResultFolders = new WeakMap<ObservationMasker, AgedResultFolder>();
+
+/**
+ * Outbound context assembly for sdk.ts: C1 masking, opt-in frontier pruning, aged-result folding
+ * (`OMK_TIERED_COMPACTION`) and the emergency shed.
+ */
 export function applySessionOutboundContext(
 	masker: ObservationMasker,
 	messages: AgentMessage[],
 	sessionManager: SessionBranchReader,
-	model?: FrontierModelRef,
+	model?: FrontierModelRef & Partial<Pick<Model<Api>, "api" | "cost">>,
 	env: NodeJS.ProcessEnv = process.env,
 ): AgentMessage[] {
 	const maskEnabled = isObservationMaskingEnabled(env);
 	const frontierEnabled = Boolean(model && isFrontierHarnessEnabled(env));
 	const tieredEnabled = isTieredCompactionEnabled(env);
-	const protectedToolCallIds =
-		maskEnabled || frontierEnabled || tieredEnabled
-			? collectKeptTailToolCallIds(sessionManager.getBranch())
-			: undefined;
+	const branch = maskEnabled || frontierEnabled || tieredEnabled ? sessionManager.getBranch() : [];
+	const protectedToolCallIds = collectKeptTailToolCallIds(branch);
 	let current = messages;
 	if (maskEnabled) {
 		current = masker.project(current, {
@@ -281,7 +254,19 @@ export function applySessionOutboundContext(
 		}).messages;
 	}
 	if (tieredEnabled) {
-		current = applyTieredObservationCompaction(current, { env, protectedToolCallIds }).messages;
+		let folder = agedResultFolders.get(masker);
+		if (!folder) {
+			folder = new AgedResultFolder();
+			agedResultFolders.set(masker, folder);
+		}
+		current = folder.project(current, {
+			model,
+			keptTail: protectedToolCallIds && {
+				toolCallIds: protectedToolCallIds,
+				requestsSince: requestsSinceCompaction(branch),
+			},
+			env,
+		});
 	}
 	if (model?.contextWindow && model.contextWindow > 0 && isOverflowEmergencyShedEnabled(env)) {
 		current = shedOversizedToolResults(current, model.contextWindow, { env }).messages;

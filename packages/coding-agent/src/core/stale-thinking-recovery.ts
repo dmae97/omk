@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import type { StreamFn } from "omk-agent-core";
-import type { Api, Context } from "omk-ai";
+import type { AgentMessage, StreamFn } from "omk-agent-core";
+import type { Api, Model } from "omk-ai";
 import { recoverBeforeOutput } from "./recover-before-output.ts";
 
 /** The only stable part of the provider's message; the rest names the change and varies. */
@@ -29,7 +29,7 @@ interface SignedThinking {
 export function createStaleThinkingRecoveryStreamFn(inner: StreamFn): StreamFn {
 	const refused = new Set<string>();
 	return async (model, context, options) => {
-		if (!SIGNED_THINKING_APIS.has(model.api) || !carriesSignedThinking(context)) {
+		if (!SIGNED_THINKING_APIS.has(model.api) || !carriesSignedThinking(context.messages)) {
 			return inner(model, context, options);
 		}
 		let sent: unknown;
@@ -68,8 +68,18 @@ export function createStaleThinkingRecoveryStreamFn(inner: StreamFn): StreamFn {
 	};
 }
 
-function carriesSignedThinking(context: Context): boolean {
-	return context.messages.some(
+/** Fable and Mythos have bound thinking to what came before it since 5.1; Opus, Sonnet and Haiku since 5.5. */
+export function bindsThinkingToPrefix(model: Partial<Pick<Model<Api>, "api" | "id">> | undefined): boolean {
+	if (model?.api === undefined || !SIGNED_THINKING_APIS.has(model.api)) return false;
+	const named = /claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:[.-](\d{1,2})(?!\d))?/.exec(model.id ?? "");
+	if (named === null) return false;
+	const [, family, major, minor = "0"] = named;
+	const since = family === "fable" || family === "mythos" ? 501 : 505;
+	return Number(major) * 100 + Number(minor) >= since;
+}
+
+export function carriesSignedThinking(messages: readonly AgentMessage[]): boolean {
+	return messages.some(
 		(message) =>
 			message.role === "assistant" &&
 			message.content.some((block) => block.type === "thinking" && Boolean(block.thinkingSignature)),

@@ -179,9 +179,7 @@ export async function runLocalDeterministicBench(iterations = 7) {
 	const sessionPrompt = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/session-system-prompt.js"));
 	const bridge = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/pareto-session-bridge.js"));
 	const morph = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/tool-morphing/index.js"));
-	const tiered = await import(
-		join(REPO_ROOT, "packages/coding-agent/dist/core/compaction/tiered-observation-compaction.js")
-	);
+	const folding = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/compaction/aged-result-folding.js"));
 	const gv = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/goal-verify/index.js"));
 	const loop = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/harness-loop/index.js"));
 	const wpl = await import(join(REPO_ROOT, "packages/adaptorch-wpl/dist/index.js"));
@@ -225,8 +223,8 @@ export async function runLocalDeterministicBench(iterations = 7) {
 	const core4SchemaTokens = [];
 	const handoffTokens = [];
 	const handoffMs = [];
-	const tierSavedBytes = [];
-	const tierMs = [];
+	const foldSavedBytes = [];
+	const foldMs = [];
 	const astMs = [];
 	const couplingMs = [];
 
@@ -257,18 +255,6 @@ export async function runLocalDeterministicBench(iterations = 7) {
 			.map((m) => (Array.isArray(m.content) ? m.content.map((b) => b.text ?? "").join("\n") : ""))
 			.join("\n"),
 	);
-
-	const sampleMessages = [
-		{ role: "user", content: [{ type: "text", text: "/goal fix auth --lock-tests AGENTS.md" }], timestamp: 1 },
-		{ role: "assistant", content: [{ type: "toolCall", id: "r1", name: "read", arguments: { path: "src/auth.ts" } }], timestamp: 2 },
-		{ role: "toolResult", toolCallId: "r1", toolName: "read", content: [{ type: "text", text: bigFile }], isError: false, timestamp: 3 },
-		{ role: "assistant", content: [{ type: "toolCall", id: "b1", name: "bash", arguments: { command: "npm test" } }], timestamp: 4 },
-		{ role: "toolResult", toolCallId: "b1", toolName: "bash", content: [{ type: "text", text: bigErr }], isError: true, timestamp: 5 },
-		{ role: "assistant", content: [{ type: "toolCall", id: "e1", name: "edit", arguments: { path: "src/auth.ts" } }], timestamp: 6 },
-		{ role: "toolResult", toolCallId: "e1", toolName: "edit", content: [{ type: "text", text: "ok" }], isError: false, timestamp: 7 },
-		{ role: "assistant", content: [{ type: "toolCall", id: "b2", name: "bash", arguments: { command: "npm run build" } }], timestamp: 8 },
-		{ role: "toolResult", toolCallId: "b2", toolName: "bash", content: [{ type: "text", text: bigStdout }], isError: false, timestamp: 9 },
-	];
 
 	const astCorpus = [
 		// 8 true positives (tampered)
@@ -384,9 +370,9 @@ export async function runLocalDeterministicBench(iterations = 7) {
 			}
 
 			const t1 = performance.now();
-			const compacted = tiered.applyTieredObservationCompaction(sampleMessages, { obsDir });
-			tierMs.push(performance.now() - t1);
-			tierSavedBytes.push(compacted.stats.savedBytes);
+			const folded = new folding.AgedResultFolder().project(realMultiTurnHistory, { now: Date.now() });
+			foldMs.push(performance.now() - t1);
+			foldSavedBytes.push(JSON.stringify(realMultiTurnHistory).length - JSON.stringify(folded).length);
 
 			const t2 = performance.now();
 			for (const item of astCorpus) {
@@ -430,7 +416,7 @@ export async function runLocalDeterministicBench(iterations = 7) {
 	const handoffMed = median(handoffTokens);
 
 	return {
-		schemaVersion: "omk.local-pareto-bench.v2",
+		schemaVersion: "omk.local-pareto-bench.v3",
 		claimBoundary: "self-measured deterministic local harness micro-benchmark; live LLM Terminal-Bench 4.1 requires owner-funded API run",
 		iterations,
 		errors,
@@ -454,9 +440,9 @@ export async function runLocalDeterministicBench(iterations = 7) {
 				withinBudget1800: handoffMed <= 1_800,
 				latencyMs: stats(handoffMs),
 			},
-			tieredCompaction: {
-				savedBytes: stats(tierSavedBytes),
-				latencyMs: stats(tierMs),
+			agedResultFolding: {
+				savedBytes: stats(foldSavedBytes),
+				latencyMs: stats(foldMs),
 			},
 			astAntiRewardHacking: {
 				corpusSize: astCorpus.length,
@@ -472,7 +458,7 @@ export async function runLocalDeterministicBench(iterations = 7) {
 				latencyMs: stats(couplingMs),
 			},
 		},
-		limiter: "single-threaded V8 JS execution + local tmpfs write for TIER_3_BULK_STDOUT spill",
+		limiter: "single-threaded V8 JS execution",
 	};
 }
 

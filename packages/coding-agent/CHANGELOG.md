@@ -6,9 +6,18 @@
 
 - `OMK_HARNESS2=1` (default off) remembers what this machine refuses or lacks, such as programs outside a shell allowlist or tools that cannot leave the project root, and tells later sessions in one short note that stays byte-identical for the whole session. `/harness2` lists, forgets and audits.
 
+### Changed
+
+- `OMK_TIERED_COMPACTION=1` now folds an old `read`, `bash`, `grep`, `find` or `ls` result only after at least 10 requests have carried it and only when that is cheaper than carrying it on. Before, it cut results the model had not seen yet and rewrote the prompt almost every turn, which could cost more than leaving it off. On models that bind thinking to its prefix it waits until the provider cache has expired.
+
 ### Fixed
 
+- With `OMK_TIERED_COMPACTION=1`, `bash` output over 3KB says which lines it shows instead of claiming to show all of them, and no longer cuts lines in the middle.
 - Sessions on Claude Opus 5.6, Sonnet 5.6 and Fable 5.2 no longer stop with `The block is bound to a different conversation` after a compaction, a tool-set change or a changed system prompt. OMK drops the thinking the provider refused and sends the request again.
+
+### Removed
+
+- Removed `applyTieredObservationCompaction` and its types from the package exports. `AgedResultFolder` replaces it.
 
 ## [3.1.6] - 2026-12-22
 

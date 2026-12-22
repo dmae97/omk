@@ -603,8 +603,9 @@ export { formatDimensionNote, type ResizedImage, resizeImage } from "./utils/ima
 export * from "./core/subagents/index.ts";
 // Shell utilities
 export { getShellConfig } from "./utils/shell.ts";
-// Pareto harness algorithms (Tool Morphing, Stall-Entropy Escalation, 2-Stage/AST Verify, Core-4/4-Tier Compaction, Coupling Gate, Worktree Race, TUI IDE Plugin)
-export * from "./core/compaction/tiered-observation-compaction.ts";
+// Pareto harness algorithms (Tool Morphing, Stall-Entropy Escalation, 2-Stage/AST Verify, Core-4 schemas, aged-result folding, Coupling Gate, Worktree Race, TUI IDE Plugin)
+export * from "./core/compaction/aged-result-folding.ts";
+export * from "./core/compaction/tiered-compaction-flag.ts";
 export * from "./core/core4-lazy-schema.ts";
 export * from "./core/goal-verify/index.ts";
 export * from "./core/harness-loop/index.ts";

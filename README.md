@@ -124,7 +124,7 @@ flowchart LR
 | **Fast edit feedback** | `OMK_L1_AFTER_EDIT=1` | Workspace-confined language diagnostics and related-test hints after 2 edits or `> 40` changed lines |
 | **Independent review** | `OMK_GOAL_CRITIC=1` | Fresh-context 2-round `/goal` critic auditing objective, bounded diff, and receipt only |
 | **Pre-sandbox scope** | `OMK_WPL_TOOL_GUARD=1` | Quote-aware bash/patch `allowed_paths`, `forbidden_globs`, `max_turns`, and `max_wall_sec` gate |
-| **Pareto bundle** | `OMK_PARETO_HARNESS=1` | Tool morphing, cross-provider handoff, stall-entropy auto-escalation, 2-stage AST verify, Core-4/4-tier compaction, coupling gate, and worktree racing |
+| **Pareto bundle** | `OMK_PARETO_HARNESS=1` | Tool morphing, cross-provider handoff, stall-entropy auto-escalation, 2-stage AST verify, Core-4 schemas, aged-result folding, coupling gate, and worktree racing |
 
 ```sh
 # Enable the v3.2/v3.3 safeguard & context bundle alongside the Pareto bundle

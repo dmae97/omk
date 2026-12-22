@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getModel } from "omk-ai";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSession } from "../../src/core/agent-session.ts";
 import { AuthStorage } from "../../src/core/auth-storage.ts";
 import { DefaultResourceLoader } from "../../src/core/resource-loader.ts";
@@ -33,6 +33,7 @@ describe("a session keeps working after the content before its thinking changed"
 	});
 
 	afterEach(async () => {
+		vi.unstubAllEnvs();
 		session?.dispose();
 		session = undefined;
 		await server?.close();
@@ -163,5 +164,26 @@ describe("a session keeps working after the content before its thinking changed"
 
 		expect(lastAssistant(session)).toEqual({ stopReason: "stop", errorMessage: undefined });
 		expect(server.rejections).toEqual(["messages.1.content.0"]);
+	});
+
+	it("keeps all thinking of a running tool loop with OMK_TIERED_COMPACTION on", async () => {
+		vi.stubEnv("OMK_TIERED_COMPACTION", "1");
+		writeFileSync(join(tempDir, "note.txt"), "a long note\n".repeat(400));
+		const calls = 14;
+		const { session, server } = await open({
+			replies: [
+				...Array.from({ length: calls }, (_, index) => ({
+					thinking: `t${index}`,
+					toolUse: { name: "read", input: { path: "note.txt" } },
+				})),
+				{ thinking: "last", text: "done" },
+			],
+		});
+
+		await session.prompt("read the note again and again");
+
+		expect(lastAssistant(session)).toEqual({ stopReason: "stop", errorMessage: undefined });
+		expect(server.rejections).toEqual([]);
+		expect(thinkingIn(server.served.at(-1)!)).toHaveLength(calls);
 	});
 });

@@ -3,10 +3,11 @@ import { type Static, Type } from "typebox";
 import { getShellEnv } from "../../utils/shell.ts";
 import { DEFAULT_BUILTIN_TOOL_TIMEOUTS } from "../agent-tool-settings.ts";
 import { classifyShellCommand } from "../command-safety.ts";
-import { isTieredCompactionEnabled } from "../compaction/tiered-observation-compaction.ts";
+import { isTieredCompactionEnabled } from "../compaction/tiered-compaction-flag.ts";
 import { isDefaultOnEnvFlag } from "../env-flag.ts";
 import { isCommandSafetyDisabled } from "../extensions/builtin/command-safety-gate.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
+import { HARNESS_PARETO_DEFAULTS } from "../harness-loop/defaults.ts";
 import { assertLoadoutAccess, type LoadoutAccessGuard } from "../loadout-access-policy.ts";
 import { assertPlanReadOnlyAllowsTool, isPlanReadOnlyActive } from "../plan-host-boundary.ts";
 import {
@@ -169,8 +170,10 @@ export function createBashToolDefinition(
 			const output = new OutputAccumulator({
 				tempFilePrefix: "omk-bash",
 				headTail: isDefaultOnEnvFlag(process.env.OMK_EXEC_TRUNCATE_MIDDLE),
-				tier3BulkSpill: isTieredCompactionEnabled(),
 			});
+			const resultMaxBytes = isTieredCompactionEnabled()
+				? HARNESS_PARETO_DEFAULTS.SHELL_RESULT_MAX_BYTES
+				: undefined;
 			let updateTimer: NodeJS.Timeout | undefined;
 			let updateDirty = false;
 			let lastUpdateAt = Number.NEGATIVE_INFINITY;
@@ -224,13 +227,19 @@ export function createBashToolDefinition(
 				output.finish();
 				clearUpdateTimer();
 				emitOutputUpdate();
-				let snapshot = output.snapshot({ persistIfTruncated: true });
-				const filter = exitCode !== undefined && shouldFilterRtkOutput(spawnContext.command, snapshot, exitCode);
-				if (filter) snapshot = output.snapshot({ persist: true });
+				const whole = output.snapshot({ persistIfTruncated: true });
+				const filter = exitCode !== undefined && shouldFilterRtkOutput(spawnContext.command, whole, exitCode);
+				const snapshot = output.snapshot(
+					filter ? { persist: true } : { persistIfTruncated: true, maxBytes: resultMaxBytes },
+				);
 				await output.closeTempFile();
 				// Run log only (no-op without OMK_RUN_LOG_DIR); numbers only, never throws.
 				logBashOutput(snapshot.truncation, ctx);
-				return filter ? filterRtkOutput(spawnContext.command, snapshot, signal) : snapshot;
+				if (!filter) return snapshot;
+				const filtered = await filterRtkOutput(spawnContext.command, snapshot, signal);
+				return filtered.outputFilter?.status === "fallback" && resultMaxBytes !== undefined
+					? output.snapshot({ maxBytes: resultMaxBytes })
+					: filtered;
 			};
 
 			const formatOutput = (snapshot: Awaited<ReturnType<typeof finishOutput>>, emptyText = "(no output)") =>

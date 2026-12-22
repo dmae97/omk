@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { isTieredCompactionEnabled } from "../src/core/compaction/tiered-observation-compaction.ts";
+import { isTieredCompactionEnabled } from "../src/core/compaction/tiered-compaction-flag.ts";
 import { isContextFoldingEnabled } from "../src/core/context-folding.ts";
 import { isCore4LazySchemaEnabled } from "../src/core/core4-lazy-schema.ts";
 import { resolveDeliverableGuardMode } from "../src/core/deliverable-guard.ts";
