@@ -15,6 +15,7 @@
 - With `OMK_TIERED_COMPACTION=1`, `bash` output over 3KB says which lines it shows instead of claiming to show all of them, and no longer cuts lines in the middle.
 - Sessions on Claude Opus 5.6, Sonnet 5.6 and Fable 5.2 no longer stop with `The block is bound to a different conversation` after a compaction, a tool-set change or a changed system prompt. OMK drops the thinking the provider refused and sends the request again.
 - With the context governor on, a compacted session no longer refuses every later prompt when an extension's `context` handler receives copies of the messages.
+- With the context governor on, `AGENTS.md` and other instruction files reach the model in full while they fit. Before, a project file over about 2.5KB was replaced by a bare pointer and a global one was cut to 3,000 characters, even with most of the budget free.
 
 ### Removed
 

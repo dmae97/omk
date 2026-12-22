@@ -51,12 +51,14 @@ export function renderSystemPromptBudgetedResources(
 	const tokenCounter =
 		input.options.tokenCounter ?? createTokenCounterForMode(input.options.tokenizerMode ?? "fallback");
 	const modelId = input.options.modelId ?? "unknown";
-	const baseTokens = tokenCounter.countText(input.basePrompt, modelId).tokens;
+	const countTokens = (text: string): number => tokenCounter.countText(text, modelId).tokens;
+	const baseTokens = countTokens(input.basePrompt);
 	const resourceBudget = Math.max(0, input.options.maxPromptTokens - baseTokens);
-	const items = createSystemPromptBudgetItems(input, resourceBudget);
+	const responseReserveTokens = input.options.responseReserveTokens ?? 0;
+	const items = createSystemPromptBudgetItems(input, resourceBudget - responseReserveTokens, countTokens);
 	const plan = planPromptContextBudgetV2({
 		maxTokens: resourceBudget,
-		responseReserveTokens: input.options.responseReserveTokens ?? 0,
+		responseReserveTokens,
 		modelId,
 		policyVersion: CONTEXT_BUDGET_POLICY_VERSION_V2,
 		query: input.options.queryContext,

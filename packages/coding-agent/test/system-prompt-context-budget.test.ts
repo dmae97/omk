@@ -254,4 +254,82 @@ describe("buildSystemPrompt context budget", () => {
 		expect(second).toMatch(/<cache_decision plan_hit="true" selected_hits="0" misses="0"/u);
 		expect(second).not.toContain("SECRET_CACHE_SURFACE_TEXT");
 	});
+
+	describe("instruction files", () => {
+		/** Rules in a row, so that a cut anywhere loses a numbered one. */
+		const rules = (name: string, chars: number): string =>
+			Array.from({ length: Math.ceil(chars / 60) }, (_, index) => `- ${name} rule ${index}: ${"keep it ".repeat(4)}`)
+				.join("\n")
+				.slice(0, chars);
+
+		const render = (
+			maxPromptTokens: number,
+			contextFiles: { path: string; content: string; isGlobal: boolean }[],
+			queryContext?: string,
+		): string =>
+			buildSystemPrompt({
+				selectedTools: ["read"],
+				toolSnippets: { read: "Read files" },
+				contextFiles,
+				skills: Array.from({ length: 30 }, (_, index) => makeSkill(index)),
+				cwd: "/repo",
+				contextBudget: { maxPromptTokens, queryContext },
+			});
+
+		it.each([
+			["project", false, 3_050],
+			["project", false, 20_000],
+			["global", true, 6_000],
+			["global", true, 40_000],
+		])("sends a %s file in full while it fits (%s, %d chars)", (_scope, isGlobal, chars) => {
+			const content = rules("house", chars);
+			const prompt = render(140_000, [{ path: "/repo/AGENTS.md", content, isGlobal }], "rename this variable");
+
+			expect(prompt).toContain(content);
+			expect(prompt).not.toContain("truncated=true");
+			expect(prompt).not.toContain("<pointer ");
+			expect(prompt).not.toContain("<context_file_pointer");
+		});
+
+		it("shortens only the file that does not fit, and uses the room there is", () => {
+			const small = rules("small", 4_000);
+			const huge = rules("huge", 400_000);
+			const prompt = render(60_000, [
+				{ path: "/repo/AGENTS.md", content: small, isGlobal: false },
+				{ path: "/repo/RULES.md", content: huge, isGlobal: false },
+			]);
+
+			expect(prompt).toContain(small);
+			expect(prompt).toContain('<project_instructions path="/repo/RULES.md" truncated=true>');
+			expect(prompt).toContain("- huge rule 0:");
+			expect(prompt).toContain(huge.slice(-40));
+			const shown = /RULES\.md" truncated=true>\n([\s\S]*?)\n<\/project_instructions>/.exec(prompt)?.[1] ?? "";
+			// A fifth of the budget is what project files may use.
+			expect(shown.length / 4).toBeGreaterThan(60_000 * 0.2 * 0.5);
+			expect(shown.length / 4).toBeLessThan(60_000 * 0.2);
+		});
+
+		/** A budget that leaves this many tokens for resources. */
+		const withRoomFor = (tokens: number): number =>
+			Number(/<base_prompt_tokens>(\d+)</.exec(render(140_000, []))?.[1]) + tokens;
+
+		it("falls back to a pointer when not even a short excerpt fits", () => {
+			const file = { path: "/repo/AGENTS.md", content: rules("house", 40_000), isGlobal: false };
+			const prompt = render(withRoomFor(300), [file]);
+			expect(prompt).toContain('<context_file_pointer scope="project" path="/repo/AGENTS.md"');
+			expect(prompt).not.toContain("<project_instructions");
+		});
+
+		it("ends on a budget that is not a number", () => {
+			const prompt = buildSystemPrompt({
+				selectedTools: ["read"],
+				toolSnippets: { read: "Read files" },
+				contextFiles: [{ path: "/repo/AGENTS.md", content: rules("house", 40_000), isGlobal: false }],
+				skills: [],
+				cwd: "/repo",
+				contextBudget: { maxPromptTokens: 6000, responseReserveTokens: Number.NaN },
+			});
+			expect(prompt).toContain("<reason>invalid_budget</reason>");
+		});
+	});
 });
