@@ -3912,7 +3912,7 @@ export class AgentSession {
 				skipAbortedCheck,
 				stopReason: assistantMessage.stopReason,
 				messageTimestamp: assistantMessage.timestamp,
-				messagePrecedesCompaction: compactionBoundary?.compactedMessages.has(assistantMessage),
+				messagePrecedesCompaction: compactionBoundary?.covers(assistantMessage),
 			})
 		) {
 			return false;
@@ -3959,7 +3959,7 @@ export class AgentSession {
 			const messages = this.agent.state.messages;
 			const estimate = estimateContextTokens(messages, compactionBoundary);
 			if (estimate.lastUsageIndex === null) return false; // No usage data at all
-			if (compactionBoundary?.compactedMessages.has(messages[estimate.lastUsageIndex])) return false;
+			if (compactionBoundary?.covers(messages[estimate.lastUsageIndex])) return false;
 			contextTokens = estimate.tokens;
 		} else {
 			contextTokens = calculateContextTokens(assistantMessage.usage);

@@ -127,7 +127,7 @@ function getLastAssistantUsageInfo(
 		// Prefer branch order. The numeric boundary remains for callers without session entries.
 		const stale =
 			typeof usageBoundary === "object"
-				? usageBoundary.compactedMessages.has(message)
+				? usageBoundary.covers(message)
 				: usageBoundary !== undefined &&
 					message.role === "assistant" &&
 					(message as AssistantMessage).timestamp <= usageBoundary;

@@ -12,31 +12,48 @@ const MAX_COMPACTION_CLOCK_STEP_MS = 60_000;
 
 interface BranchEntryLike {
 	readonly type: string;
-	readonly message?: { readonly timestamp?: number };
+	readonly message?: { readonly timestamp?: number; readonly usage?: unknown };
 }
 
 /** Session order is authoritative; wall-clock epochs can overlap on either side of a compaction. */
 export interface CompactionUsageBoundary {
 	readonly id: string;
 	readonly timestamp: string;
-	readonly compactedMessages: ReadonlySet<object>;
+	/** Whether the compaction already accounts for this message. */
+	readonly covers: (message: object) => boolean;
 }
 
-/** Context reconstruction reuses entry.message objects, including when a session is reopened. */
+/**
+ * Context reconstruction reuses entry.message objects, including when a session is reopened. A context
+ * handler may pass on copies of them, so provider usage is also recognized by what it says.
+ */
 export function getCompactionUsageBoundary(
 	branch: readonly (BranchEntryLike & { readonly id: string; readonly timestamp: string })[],
 ): CompactionUsageBoundary | undefined {
 	for (let i = branch.length - 1; i >= 0; i--) {
 		const entry = branch[i];
 		if (entry.type !== "compaction") continue;
-		const compactedMessages = new Set<object>();
+		const compacted = new Set<NonNullable<BranchEntryLike["message"]>>();
 		for (let j = 0; j < i; j++) {
 			const before = branch[j];
-			if (before.type === "message" && before.message) compactedMessages.add(before.message);
+			if (before.type === "message" && before.message) compacted.add(before.message);
 		}
-		return { id: entry.id, timestamp: entry.timestamp, compactedMessages };
+		const covers = (message: NonNullable<BranchEntryLike["message"]>): boolean =>
+			compacted.has(message) || [...compacted].some((before) => isCopyOfUsage(message, before));
+		return { id: entry.id, timestamp: entry.timestamp, covers };
 	}
 	return undefined;
+}
+
+function isCopyOfUsage(
+	message: NonNullable<BranchEntryLike["message"]>,
+	original: NonNullable<BranchEntryLike["message"]>,
+): boolean {
+	return (
+		message.usage !== undefined &&
+		message.timestamp === original.timestamp &&
+		JSON.stringify(message.usage) === JSON.stringify(original.usage)
+	);
 }
 
 export function getLatestCompactionEntry<E extends { readonly type: string }>(

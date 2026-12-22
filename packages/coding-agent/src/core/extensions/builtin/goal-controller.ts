@@ -98,10 +98,14 @@ export default function goalController(omk: ExtensionAPI, options: GoalControlle
 				}
 			}
 		});
-		omk.on("context", (event, ctx) => {
-			const messages = rewriteRecallLinksInMessages(event.messages, ctx.cwd);
-			return messages === undefined ? undefined : { messages };
-		});
+		omk.on(
+			"context",
+			(event, ctx) => {
+				const messages = rewriteRecallLinksInMessages(event.messages, ctx.cwd);
+				return messages === undefined ? undefined : { messages };
+			},
+			{ mutatesMessages: false },
+		);
 	}
 
 	function continueGoal(advanced: DurableGoalSnapshot, detail: string): void {
