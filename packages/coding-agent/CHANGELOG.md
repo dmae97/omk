@@ -21,6 +21,7 @@
 - `OMK_CORE4_LAZY_SCHEMA=1` and `OMK_PARETO_HARNESS=1` no longer drop subagent, `skill_search`, todo, diagnostics and extension tools that the prompt still listed. Only MCP tools wait now, and the flag adds the `tool_search` tool that loads them. A model switch during a run no longer replaces the system prompt with a short one that had no runtime trust boundary.
 - With `OMK_TOOL_MORPHING=1` the system prompt describes the edit tool a request carries (`apply_patch` or `str_replace`) instead of telling the model to call `edit`.
 - A model switch during a run, such as a quota failover, keeps the rules that extensions added to the system prompt, including the finish discipline for destructive changes.
+- A turn that a message starts, such as a subagent report, keeps the skill choice of the first prompt. Before, the system prompt changed for that turn and changed back on the next one, and the provider billed the whole conversation again both times.
 
 ### Removed
 

@@ -2113,7 +2113,10 @@ export class AgentSession {
 				const prepared = await prepareMessageStart(
 					this._extensionRunner,
 					{ messageType: "custom", message: first },
-					this._baseSystemPromptOptions,
+					this._promptSkillFreeze.messageTurn({
+						base: this._baseSystemPromptOptions,
+						contextBudget: (query) => this._getContextBudgetOptions(query),
+					}),
 					this._runBudget.prefixCauses,
 				);
 				messages = [...(Array.isArray(messages) ? messages : [messages]), ...pending, ...prepared.messages];
