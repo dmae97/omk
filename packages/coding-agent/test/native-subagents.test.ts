@@ -166,7 +166,7 @@ describe("AGY-benchmarked native subagents", () => {
 		const gitCalls: string[][] = [];
 		const git = async (args: readonly string[]) => {
 			gitCalls.push([...args]);
-			return { stdout: "/repo\n", stderr: "" };
+			return { stdout: args[0] === "rev-parse" ? "/repo\n" : "", stderr: "" };
 		};
 
 		const inherited = await prepareSubagentWorkspace("inherit", "/repo", "s-1", git, "/tmp/ws");
@@ -177,7 +177,7 @@ describe("AGY-benchmarked native subagents", () => {
 		expect(shared.ephemeral).toBe(true);
 		expect(gitCalls.at(-1)).toEqual(["worktree", "add", "--detach", "/tmp/ws/omk-subagent-ws-s-2", "HEAD"]);
 		await cleanupSubagentWorkspace(shared, git);
-		expect(gitCalls.at(-1)).toEqual(["worktree", "remove", "--force", "/tmp/ws/omk-subagent-ws-s-2"]);
+		expect(gitCalls.at(-1)).toEqual(["worktree", "remove", "/tmp/ws/omk-subagent-ws-s-2"]);
 
 		const branched = await prepareSubagentWorkspace("branch", "/repo", "s-3", git, "/tmp/ws");
 		expect(branched.branchName).toBe("omk-subagent/s-3");

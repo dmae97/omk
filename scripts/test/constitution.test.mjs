@@ -131,14 +131,15 @@ describe("constitution: public lockstep packages", () => {
 });
 
 describe("constitution: CI-only npm publishing", () => {
-	it("declares the actual CI publication path without inventing OIDC provenance", () => {
+	it("declares the actual CI publication path with token auth and provenance", () => {
 		assert.match(constitution, /`build-binaries\.yml`, `publish-npm` job, environment `npm-publish`/);
 		assert.match(constitution, /currently uses.*`NPM_TOKEN`/);
 		assert.match(constitution, /OIDC trusted publishing.*not currently enabled/);
 		const workflow = readFileOrThrow(join(root, ".github", "workflows", "build-binaries.yml"));
 		const publishJob = workflow.slice(workflow.indexOf("  publish-npm:"));
 		assert.match(publishJob, /NODE_AUTH_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}/);
-		assert.doesNotMatch(publishJob, /^\s+id-token: write\s*$/m);
+		assert.match(publishJob, /^\s+id-token: write\s*$/m);
+		assert.match(constitution, /Do not claim provenance for a release until the registry lists its attestation/);
 	});
 
 	it("checks the publish token before the first npm publish and requires release notes on main", () => {

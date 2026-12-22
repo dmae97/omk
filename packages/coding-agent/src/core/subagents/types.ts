@@ -70,6 +70,7 @@ export interface SubagentInstanceSnapshot {
 	readonly turns: number;
 	readonly lastMessagePreview?: string;
 	readonly error?: string;
+	readonly keptWorkspace?: string;
 	readonly loopGuardStop?: LoopGuardStop;
 	readonly createdAt: number;
 	readonly updatedAt: number;

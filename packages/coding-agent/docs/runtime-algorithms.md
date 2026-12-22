@@ -28,7 +28,7 @@ baseline below is history, not current truth.
 | MCP descriptor injection screen | yes | `mcp/manager` import path | default | quarantine tests | released | pattern rule score, not calibrated risk |
 | verified-run coordinator + evidence | yes | verified-run paths | opt-in command | coordinator/evidence tests | working tree | scope-limited binding, not general correctness |
 | Atomic commit planner (`planAtomicCommits`) | yes | public agent API only; no live commit caller | explicit function call | local planner/API/property tests, not a CI receipt | working tree | not measured |
-| B12 measurement core (`evaluatePromotion`, `attributePhases`, `costPerVerifiedCompletion`) | yes | **no** — no caller; offline evaluation only | n/a | unit and property tests, local oracle cross-check | working tree | n/a (measurement instrument) |
+| B12 measurement core (`evaluatePromotion`, `attributePhases`) | yes | **no** — no caller; offline evaluation only | n/a | unit and property tests, local oracle cross-check | working tree | n/a (measurement instrument) |
 
 Named tests are evidence locations, not a claim that this exact working tree passed remote CI. Source call paths and fresh local results must be checked before promoting a gate.
 
@@ -435,7 +435,7 @@ This change implements B12's arithmetic as pure functions in
   `promote`, `harm` or `noDecision`. The bundle does not define its
   `harmEstablished`; here it means an upper bound below zero for latency, or
   below the negative margin for success or false completion.
-- `costPerVerifiedCompletion` (`verified-cost.ts`) computes r2's C_verified: the
+- `costPerVerifiedCompletion` (`verified-cost.ts`, removed 2026-12-22: no caller) computes r2's C_verified: the
   `compensatedSum` of all attempt costs of all blocks, unverified blocks and
   failed or retried attempts included, over the number of independently verified
   blocks, or +Infinity (not NaN) when none is. Verification does not prove a
@@ -591,7 +591,8 @@ additional completion calls/retries, or calibrated risk policy is activated.
 `omk-protocol` also exports Claim Closure Graph v1 evaluation; `omk-adaptorch-wpl` exports
 proof-result/VERA projections. They consume caller-supplied evidence, not authenticated
 runner truth. The operation-trace and Effect Journal V2 modules in `omk-agent-core` remain
-internal primitives: this release does not wire them into a new live authority loop.
+internal primitives: this release does not wire them into a new live authority loop. Both were
+removed on 2026-12-22 because nothing called them.
 
 The dated audit below preserves the v0.97.0 baseline and its then-working-tree classifications.
 The context floors, explicit-rule compactor, resource report, settlement notifications and

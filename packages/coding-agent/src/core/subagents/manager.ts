@@ -168,7 +168,7 @@ export class SubagentManager {
 			record.updatedAt = this.now();
 			await record.activeTask?.catch(() => {});
 			await Promise.resolve(this.runner.disposeInstance?.(id)).catch(() => {});
-			await cleanupSubagentWorkspace(record.workspace, this.git).catch(() => {});
+			if (!(await cleanupSubagentWorkspace(record.workspace, this.git))) record.keptWorkspace = record.workspace.cwd;
 			killed.push(id);
 		}
 		return killed;
