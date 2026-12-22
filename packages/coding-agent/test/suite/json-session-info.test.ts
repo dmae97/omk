@@ -168,7 +168,7 @@ const VOLATILE = new Set([
 ]);
 /** Drops wall-clock and random fields (and each harness's temp cwd) so two runs compare byte-for-byte. */
 function stable(value: unknown): unknown {
-	if (typeof value === "string") return value.replace(/\/tmp\/pi-suite-[\w-]+/g, "<cwd>");
+	if (typeof value === "string") return value.replace(/[^\s"]*\/pi-suite-[\w-]+/g, "<cwd>");
 	if (Array.isArray(value)) return value.map(stable);
 	if (value && typeof value === "object") {
 		return Object.fromEntries(
