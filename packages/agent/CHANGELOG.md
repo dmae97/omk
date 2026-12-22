@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.1.6] - 2026-12-22
+
+### Removed
+
+- Removed the internal operation-trace and effect-journal modules. Nothing called them and the package did not export them.
+
 ## [3.1.5] - 2026-12-21
 
 ### Changed
