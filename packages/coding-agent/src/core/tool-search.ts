@@ -7,6 +7,7 @@
  */
 
 import type { AgentTool } from "omk-agent-core";
+import { isCore4LazySchemaEnabled } from "./core4-lazy-schema.ts";
 
 export const TOOL_SEARCH_ENV = "OMK_TOOL_SEARCH";
 export const TOOL_SEARCH_TOOL_NAME = "tool_search";
@@ -29,8 +30,27 @@ export interface ToolSearchMatch {
 	readonly description: string;
 }
 
+/** Core-4 needs a way to load what it leaves out, so it brings `tool_search` along unless that is switched off. */
 export function isToolSearchEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-	return env[TOOL_SEARCH_ENV]?.trim() === "1";
+	const own = env[TOOL_SEARCH_ENV]?.trim();
+	return own ? own === "1" : isCore4LazySchemaEnabled(env);
+}
+
+/**
+ * Under Core-4, the tools a request carries: MCP tools wait until `tool_search` loads their server.
+ * A tool it cannot load back, or every tool when it is not in the list, always stays.
+ */
+export function withoutUnloadedTools(
+	tools: readonly AgentTool[],
+	groupOf: (toolName: string) => string | undefined,
+	loadedGroups: ReadonlySet<string> | undefined,
+	env: NodeJS.ProcessEnv = process.env,
+): AgentTool[] {
+	if (!isCore4LazySchemaEnabled(env) || !tools.some((tool) => tool.name === TOOL_SEARCH_TOOL_NAME)) return [...tools];
+	return tools.filter((tool) => {
+		const group = groupOf(tool.name);
+		return group === undefined || loadedGroups?.has(group) === true;
+	});
 }
 
 const TOKEN_RE = /[\p{L}\p{N}]+/gu;

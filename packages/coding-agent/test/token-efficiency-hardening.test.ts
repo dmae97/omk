@@ -20,11 +20,9 @@ import {
 	ObservationMasker,
 } from "../src/core/compaction/observation-masking.ts";
 import { TIERED_COMPACTION_ENV } from "../src/core/compaction/tiered-compaction-flag.ts";
-import { buildCore4InitialPromptPrefix, INITIAL_PROMPT_BUDGET_TOKENS } from "../src/core/core4-lazy-schema.ts";
 import { pruneToolResultByCodePoints } from "../src/core/frontier-harness/codepoint-prune.ts";
 import { computePromptTokenBudget } from "../src/core/prompt-budget.ts";
-import { resolveExtendedSystemPromptCache, splitsSurrogatePair } from "../src/core/system-prompt-cache-boundary.ts";
-import { estimateTextTokens } from "../src/core/text-token-estimate.ts";
+import { resolveExtendedSystemPromptCache } from "../src/core/system-prompt-cache-boundary.ts";
 import { enforceToolResultBudget } from "../src/core/tool-result-budget.ts";
 import { toolSchemaBudgetTokens } from "../src/core/tool-schema-budget.ts";
 import { OutputAccumulator } from "../src/core/tools/output-accumulator.ts";
@@ -201,7 +199,7 @@ describe("token-efficiency hardening regressions", () => {
 		expect(selectKeptUserMessagesBeforeCut([], 0, "x", Number.NaN)).toEqual([]);
 	});
 
-	it("bounds minified and giant OutputAccumulator logs, head-tail empty edges, CJK emergency shedding, Core-4 prefix, and budget math", async () => {
+	it("bounds minified and giant OutputAccumulator logs, head-tail empty edges, CJK emergency shedding, and budget math", async () => {
 		const minified = [
 			`{"a":"${"m".repeat(12_000)}"}`,
 			...Array.from({ length: 50 }, (_, i) => `line ${i}`),
@@ -243,18 +241,6 @@ describe("token-efficiency hardening regressions", () => {
 		});
 		expect(shed.shedCount).toBe(1);
 		expect(shed.savedChars).toBeGreaterThan(10_000);
-
-		const c4 = buildCore4InitialPromptPrefix({
-			cwd: `/ws/${"한".repeat(400)}/${"😀".repeat(200)}`,
-			maxPrefixTokens: 256,
-			activeTailSchemas: ["tool A", "tool A", "tool B"],
-		});
-		expect(splitsSurrogatePair(c4.prompt, c4.cacheBoundary)).toBe(false);
-		expect(estimateTextTokens(c4.prompt.slice(0, c4.cacheBoundary)).tokens).toBeLessThanOrEqual(256);
-		expect(c4.prompt.match(/tool A/g)).toHaveLength(1);
-		expect(
-			buildCore4InitialPromptPrefix({ cwd: "/ws", maxPrefixTokens: Number.NaN }).estimatedPrefixTokens,
-		).toBeLessThanOrEqual(INITIAL_PROMPT_BUDGET_TOKENS);
 
 		expect(
 			resolveExtendedSystemPromptCache({ prompt: "prefix😀suffix", cacheBoundary: 7 }, "prefix😀suffix").bypass,

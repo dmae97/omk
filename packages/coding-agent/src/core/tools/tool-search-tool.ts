@@ -1,5 +1,5 @@
 /**
- * Fixed-schema `tool_search` tool for on-demand deferred MCP/extension tool loading (`OMK_TOOL_SEARCH=1`).
+ * Fixed-schema `tool_search` tool that loads MCP tools on demand (`OMK_TOOL_SEARCH=1` or Core-4).
  */
 
 import { Type } from "omk-ai";
@@ -40,13 +40,15 @@ function formatMatches(matches: readonly ToolSearchMatch[], activatedGroups: rea
 	return lines.join("\n");
 }
 
-export function createToolSearchToolDefinition(run: ToolSearchRunner): ToolDefinition {
+/** `servers` is all the model learns about tools it has not loaded, so without it nothing would prompt a search. */
+export function createToolSearchToolDefinition(run: ToolSearchRunner, servers: readonly string[] = []): ToolDefinition {
 	return {
 		name: TOOL_SEARCH_TOOL_NAME,
 		label: "Tool search",
-		description:
-			"Search deferred/withheld MCP and extension tools by keyword and activate their tool schemas for subsequent turns.",
-		promptSnippet: "Discover and activate deferred MCP/extension tools by keyword with tool_search.",
+		description: `Find MCP tools that are not loaded, by keyword, and load the servers they belong to for the next turns.${
+			servers.length > 0 ? ` Connected servers: ${servers.join(", ")}.` : ""
+		}`,
+		promptSnippet: "Find and load tools of connected MCP servers",
 		parameters: Type.Object({
 			query: Type.String({
 				description: "Keywords describing the capability or tool needed.",
@@ -82,6 +84,7 @@ export function createSessionToolSearchTools(
 	if (!isToolSearchEnabled() || mcpToolNames.size === 0 || registeredNames.includes(TOOL_SEARCH_TOOL_NAME)) {
 		return [];
 	}
+	const servers = [...new Set([...mcpToolNames].map(mcpToolGroup))].sort();
 	const definition = createToolSearchToolDefinition(async (query, limit) => {
 		const catalog = buildDeferredToolCatalog(getTools(), (name) =>
 			mcpToolNames.has(name) ? mcpToolGroup(name) : undefined,
@@ -89,7 +92,7 @@ export function createSessionToolSearchTools(
 		const matches = searchDeferredTools(catalog, query, limit);
 		const activatedGroups = activator.activateGroups(matches.map((m) => m.group));
 		return { matches, activatedGroups };
-	});
+	}, servers);
 	return [{ definition, sourceInfo: createSyntheticSourceInfo(`<sdk:${definition.name}>`, { source: "sdk" }) }];
 }
 

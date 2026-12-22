@@ -3,7 +3,6 @@
  * Every module imports from here so documentation, benchmarks, and runtime stay aligned.
  */
 export const HARNESS_PARETO_DEFAULTS = Object.freeze({
-	INITIAL_PROMPT_BUDGET_TOKENS: 1_200,
 	EDIT_THRASH_WINDOW_TURNS: 4,
 	EDIT_THRASH_THRESHOLD: 0.5,
 	VERIFY_STALL_ESCALATE_K: 2,

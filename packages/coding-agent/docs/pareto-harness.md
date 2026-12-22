@@ -10,7 +10,6 @@ Coding-agent runtime modules import these constants from `packages/coding-agent/
 
 | Module | Parameter | Default | Purpose |
 | --- | --- | --- | --- |
-| `core4-lazy-schema.ts` | `INITIAL_PROMPT_BUDGET_TOKENS` | `1200` | Caps the initial Core-4 system prompt fixed prefix. |
 | `harness-loop/stall-evaluator.ts` | `EDIT_THRASH_THRESHOLD` | `0.50` (4-turn window) | Flags repeated edits to the same hunks. |
 | `harness-loop/stall-evaluator.ts` | `VERIFY_STALL_ESCALATE_K` | `2` | Promotes to an escalation model after 2 identical verify failures. |
 | `harness-loop/stall-evaluator.ts` | `VERIFY_STALL_RACE_K` | `3` | Triggers Best-of-2 cross-family worktree racing on hard stalls. |
@@ -32,6 +31,8 @@ Coding-agent runtime modules import these constants from `packages/coding-agent/
 - `claude-glm-kimi` (`anthropic`, GLM, Kimi): `str_replace(path, old_string, new_string, start_line?)` with line-anchor disambiguation.
 - `qwen-deepseek` (Qwen, DeepSeek, local Ollama/vLLM/GGUF): `SEARCH/REPLACE` fence blocks with staged and block-boundary fuzzy indentation repair.
 
+The system prompt lists the family's edit tool in place of `edit`, with its syntax.
+
 When switching across providers or families in `AgentSession.setModel`, `applyParetoModelSwitch` compiles a deterministic state packet (`<= 1,800` tokens) carrying goal invariants, `git diff --stat`, failed attempt digests, and top stderr frames instead of replaying raw history.
 
 ### 2. Stall-Entropy Auto-Escalation Loop
@@ -52,7 +53,7 @@ When switching across providers or families in `AgentSession.setModel`, `applyPa
 
 ### 4. Core-4 Lazy Schema and Aged-Result Folding
 
-- `core4-lazy-schema.ts` keeps the initial system prompt fixed prefix to `read`, `edit`/`apply_patch`/`str_replace`, `write`, and `bash` strictly under `1,200` tokens, compresses deferred MCP/subagent/skill/pstack capabilities into a 1-line index, filters outbound tool schemas in `SessionTurnAdmission.fitTools`, and preserves `AGENTS.md`, `appendSystemPrompt`, and `providerAppend` in the dynamic tail.
+- `OMK_CORE4_LAZY_SCHEMA` leaves MCP tool schemas out of a request until the model loads their server with `tool_search` (`withoutUnloadedTools` in `tool-search.ts`, applied in `SessionTurnAdmission.fitTools`). `tool_search` comes with the flag and names the connected servers in its description. Every other tool is always sent, because nothing could load it later: built-in and extension tools, tools the task contract requires, and MCP tools when `OMK_TOOL_SEARCH=0`. Loading a server changes the tool list, which a provider bills as a new prompt prefix, so the saving is largest when a session needs few of its servers. The rest of the system prompt is the same with and without the flag.
 - `aged-result-folding.ts` (`OMK_TIERED_COMPACTION`) replaces old `read`, `bash`, `grep`, `find` and `ls` results, which the model can get again, with a one-line placeholder. A provider bills an unchanged prompt prefix at about a tenth of the input price, so removing a result from the middle bills everything behind it in full once more. The folder therefore waits until carrying the old results has cost as much as that rewrite (the ski-rental rule, priced with the model's own cache prices), then folds the batch with the best balance. When the provider cache has expired it folds everything old at once. A placeholder never changes after it was sent, and results that a compaction kept age from that compaction.
 
   It replaced a four-tier classifier that rewrote the history almost every turn. Replayed over 388 recorded session segments (29,654 requests of one operator with another agent, its shell and read tools mapped to `bash` and `read`, Claude prices, tokens estimated as characters / 4), folding plus the `bash` limit cut the input bill by 42.1%, or 38.0% after charging one extra request for every hidden line that a later call quoted. On models that bind thinking to its prefix the figures are 22.9% and 19.7%. The transcripts are private, so this replay cannot be repeated from the repository. It also keeps each recorded trajectory fixed and does not show how a model would have acted on the shorter context.
@@ -76,12 +77,14 @@ node scripts/bench/harnesstax-pareto.mjs --self-bench
 
 Measured on `2026-12-14` (`schemaVersion: omk.local-pareto-bench.v2`, Node `v26.12.1`, 7 alternating runs, `0` errors; limiter is single-threaded V8 execution):
 
-- Turn-1 combined prompt + 20-tool outbound schemas (with `AGENTS.md` preserved in dynamic tail): `3,593` tokens (`1,209` prompt + `2,384` schemas) to `476` tokens (`238` prompt with tail + `238` Core-4 morphed schemas), an `86.75%` reduction. Fixed Core-4 prefix is `150` tokens (`<= 1,200` budget).
 - Cross-provider handoff packet (`applyCrossProviderHandoffOnModelSwitch` over 49 real multi-turn messages): `45,011` measured raw history tokens to `236` tokens (`99.48%` reduction, `<= 1,800` budget, median `4.332 ms`, range `3.954-7.938 ms`).
 - AST Anti-Reward-Hacking 16-case multi-language corpus (JS/TS, Python, Rust, Go): precision `1.0000` and recall `1.0000` (`8` TP, `0` FP, `8` TN, `0` FN; median `0.208 ms`, range `0.088-2.109 ms`).
 - Coupling gate and stall decision: `0` errors (median `0.112 ms`, range `0.091-0.654 ms`).
 
-Aged-result folding, measured on `2026-12-23` (`schemaVersion: omk.local-pareto-bench.v3`, 7 runs, `0` errors): folds `86,047` bytes of the 49-message fixture (median `0.085 ms`, range `0.062-0.864 ms`).
+Measured on `2026-12-23` (`schemaVersion: omk.local-pareto-bench.v3`, 7 runs, `0` errors):
+
+- First request with 4 core tools and 16 MCP tools of one server each: `3,097` tokens (`725` prompt + `2,372` schemas) to `1,156` tokens (`772` prompt + `384` schemas with `tool_search`), a `62.67%` reduction before any server is loaded.
+- Aged-result folding: folds `86,047` bytes of the 49-message fixture (median `0.085 ms`, range `0.062-0.864 ms`).
 
 Claim boundary: these figures are self-measured deterministic local harness checks. Live LLM Terminal-Bench 4.1 or SWE-bench Lite comparisons require an owner-funded API run with an explicit dollar cap. Once live paired manifests are captured, export `uvx harnesstax` JSONL logs and render the white-and-navy Pareto SVG chart with:
 

@@ -18,10 +18,13 @@
 - With the context governor on, `AGENTS.md` and other instruction files reach the model in full while they fit. Before, a project file over about 2.5KB was replaced by a bare pointer and a global one was cut to 3,000 characters, even with most of the budget free.
 - With the context governor on, the system prompt no longer carries cache-hit counters. They changed twice every five minutes, and each change made the provider bill the whole conversation again.
 - The context governor no longer copies your global instruction files into `.omk/cache/context-budget-v2` of every project. Rendered entries stay in memory, which is also faster: loading a grown snapshot took 43 ms and rendering from nothing takes 7 ms. Set `OMK_CONTEXT_GOVERNOR_CACHE_DIR` to persist them in a folder you choose, and delete the old folder if a project still has one.
+- `OMK_CORE4_LAZY_SCHEMA=1` and `OMK_PARETO_HARNESS=1` no longer drop subagent, `skill_search`, todo, diagnostics and extension tools that the prompt still listed. Only MCP tools wait now, and the flag adds the `tool_search` tool that loads them. A model switch during a run no longer replaces the system prompt with a short one that had no runtime trust boundary.
+- With `OMK_TOOL_MORPHING=1` the system prompt describes the edit tool a request carries (`apply_patch` or `str_replace`) instead of telling the model to call `edit`.
 
 ### Removed
 
 - Removed `applyTieredObservationCompaction` and its types from the package exports. `AgedResultFolder` replaces it.
+- Removed the Core-4 prompt builder and tool filter (`buildCore4InitialPromptPrefix`, `filterToolsForCore4Turn`, `formatDeferredCapabilityIndexLine`, `CORE4_TOOL_NAMES`, `INITIAL_PROMPT_BUDGET_TOKENS` and their types) and `formatMorphedPromptAppendix` from the package exports. `morphToolsForTurn` replaces `morphAndFilterToolsForTurn`.
 
 ## [3.1.6] - 2026-12-22
 

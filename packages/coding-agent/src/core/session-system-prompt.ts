@@ -1,19 +1,8 @@
 import type { ContextFile } from "./context-file.ts";
-import {
-	buildCore4InitialPromptPrefix,
-	type DeferredCapabilityCategory,
-	isCore4LazySchemaEnabled,
-} from "./core4-lazy-schema.ts";
 import { SKILL_SEARCH_TOOL_NAME } from "./skill-search-mode.ts";
 import type { Skill } from "./skills.ts";
-import { type BuildSystemPromptOptions, type BuiltSystemPrompt, buildSystemPromptPlan } from "./system-prompt.ts";
-import {
-	formatMorphedPromptAppendix,
-	isToolMorphingEnabled,
-	type MorphModelRef,
-	resolveModelMorphFamily,
-	resolveMorphDialectSpec,
-} from "./tool-morphing/index.ts";
+import { type BuildSystemPromptOptions, buildSystemPromptPlan } from "./system-prompt.ts";
+import { isToolMorphingEnabled, type MorphModelRef, resolveMorphDialectSpec } from "./tool-morphing/index.ts";
 
 export function normalizePromptSnippet(text: string | undefined): string | undefined {
 	if (!text) return undefined;
@@ -63,37 +52,31 @@ export interface SessionSystemPromptAssembly {
 	readonly cacheBoundary: number;
 }
 
-function classifySkillCategory(skill: Skill): DeferredCapabilityCategory {
-	const name = skill.name.toLowerCase();
-	if (name.startsWith("pstack") || name.includes("poteto")) return "pstack";
-	if (name.includes("book-to-skill")) return "book-to-skill";
-	if (name.includes("subagent")) return "subagent";
-	return "extension";
-}
-
-function formatCore4DynamicTail(input: SessionSystemPromptInput, appendSystemPrompt: string | undefined): string[] {
-	const tail: string[] = [];
-	if (appendSystemPrompt) tail.push(appendSystemPrompt);
-	for (const file of input.contextFiles) {
-		const tag = file.isGlobal ? "parent_instructions" : "project_instructions";
-		tail.push(`<${tag} path="${file.path}">\n${file.content}\n</${tag}>`);
-	}
-	if (input.activeSkillNames && input.activeSkillNames.length > 0) {
-		tail.push(`<active_skills>${input.activeSkillNames.join(", ")}</active_skills>`);
-	}
-	return tail;
-}
-
 /**
  * Pure assembly of the session system-prompt plan: tool filtering, snippet and
  * guideline collection, and append-section joining. Callers resolve side effects
  * (resource loader reads, provider playbook files) and pass them in.
+ *
+ * Everything the prompt depends on goes into `options`: a turn renders its prompt from them again
+ * (`prepareMessageStart`), so text added to the result here would never be sent.
  */
 export function assembleSessionSystemPrompt(input: SessionSystemPromptInput): SessionSystemPromptAssembly {
-	const validToolNames = input.toolNames.filter((name) => input.hasTool(name));
+	const activeToolNames = input.toolNames.filter((name) => input.hasTool(name));
+	// Requests carry the model family's own edit tool in place of `edit` (`morphToolsForTurn`).
+	const editDialect =
+		isToolMorphingEnabled(input.env) && activeToolNames.includes("edit")
+			? resolveMorphDialectSpec(input.model)
+			: undefined;
+	const selectedTools = editDialect
+		? [...new Set(activeToolNames.map((name) => (name === "edit" ? editDialect.toolName : name)))]
+		: activeToolNames;
 	const toolSnippets: Record<string, string> = {};
 	const promptGuidelines: string[] = [];
-	for (const name of validToolNames) {
+	for (const name of selectedTools) {
+		if (name === editDialect?.toolName) {
+			toolSnippets[name] = editDialect.promptDirective;
+			continue;
+		}
 		const snippet = input.toolPromptSnippets.get(name);
 		if (snippet) toolSnippets[name] = snippet;
 		const toolGuidelines = input.toolPromptGuidelines.get(name);
@@ -112,37 +95,14 @@ export function assembleSessionSystemPrompt(input: SessionSystemPromptInput): Se
 		contextFiles: [...input.contextFiles],
 		customPrompt: input.customPrompt,
 		appendSystemPrompt,
-		selectedTools: validToolNames,
+		selectedTools,
 		toolSnippets,
 		promptGuidelines,
 		contextBudget: input.contextBudget,
 		// Spec 050: search mode only when the session decided it and our fixed tool is active.
-		...(input.skillSearch === true && validToolNames.includes(SKILL_SEARCH_TOOL_NAME) ? { skillSearch: true } : {}),
+		...(input.skillSearch === true && selectedTools.includes(SKILL_SEARCH_TOOL_NAME) ? { skillSearch: true } : {}),
 	};
-
-	const env = input.env ?? process.env;
-	if (!input.customPrompt && isCore4LazySchemaEnabled(env)) {
-		const family = resolveModelMorphFamily(input.model);
-		const dialect = resolveMorphDialectSpec(input.model);
-		const core4 = buildCore4InitialPromptPrefix({
-			cwd: input.cwd,
-			editToolName: isToolMorphingEnabled(env) ? dialect.toolName : "edit",
-			deferredCatalog: input.skills.map((skill) => ({
-				name: skill.name,
-				category: classifySkillCategory(skill),
-				summary: skill.description ?? "",
-			})),
-			activeTailSchemas: formatCore4DynamicTail(input, appendSystemPrompt),
-		});
-		const prompt = isToolMorphingEnabled(env) ? formatMorphedPromptAppendix(family, core4.prompt) : core4.prompt;
-		return { options, prompt, cacheBoundary: core4.cacheBoundary };
-	}
-
-	const built: BuiltSystemPrompt = buildSystemPromptPlan(options);
-	const prompt = isToolMorphingEnabled(env)
-		? formatMorphedPromptAppendix(resolveModelMorphFamily(input.model), built.prompt)
-		: built.prompt;
-	return { options, prompt, cacheBoundary: built.cacheBoundary };
+	return { options, ...buildSystemPromptPlan(options) };
 }
 
 export function defaultActiveSkillNames(skills: readonly Skill[], names: readonly string[]): string[] {
