@@ -736,7 +736,7 @@ export class AgentSession {
 	private readonly _metaRuntime: MetaRuntimeController;
 	private _userAbortRequested = false;
 	private readonly _replayLedger: ReplayLedgerManager | undefined;
-	/** What before_agent_start appended for the current run; a tool-set rebuild keeps it. */
+	/** What before_agent_start appended for the current run; a rebuild during the run keeps it. */
 	private _extensionSystemPromptSuffix = "";
 	private readonly _replayGoalId: string | undefined;
 	private readonly _replayLaneId: string | undefined;
@@ -758,9 +758,7 @@ export class AgentSession {
 	private _toolPromptSnippets: Map<string, string> = new Map();
 	private _toolPromptGuidelines: Map<string, string[]> = new Map();
 
-	// Base system prompt (without extension appends) - used to apply fresh appends each turn
-	private _baseSystemPrompt = "";
-	private _baseSystemPromptCacheBoundary: number | undefined;
+	/** What the system prompt is rendered from, without extension appends, so each turn can apply fresh ones. */
 	private _baseSystemPromptOptions!: BuildSystemPromptOptions;
 	private _promptCacheKey: string | undefined;
 	private _promptCacheKeyChanges = 0;
@@ -1853,12 +1851,7 @@ export class AgentSession {
 		this.agent.state.tools = tools;
 		this._applyToolTimeoutCategoryDefaults(validToolNames);
 
-		// Rebuild base system prompt with new tool set
-		this._baseSystemPrompt = this._rebuildSystemPrompt(validToolNames);
-		// MCP republishing its tools mid-run lands here; follow-up runs skip before_agent_start, so keep its overlay.
-		this.agent.state.systemPrompt = this._baseSystemPrompt + this._extensionSystemPromptSuffix;
-		this.agent.state.systemPromptCacheBoundary = this._baseSystemPromptCacheBoundary;
-		this.agent.state.systemPromptCacheBoundaryBypass = false;
+		this._rebuildSystemPrompt(validToolNames);
 		this._recordPromptCachePlan("tool-set");
 	}
 
@@ -2058,7 +2051,11 @@ export class AgentSession {
 		);
 	}
 
-	private _rebuildSystemPrompt(toolNames: string[], model: Model<any> | undefined = this.model): string {
+	/**
+	 * Rebuild the system prompt for these tools and this model. MCP republishing its tools or a model failover can
+	 * land here during a run, and its follow-up runs skip before_agent_start, so what the hook appended stays.
+	 */
+	private _rebuildSystemPrompt(toolNames: string[], model: Model<any> | undefined = this.model): void {
 		this._promptSkillFreeze.skillSearch.syncActiveTools(toolNames);
 		const defaultActiveSkills = this._getDefaultActiveSkills();
 		const assembled = promptAssembly.assembleSessionSystemPrompt({
@@ -2079,8 +2076,9 @@ export class AgentSession {
 			skillSearch: this._promptSkillFreeze.skillSearch.active,
 		});
 		this._baseSystemPromptOptions = assembled.options;
-		this._baseSystemPromptCacheBoundary = assembled.cacheBoundary;
-		return assembled.prompt;
+		this.agent.state.systemPrompt = assembled.prompt + this._extensionSystemPromptSuffix;
+		this.agent.state.systemPromptCacheBoundary = assembled.cacheBoundary;
+		this.agent.state.systemPromptCacheBoundaryBypass = false;
 	}
 
 	// =========================================================================
@@ -3048,11 +3046,8 @@ export class AgentSession {
 
 		const previousModel = this.model;
 		const thinkingLevel = this._getThinkingLevelForModelSwitch();
-		this._baseSystemPrompt = this._rebuildSystemPrompt(this.getActiveToolNames(), model);
+		this._rebuildSystemPrompt(this.getActiveToolNames(), model);
 		this.agent.state.model = model;
-		this.agent.state.systemPrompt = this._baseSystemPrompt;
-		this.agent.state.systemPromptCacheBoundary = this._baseSystemPromptCacheBoundary;
-		this.agent.state.systemPromptCacheBoundaryBypass = false;
 		applyParetoModelSwitch(this.agent, previousModel, model, this._cwd);
 		this.sessionManager.appendModelChange(model.provider, model.id);
 		if (options?.persistDefault !== false) this.settingsManager.setDefaultModelAndProvider(model.provider, model.id);
@@ -4276,10 +4271,7 @@ export class AgentSession {
 		};
 
 		this._resourceLoader.extendResources(extensionPaths);
-		this._baseSystemPrompt = this._rebuildSystemPrompt(this.getActiveToolNames());
-		this.agent.state.systemPrompt = this._baseSystemPrompt;
-		this.agent.state.systemPromptCacheBoundary = this._baseSystemPromptCacheBoundary;
-		this.agent.state.systemPromptCacheBoundaryBypass = false;
+		this._rebuildSystemPrompt(this.getActiveToolNames());
 		this._recordPromptCachePlan("resource-reload");
 	}
 

@@ -20,6 +20,7 @@
 - The context governor no longer copies your global instruction files into `.omk/cache/context-budget-v2` of every project. Rendered entries stay in memory, which is also faster: loading a grown snapshot took 43 ms and rendering from nothing takes 7 ms. Set `OMK_CONTEXT_GOVERNOR_CACHE_DIR` to persist them in a folder you choose, and delete the old folder if a project still has one.
 - `OMK_CORE4_LAZY_SCHEMA=1` and `OMK_PARETO_HARNESS=1` no longer drop subagent, `skill_search`, todo, diagnostics and extension tools that the prompt still listed. Only MCP tools wait now, and the flag adds the `tool_search` tool that loads them. A model switch during a run no longer replaces the system prompt with a short one that had no runtime trust boundary.
 - With `OMK_TOOL_MORPHING=1` the system prompt describes the edit tool a request carries (`apply_patch` or `str_replace`) instead of telling the model to call `edit`.
+- A model switch during a run, such as a quota failover, keeps the rules that extensions added to the system prompt, including the finish discipline for destructive changes.
 
 ### Removed
 

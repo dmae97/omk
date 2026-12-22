@@ -9,16 +9,16 @@ function presetExtension(omk: ExtensionAPI): void {
 	omk.on("before_agent_start", (event) => ({ systemPrompt: `${event.systemPrompt}\n\n${MARKERS.join("\n")}` }));
 }
 
-// Mirrors MCP or tool_search changing active tools mid-run before a follow-up skips before_agent_start.
-function toolChangeThenFollowUpExtension(omk: ExtensionAPI): void {
+/** Changes the session once a run has settled, then starts a follow-up run, which skips before_agent_start. */
+const changeThenFollowUp = (change: (omk: ExtensionAPI) => unknown) => (omk: ExtensionAPI) => {
 	let sent = false;
-	omk.on("agent_settled", () => {
+	omk.on("agent_settled", async () => {
 		if (sent) return;
 		sent = true;
-		omk.setActiveTools(omk.getActiveTools());
+		await change(omk);
 		omk.sendUserMessage("Finish check", { deliverAs: "followUp" });
 	});
-}
+};
 
 describe("system prompt on extension follow-up runs", () => {
 	const harnesses: Harness[] = [];
@@ -26,8 +26,16 @@ describe("system prompt on extension follow-up runs", () => {
 		while (harnesses.length > 0) harnesses.pop()?.cleanup();
 	});
 
-	it("keeps the before_agent_start system prompt suffix after setActiveToolsByName mid-run", async () => {
-		const harness = await createHarness({ extensionFactories: [presetExtension, toolChangeThenFollowUpExtension] });
+	it.each([
+		// Mirrors MCP republishing its tools.
+		["the active tools", (omk: ExtensionAPI) => omk.setActiveTools(omk.getActiveTools())],
+		// Mirrors a quota or safety failover.
+		["the model", (omk: ExtensionAPI) => omk.setModel(harnesses[0]!.getModel("second")!)],
+	])("keeps the before_agent_start system prompt suffix after a change of %s", async (_name, change) => {
+		const harness = await createHarness({
+			models: [{ id: "first" }, { id: "second" }],
+			extensionFactories: [presetExtension, changeThenFollowUp(change)],
+		});
 		harnesses.push(harness);
 		const systemPrompts: string[] = [];
 		const record = (text: string) => (context: { systemPrompt?: string }) => {
