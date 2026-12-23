@@ -220,4 +220,43 @@ describe("tmux status rail ownership", () => {
 			if (origColumns) Object.defineProperty(process.stdout, "columns", origColumns);
 		}
 	});
+
+	it("does not kill a live pane across a main-process stall, yet still stops on consecutive stale ticks", () => {
+		vi.useFakeTimers();
+		let perfNow = 1000;
+		const perfSpy = vi.spyOn(performance, "now").mockImplementation(() => perfNow);
+		try {
+			const runTmux = vi.fn(() => "%8");
+			const closed = vi.fn();
+			const rail = new TmuxStatusRail(() => ["Session"], { pane: "%7", runTmux, onClose: closed });
+			rails.push(rail);
+			expect(rail.start()).toBe(true);
+			const framePath = rail.framePath!;
+			const sizePath = join(dirname(framePath), "size.json");
+			writeFileSync(sizePath, JSON.stringify({ columns: 40, rows: 32, at: Date.now() }));
+
+			// Simulate a 7s event-loop stall where both wall clock and perf clock jump past the 6s heartbeat window.
+			vi.setSystemTime(Date.now() + 7000);
+			perfNow += 7000;
+			vi.advanceTimersByTime(1000);
+			expect(rail.active).toBe(true);
+			expect(closed).not.toHaveBeenCalled();
+
+			// Viewer catches up on the next normal 1s tick.
+			writeFileSync(sizePath, JSON.stringify({ columns: 40, rows: 32, at: Date.now() }));
+			perfNow += 1000;
+			vi.advanceTimersByTime(1000);
+			expect(rail.active).toBe(true);
+
+			// Viewer truly stops while main process ticks normally every 1s -> stops after >6s.
+			for (let i = 0; i < 7; i++) {
+				perfNow += 1000;
+				vi.advanceTimersByTime(1000);
+			}
+			expect(rail.active).toBe(false);
+			expect(closed).toHaveBeenCalledOnce();
+		} finally {
+			perfSpy.mockRestore();
+		}
+	});
 });

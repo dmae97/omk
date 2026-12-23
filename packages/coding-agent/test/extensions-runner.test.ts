@@ -1033,6 +1033,36 @@ describe("ExtensionRunner", () => {
 			expect(settled).toBe(true);
 		});
 
+		it("runs session_start across extensions concurrently while keeping order within each extension", async () => {
+			const events = createEventBus();
+			const order: string[] = [];
+			events.on("start-order", (label) => order.push(String(label)));
+			const writeExt = (name: string, delayA: number, delayB: number) =>
+				fs.writeFileSync(
+					path.join(extensionsDir, `${name}.ts`),
+					`export default function(pi) {
+						pi.on("session_start", async () => {
+							pi.events.emit("start-order", "${name}:1:start");
+							await new Promise((r) => setTimeout(r, ${delayA}));
+							pi.events.emit("start-order", "${name}:1:end");
+						});
+						pi.on("session_start", async () => {
+							pi.events.emit("start-order", "${name}:2:start");
+							await new Promise((r) => setTimeout(r, ${delayB}));
+							pi.events.emit("start-order", "${name}:2:end");
+						});
+					}`,
+				);
+			writeExt("a", 40, 10);
+			writeExt("b", 40, 10);
+			const result = await discoverAndLoadExtensions([], tempDir, tempDir, events);
+			const runner = new ExtensionRunner(result.extensions, result.runtime, tempDir, sessionManager, modelRegistry);
+			await runner.emit({ type: "session_start", reason: "startup" });
+			expect(order.indexOf("a:1:end")).toBeLessThan(order.indexOf("a:2:start"));
+			expect(order.indexOf("b:1:end")).toBeLessThan(order.indexOf("b:2:start"));
+			expect(order.indexOf("b:1:start")).toBeLessThan(order.indexOf("a:1:end"));
+		});
+
 		it("still waits for session_before_switch so cancel can stop the switch", async () => {
 			const extCode = `
 				export default function(pi) {
