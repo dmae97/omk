@@ -130,8 +130,8 @@ another over-limit request would otherwise strand the session. Aborts stop the
 ladder in every mode. Branch summarization does not use this rescue ladder.
 
 The deterministic path preserves structured rules, file operations, a bounded
-prior summary and the recent cut-point window, but discards older turns without
-semantic summarization. Its `Deterministic emergency compaction` heading and
+prior summary, the request of a split turn (bounded) and the recent cut-point
+window, but discards older turns without semantic summarization. Its `Deterministic emergency compaction` heading and
 `details.deterministicEmergency` flag distinguish it from a model summary.
 This fallback still must pass the normal compaction transaction checks.
 

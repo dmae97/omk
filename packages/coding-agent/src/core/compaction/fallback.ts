@@ -15,17 +15,21 @@
  * AgentSession, and so neither module carries the other's growth.
  */
 
+import type { AgentMessage } from "omk-agent-core";
 import type { Model } from "omk-ai";
 import { isQuotaExhaustionMessage } from "../provider-resilience.ts";
 import { requestAdmissionFailure } from "../request-admission-policy.ts";
 import type { CompactionDetails, CompactionPreparation, CompactionResult } from "./compaction.ts";
 import { applyCompactionKnowledgeTriage } from "./knowledge-triage.ts";
-import { computeFileLists, formatFileOperations } from "./utils.ts";
+import { stripGeneratedRulesSection } from "./knowledge-triage-format.ts";
+import { carriedSummaryBody, computeFileLists, formatFileOperations } from "./utils.ts";
 
 /** Upper bound on the reason text persisted into the compaction entry. */
 const DETERMINISTIC_REASON_MAX_CHARS = 512;
 /** Upper bound on the prior summary carried forward verbatim. */
 const CARRIED_SUMMARY_MAX_CHARS = 16_384;
+/** Upper bound on the request of the running turn copied verbatim. */
+const CARRIED_REQUEST_MAX_CHARS = 4_000;
 
 const DETERMINISTIC_EMERGENCY_HEADING = "## Deterministic emergency compaction";
 
@@ -40,9 +44,35 @@ export interface DeterministicCompactionDetails extends CompactionDetails {
 	readonly deterministicReason: string;
 }
 
+/** Keeps both ends when too long: a carried summary records the current turn at its end. */
 function boundedSanitizedText(value: string, maxChars: number): string {
 	const sanitized = value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, "").trim();
-	return sanitized.length <= maxChars ? sanitized : `${sanitized.slice(0, maxChars - 1)}\u2026`;
+	if (sanitized.length <= maxChars) return sanitized;
+	const head = Math.ceil(maxChars * 0.6);
+	return `${sanitized.slice(0, head)}\u2026${sanitized.slice(sanitized.length - (maxChars - head - 1))}`;
+}
+
+function messageText(message: AgentMessage): string[] {
+	const content = "content" in message ? message.content : "";
+	const text =
+		typeof content === "string"
+			? content
+			: content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
+	return text.trim().length > 0 ? [text] : [];
+}
+
+/**
+ * What the turn still running was asked to do: its user messages, plus the message that started it when that
+ * was a continuation or wake-up prompt. A turn opened by an empty continuation takes the request before it.
+ */
+function runningRequest(preparation: CompactionPreparation): string[] {
+	const { isSplitTurn, messagesToSummarize, turnPrefixMessages } = preparation;
+	if (!isSplitTurn) return [];
+	const asked = turnPrefixMessages.flatMap((message, index) =>
+		message.role === "user" || (index === 0 && message.role === "custom") ? messageText(message) : [],
+	);
+	if (asked.length > 0) return asked;
+	return messagesToSummarize.flatMap((message) => (message.role === "user" ? messageText(message) : [])).slice(-1);
 }
 
 /**
@@ -50,7 +80,7 @@ function boundedSanitizedText(value: string, maxChars: number): string {
  *
  * Keeps exactly what `prepareCompaction()` already derived deterministically —
  * the prior summary, source-bound user rules, and file operations — plus the
- * recent window the cut point preserved. It never claims to be a model summary:
+ * request of a split turn and the recent window the cut point preserved. It never claims to be a model summary:
  * the heading and `details.deterministicEmergency` mark it as a trim, because
  * the dropped turns were discarded without semantic summarization.
  *
@@ -75,7 +105,13 @@ export function compactDeterministic(preparation: CompactionPreparation, reason:
 
 	const safeReason = boundedSanitizedText(reason, DETERMINISTIC_REASON_MAX_CHARS);
 	const carried =
-		previousSummary === undefined ? "" : boundedSanitizedText(previousSummary, CARRIED_SUMMARY_MAX_CHARS);
+		previousSummary === undefined
+			? ""
+			: boundedSanitizedText(carriedSummaryBody(previousSummary, fileOps), CARRIED_SUMMARY_MAX_CHARS);
+	// A request that quotes a rules heading must not make triage cut the sections after it.
+	const request = stripGeneratedRulesSection(
+		boundedSanitizedText(runningRequest(preparation).join("\n\n"), CARRIED_REQUEST_MAX_CHARS),
+	);
 
 	const sections = [
 		DETERMINISTIC_EMERGENCY_HEADING,
@@ -85,6 +121,7 @@ export function compactDeterministic(preparation: CompactionPreparation, reason:
 			"structured state below plus the retained recent window survive.",
 		`Cause: ${safeReason.length > 0 ? safeReason : "unspecified summarization failure"}`,
 	];
+	if (request.length > 0) sections.push(`### Latest request (verbatim)\n\n${request}`);
 	if (carried.length > 0) {
 		sections.push(`### Carried forward from the previous compaction\n\n${carried}`);
 	}

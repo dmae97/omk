@@ -32,6 +32,7 @@
 - Receiving a long tool argument, such as a large file write, uses far less CPU. A 64KB argument that arrived in 24-character pieces took 2.7 seconds of CPU and now takes 0.13.
 - Running `/compact` twice, or recovering twice from a context overflow, keeps the goal and constraints of the earlier summary. The second summary used to start from "No prior history." when the cut fell inside a turn.
 - Compaction no longer treats text that OMK adds to a prompt, such as an auto-loaded skill, as the start of a turn. A cut at that point moved the current request into the old history, and recovery without a model lost it.
+- When the context overflows in the middle of a long task and no model can write the summary, the recovery now keeps the request that started the turn, up to 4,000 characters.
 
 ### Removed
 

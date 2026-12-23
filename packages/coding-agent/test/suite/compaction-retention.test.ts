@@ -77,6 +77,8 @@ function occurrences(text: string, fragment: string): number {
 	return text.split(fragment).length - 1;
 }
 
+const TASK = "TASK-MARKER: migrate the billing module to the v2 API, keep the old export.";
+
 describe("the earlier summary survives later compactions", () => {
 	it("keeps it when a second /compact splits the only kept turn", async () => {
 		const h = await harness();
@@ -127,5 +129,81 @@ describe("the earlier summary survives later compactions", () => {
 		expect(compactions).toHaveLength(2);
 		expect(compactions[1]?.summary).toContain("HISTORY-MARKER");
 		expect(sent.at(-1)).toContain("HISTORY-MARKER");
+	});
+});
+
+describe("the model-free rescue keeps the request of the turn in progress", () => {
+	it("after an overflow when the summarizer is down", async () => {
+		const h = await harness({ settings: { retry: { enabled: false } } });
+		writeFileSync(join(h.tempDir, "f.txt"), "y".repeat(8000));
+		const sent: string[] = [];
+		const factory = (context: Context) => {
+			if (isSummaryRequest(context)) {
+				return fauxAssistantMessage("", { stopReason: "error", errorMessage: "529 overloaded_error: Overloaded" });
+			}
+			sent.push(requestText(context));
+			if (sent.length <= 14) {
+				return fauxAssistantMessage([fauxToolCall("read", { path: "f.txt" }, { id: `r${sent.length}` })], {
+					stopReason: "toolUse",
+				});
+			}
+			if (sent.length === 15) {
+				return fauxAssistantMessage("", {
+					stopReason: "error",
+					errorMessage: "prompt is too long: 250000 tokens > 200000 maximum",
+				});
+			}
+			return fauxAssistantMessage("finished");
+		};
+		h.setResponses(Array.from({ length: 60 }, () => factory));
+
+		await h.session.prompt(TASK);
+		await h.session.agent.waitForIdle();
+
+		const [compaction] = h.sessionManager.getBranch().filter((entry) => entry.type === "compaction");
+		expect(compaction?.details).toMatchObject({ deterministicEmergency: true });
+		expect(sent.at(-1)).toContain("TASK-MARKER");
+	});
+
+	it("when the cut lands on a skill body injected with the prompt", async () => {
+		const h = await harness({ settings: { compaction: { keepRecentTokens: 5000 } } });
+		h.sessionManager.appendMessage({ role: "user", content: "earlier task", timestamp: 1 });
+		h.sessionManager.appendMessage(fauxAssistantMessage("earlier reply", { timestamp: 2 }));
+		h.sessionManager.appendMessage({ role: "user", content: TASK, timestamp: 3 });
+		h.sessionManager.appendCustomMessageEntry("prompt-skills", "skill body ".repeat(4000), false);
+		h.sessionManager.appendMessage(
+			fauxAssistantMessage([fauxToolCall("bash", { command: "npm test" }, { id: "t1" })], {
+				stopReason: "toolUse",
+				timestamp: 4,
+			}),
+		);
+		h.sessionManager.appendMessage({
+			role: "toolResult",
+			toolCallId: "t1",
+			toolName: "bash",
+			content: [{ type: "text", text: "1 failing" }],
+			isError: false,
+			timestamp: 5,
+		});
+		h.session.agent.state.messages = h.sessionManager.buildSessionContext().messages;
+		const quota = () =>
+			fauxAssistantMessage("", {
+				stopReason: "error",
+				errorMessage: "Codex error: The usage limit has been reached",
+			});
+		h.setResponses([quota, quota, quota, quota]);
+
+		const result = await h.session.compact();
+		const sent: string[] = [];
+		h.setResponses([
+			(context: Context) => {
+				sent.push(requestText(context));
+				return fauxAssistantMessage("continuing");
+			},
+		]);
+		await h.session.prompt("go on");
+
+		expect(result.details).toMatchObject({ deterministicEmergency: true });
+		expect(sent.at(-1)).toContain("TASK-MARKER");
 	});
 });
