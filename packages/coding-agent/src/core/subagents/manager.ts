@@ -204,6 +204,7 @@ export class SubagentManager {
 				record.abortController = controller;
 				record.state = "running";
 				record.error = undefined;
+				record.loopGuardStop = undefined;
 				record.updatedAt = this.now();
 
 				let costUsd: number | undefined;

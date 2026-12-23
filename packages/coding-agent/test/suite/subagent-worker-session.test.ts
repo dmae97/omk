@@ -8,6 +8,7 @@ import { AuthStorage } from "../../src/core/auth-storage.ts";
 import { createDurableGoal } from "../../src/core/durable-goal.ts";
 import { DurableGoalStore } from "../../src/core/durable-goal-store.ts";
 import { ModelRegistry } from "../../src/core/model-registry.ts";
+import { SubagentManager } from "../../src/core/subagents/manager.ts";
 import { BUILTIN_SUBAGENT_PRESETS } from "../../src/core/subagents/presets.ts";
 import { createSessionSubagentRunner } from "../../src/core/subagents/session-runner.ts";
 import type { SubagentTurnRequest } from "../../src/core/subagents/types.ts";
@@ -120,5 +121,38 @@ describe("native subagent worker sessions", () => {
 		expect(rig.faux.state.callCount).toBe(3);
 		expect(result.text).toContain("REPORT: 3 tests fail in pay.test.ts");
 		expect(result.text).toContain("Checked: the report stands.");
+	});
+
+	it("gives a follow-up to a loop-stopped worker a fresh loop guard, with the same caps and usage", async () => {
+		const rig = workerRig();
+		const replies: string[] = [];
+		const manager = new SubagentManager({
+			cwd: rig.cwd,
+			runner: rig.runner,
+			onNotification: (note) => replies.push(note.content),
+		});
+		cleanups.push(() => void manager.killAll());
+		manager.define({ name: "capped", description: "reads", systemPrompt: "Read.", defaultCaps: { maxTurns: 5 } });
+		const read = () => toolCall("read", { path: "README.md" });
+		// The spare reply answers the request a stopped turn has already cancelled.
+		rig.faux.setResponses([read(), read(), read(), fauxAssistantMessage("cancelled")]);
+		const { id } = await manager.invoke({ typeName: "capped", role: "Reader", prompt: "Read it" });
+		expect(await manager.waitForIdle(id)).toMatchObject({
+			state: "failed",
+			loopGuardStop: { rule: "identical_call" },
+		});
+
+		rig.faux.setResponses([read(), fauxAssistantMessage("REPORT: one line")]);
+		manager.sendMessage(id, "Summarize it instead");
+		const after = await manager.waitForIdle(id);
+
+		expect(replies.at(-1)).toBe("REPORT: one line");
+		expect(after).toMatchObject({ state: "idle", turns: 2 });
+		expect(after.loopGuardStop).toBeUndefined();
+
+		// Three turns before the stop and two after it use up the cap of five.
+		rig.faux.setResponses([read(), fauxAssistantMessage("REPORT: never")]);
+		manager.sendMessage(id, "Read it again");
+		expect(await manager.waitForIdle(id)).toMatchObject({ state: "failed", loopGuardStop: { rule: "turn_cap" } });
 	});
 });

@@ -36,7 +36,7 @@ interface WorkerTurn {
 
 interface LiveWorkerSession {
 	readonly session: AgentSession;
-	readonly guard: SubagentLoopGuard;
+	guard: SubagentLoopGuard;
 	readonly modelLabel?: string;
 	readonly takeCost: () => number | undefined;
 	turn: WorkerTurn;
@@ -102,7 +102,7 @@ export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): Su
 			const msg = event.message;
 			recordTurnText(live.turn, msg);
 			if (msg.role !== "assistant" && msg.role !== "toolResult") return;
-			const stop = guard.observe(msg as Message);
+			const stop = live.guard.observe(msg as Message);
 			if (stop) {
 				void session.abort();
 			}
@@ -131,6 +131,12 @@ export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): Su
 				const promptText = request.isFollowUp
 					? request.prompt
 					: `[Subagent Role: ${request.role} (${request.spec.name})]\n${request.spec.systemPrompt}\n\n---\nTask:\n${request.prompt}`;
+				const stopped = live.guard.stopped;
+				if (stopped) {
+					// A follow-up gets fresh loop rules and keeps the caps and what the stopped turns used.
+					const { caps } = live.guard.snapshot();
+					live.guard = createSubagentLoopGuard({ resume: { caps, usage: stopped.usage } });
+				}
 				live.turn = newTurn();
 				await live.session.prompt(promptText);
 				const stop: LoopGuardStop | undefined = live.guard.stopped;
