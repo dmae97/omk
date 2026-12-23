@@ -303,7 +303,7 @@ describe("Agent.continue() with faux provider", () => {
 			};
 			agent.state.messages = [assistantMessage];
 
-			// Plain-text assistant tail: continue() injects an empty user prompt
+			// Plain-text assistant tail: continue() injects a short user prompt
 			// and starts a new turn instead of throwing.
 			await expect(agent.continue()).resolves.toBeUndefined();
 			expect(agent.state.messages[agent.state.messages.length - 1].role).toBe("assistant");

@@ -9,8 +9,8 @@ import { estimateTokens } from "./compaction.ts";
  * - has no tool calls (a text turn completed in the window), or
  * - came right after a tool result (that result was consumed in the window).
  *
- * Not progress: the empty user message Agent.continue() injects after compaction, retries, and a
- * tool call answering that empty prompt. That call fits only because the oversized tool output has
+ * Not progress: the user message Agent.continue() injects after compaction, retries, and a
+ * tool call answering that prompt. That call fits only because the oversized tool output has
  * not come back yet; counting it (or any in-window reply) made a single tool output larger than the
  * window loop tool -> overflow -> compact -> continue forever.
  *

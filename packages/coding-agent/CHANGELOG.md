@@ -58,6 +58,7 @@
 - Changing the model, thinking level, tools or system prompt while the agent works applies to its next request, and a tool you turn off no longer runs.
 - Servers that reuse or leave out tool call ids work. A run used to end silently at its second tool call, and the session could not be opened again.
 - Saved sessions with repeated or empty tool call ids open again. The file itself is not changed.
+- Continuing after a finished or length-cut answer sends "Continue." instead of an empty message, which some providers dropped and then refused the request.
 
 ### Removed
 

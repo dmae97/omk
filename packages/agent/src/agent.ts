@@ -332,9 +332,10 @@ export class Agent {
 			//     clear, actionable error.
 			//  2. The assistant message is plain text/thinking (no tool calls). This is
 			//     a finished turn (e.g. after compaction, session resume, or an
-			//     explicit "continue" request). We honour it by injecting an empty
-			//     user prompt so the model can extend its previous answer rather than
+			//     explicit "continue" request). We honour it by injecting a short user
+			//     prompt so the model can extend its previous answer rather than
 			//     throwing the opaque "Cannot continue from message role: assistant".
+			//     Providers drop a blank one, leaving a request that ends on this reply.
 			const hasPendingToolCalls = lastMessage.content.some((c) => c.type === "toolCall");
 			if (hasPendingToolCalls) {
 				throw new Error(
@@ -343,7 +344,8 @@ export class Agent {
 				);
 			}
 
-			await this.runPromptMessages([{ role: "user", content: [{ type: "text", text: "" }], timestamp: Date.now() }]);
+			const content = [{ type: "text" as const, text: "Continue." }];
+			await this.runPromptMessages([{ role: "user", content, timestamp: Date.now() }]);
 			return;
 		}
 
