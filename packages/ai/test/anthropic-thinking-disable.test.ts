@@ -135,13 +135,23 @@ describe("Anthropic thinking disable payload", () => {
 	// Fable is the only family that rejects an explicit disable: the live API
 	// answers `thinking.type.disabled` with HTTP 400, so the field must be
 	// omitted and the adaptive default used instead.
-	it.each(["claude-fable-5", "claude-fable-5-1"] as const)(
+	it.each(["claude-fable-5", "claude-fable-5-1", "claude-opus-5-6", "claude-sonnet-5-6"] as const)(
 		"omits thinking for %s when thinking is off",
 		async (modelId) => {
 			const payload = await capturePayload(getModel("anthropic", modelId));
 
 			expect(payload.thinking).toBeUndefined();
 			expect(payload.output_config).toBeUndefined();
+		},
+	);
+
+	it.each(["claude-opus-5-6", "claude-sonnet-5-6"] as const)(
+		"uses adaptive thinking and effort for %s when reasoning is enabled",
+		async (modelId) => {
+			const payload = await capturePayload(getModel("anthropic", modelId), { reasoning: "xhigh" });
+
+			expect(payload.thinking).toEqual({ type: "adaptive", display: "summarized" });
+			expect(payload.output_config).toEqual({ effort: "xhigh" });
 		},
 	);
 

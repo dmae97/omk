@@ -83,7 +83,9 @@ pub fn prepare(
                 | "claude-fable-5-2"
                 | "claude-opus-5"
                 | "claude-opus-5-5"
+                | "claude-opus-5-6"
                 | "claude-sonnet-5-5"
+                | "claude-sonnet-5-6"
         )
         && Url::parse(model["baseUrl"].as_str().ok_or(Error::InvalidRequest)?)
             .is_ok_and(|u| u.origin().ascii_serialization() == "https://api.anthropic.com");

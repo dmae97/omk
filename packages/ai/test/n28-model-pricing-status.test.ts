@@ -20,15 +20,37 @@ function makeUsage(input = 1000, output = 500): Usage {
 }
 
 describe("N28: model pricing status separates known, free, and unknown rates", () => {
-	it("classifies claude-opus-5-6 as unknown pricing and refuses to report it as free or comparable $0", () => {
-		const opus56 = getModel("anthropic", "claude-opus-5-6");
-		expect(opus56).toBeDefined();
-		expect(getModelPricingStatus(opus56)).toBe("unknown");
-		expect(getModelPricingStatus(opus56)).toBe("unknown");
-		expect(isCostComparableForRouting(opus56)).toBe(false);
+	it("classifies claude-opus-5-6 and claude-sonnet-5-6 as known pricing with positive comparable USD cost", () => {
+		for (const id of ["claude-opus-5-6", "claude-sonnet-5-6"] as const) {
+			const model = getModel("anthropic", id);
+			expect(model).toBeDefined();
+			expect(getModelPricingStatus(model)).toBe("known");
+			expect(isCostComparableForRouting(model)).toBe(true);
 
-		const usage = makeUsage(10_000, 2_000);
-		const cost = calculateCost(opus56, usage);
+			const cost = calculateCost(model, makeUsage(10_000, 2_000));
+			expect(cost.pricingStatus).toBe("known");
+			expect(cost.total).toBeGreaterThan(0);
+			expect(resolveComparableCostUsd(cost)).toBe(cost.total);
+		}
+	});
+
+	it("classifies unpriced non-free catalog placeholders as unknown and refuses to report them as free or comparable $0", () => {
+		const placeholder: Model<Api> = {
+			id: "unpriced-placeholder",
+			name: "Unpriced Placeholder",
+			api: "anthropic-messages",
+			provider: "anthropic",
+			baseUrl: "https://api.anthropic.com",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 1_000_000,
+			maxTokens: 128_000,
+		};
+		expect(getModelPricingStatus(placeholder)).toBe("unknown");
+		expect(isCostComparableForRouting(placeholder)).toBe(false);
+
+		const cost = calculateCost(placeholder, makeUsage(10_000, 2_000));
 		expect(cost.pricingStatus).toBe("unknown");
 		expect(resolveComparableCostUsd(cost)).toBeUndefined();
 	});

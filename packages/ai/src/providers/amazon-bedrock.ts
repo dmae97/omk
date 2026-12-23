@@ -55,6 +55,7 @@ import {
 	getModelMatchCandidates,
 	isAnthropicClaudeModel,
 	mapThinkingLevelToEffort,
+	shouldSendBedrockTemperature,
 	supportsAdaptiveThinking,
 } from "./bedrock-thinking.ts";
 import { adjustMaxTokensForThinking, buildBaseOptions, clampReasoning } from "./simple-options.ts";
@@ -211,7 +212,7 @@ export const streamBedrock: StreamFunction<"bedrock-converse-stream", BedrockOpt
 				system: buildSystemPrompt(context.systemPrompt, model, cacheRetention),
 				inferenceConfig: {
 					...(inferenceMaxTokens !== undefined && { maxTokens: inferenceMaxTokens }),
-					...(options.temperature !== undefined && { temperature: options.temperature }),
+					...(shouldSendBedrockTemperature(model, options) && { temperature: options.temperature }),
 				},
 				toolConfig: convertToolConfig(context.tools, options.toolChoice),
 				additionalModelRequestFields: buildAdditionalModelRequestFields(model, options),

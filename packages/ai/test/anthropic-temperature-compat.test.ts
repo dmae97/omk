@@ -78,6 +78,21 @@ describe("Anthropic temperature compatibility", () => {
 		expect(payload.temperature).toBeUndefined();
 	});
 
+	it.each(["claude-opus-5-6", "claude-sonnet-5-6"] as const)("omits temperature for %s", async (id) => {
+		const payload = await capturePayload(getModel("anthropic", id), { temperature: 0 });
+
+		expect(payload.temperature).toBeUndefined();
+	});
+
+	it.each(["claude-opus-5-6", "claude-sonnet-5-6"] as const)(
+		"omits temperature for un-annotated custom %s models",
+		async (id) => {
+			const payload = await capturePayload({ ...makeCustomModel(), id }, { temperature: 0 });
+
+			expect(payload.temperature).toBeUndefined();
+		},
+	);
+
 	it("omits default temperature for Claude Opus 4.7", async () => {
 		const payload = await capturePayload(getModel("anthropic", "claude-opus-4-7"), { temperature: 1 });
 

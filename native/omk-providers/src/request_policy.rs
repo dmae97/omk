@@ -112,7 +112,10 @@ impl<'a> Policy<'a> {
                 .as_f64()
                 .filter(|n| (0.0..=1.0).contains(n))
                 .ok_or("invalid temperature")?;
-            if o.thinking_enabled != Some(true) && model["compat"]["supportsTemperature"] != false {
+            let supports_temperature = model["compat"]["supportsTemperature"]
+                .as_bool()
+                .unwrap_or_else(|| !rejects_temperature(model["id"].as_str().unwrap_or_default()));
+            if o.thinking_enabled != Some(true) && supports_temperature {
                 p.temperature = Some(if n == 0.0 || n == 1.0 {
                     Number::from(n as u8)
                 } else {
@@ -166,9 +169,52 @@ fn always_thinks(id: &str) -> bool {
         .chain(id.match_indices(['/', '.']).map(|(i, _)| &id[i + 1..]))
         .any(|part| {
             part.starts_with("claude-fable-")
-                || ["claude-opus-5.5", "claude-opus-5-5"].iter().any(|prefix| {
+                || [
+                    "claude-opus-5.5",
+                    "claude-opus-5-5",
+                    "claude-opus-5.6",
+                    "claude-opus-5-6",
+                    "claude-sonnet-5.6",
+                    "claude-sonnet-5-6",
+                ]
+                .iter()
+                .any(|prefix| {
                     part.strip_prefix(prefix).is_some_and(|tail| {
                         tail.as_bytes().first().is_none_or(|b| !b.is_ascii_digit())
+                    })
+                })
+        })
+}
+
+fn rejects_temperature(id: &str) -> bool {
+    std::iter::once(id)
+        .chain(id.match_indices(['/', '.']).map(|(i, _)| &id[i + 1..]))
+        .any(|part| {
+            part.starts_with("claude-fable-")
+                || [
+                    "claude-opus-4-7",
+                    "claude-opus-4.7",
+                    "claude-opus-4-8",
+                    "claude-opus-4.8",
+                    "claude-opus-5",
+                    "claude-opus-5-5",
+                    "claude-opus-5.5",
+                    "claude-opus-5-6",
+                    "claude-opus-5.6",
+                    "claude-sonnet-5",
+                    "claude-sonnet-5-5",
+                    "claude-sonnet-5.5",
+                    "claude-sonnet-5-6",
+                    "claude-sonnet-5.6",
+                ]
+                .iter()
+                .any(|prefix| {
+                    part.strip_prefix(prefix).is_some_and(|tail| {
+                        let first = tail.as_bytes().first();
+                        let second = tail.as_bytes().get(1);
+                        let is_minor_sub = matches!(first, Some(b'-' | b'.'))
+                            && second.is_some_and(|b| b.is_ascii_digit());
+                        !is_minor_sub && first.is_none_or(|b| !b.is_ascii_digit())
                     })
                 })
         })
@@ -188,6 +234,11 @@ mod tests {
             ("claude-opus-5.5", false),
             ("claude-opus-5-5-beta", false),
             ("claude-opus-5-50", true),
+            ("claude-opus-5-6", false),
+            ("claude-opus-5.6", false),
+            ("claude-sonnet-5-6", false),
+            ("claude-sonnet-5.6", false),
+            ("claude-sonnet-5-60", true),
             ("xclaude-fable-5", true),
             ("claude-sonnet-5-5", true),
         ] {
@@ -210,6 +261,47 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn temperature_defaults_reject_claude_47_plus_and_respect_override() {
+        let options: Options = serde_json::from_value(json!({"temperature":0.5})).unwrap();
+        for (id, allowed) in [
+            ("claude-opus-4-6", true),
+            ("claude-opus-4-7", false),
+            ("claude-opus-4.8", false),
+            ("claude-opus-5", false),
+            ("claude-opus-5-5", false),
+            ("claude-opus-5-6", false),
+            ("claude-opus-5.6", false),
+            ("claude-sonnet-4-6", true),
+            ("claude-sonnet-5", false),
+            ("claude-sonnet-5-5", false),
+            ("claude-sonnet-5-6", false),
+            ("claude-sonnet-5.6", false),
+            ("claude-sonnet-5-60", true),
+            ("claude-fable-5-2", false),
+            ("proxy/claude-sonnet-5-6", false),
+        ] {
+            let mut model = json!({"id":id,"reasoning":true});
+            assert_eq!(
+                Policy::new(&model, Some(&options))
+                    .unwrap()
+                    .temperature
+                    .is_some(),
+                allowed,
+                "{id}"
+            );
+            model["compat"] = json!({"supportsTemperature":!allowed});
+            assert_eq!(
+                Policy::new(&model, Some(&options))
+                    .unwrap()
+                    .temperature
+                    .is_some(),
+                !allowed,
+                "{id} override"
+            );
+        }
+    }
+
     #[test]
     fn numeric_temperature_spelling_is_canonical_and_ignored_metadata_is_not_emitted() {
         for (raw, expected) in [("-0.0", "0"), ("0.0", "0"), ("1.0", "1"), ("1e-1", "0.1")] {

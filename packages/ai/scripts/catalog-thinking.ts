@@ -33,6 +33,7 @@ const GPT6_SOL_ID = /(?:^|\/)gpt-6-sol(?:-pro)?(?::batch)?$/;
 // `openai`, `azure`, and `opencode` Responses routes (checked 2026-09-23).
 const GPT6_SOL_LUNA_ID = /^gpt-6-(?:sol|luna)(?:-pro)?$/;
 const OPUS_55_PLUS_ID = /(?:^|[./])claude-opus-5-[56](?:[^\d]|$)|(?:^|[./])claude-opus-5\.[56](?:[^\d]|$)/;
+const SONNET_56_ID = /(?:^|[./])claude-sonnet-5-6(?:[^\d]|$)|(?:^|[./])claude-sonnet-5\.6(?:[^\d]|$)/;
 const GPT6_ASTRA_APIS = ["openai-responses", "azure-openai-responses", "openai-completions"] as const;
 
 /** OMK `ultra` is a selector alias for Astra's documented ceiling, `max`. */
@@ -172,8 +173,8 @@ export function applyCurrentThinkingMetadata(model: Model<Api>): void {
 		};
 		if (model.api === "anthropic-messages") model.compat = { ...model.compat, forceAdaptiveThinking: true };
 	}
-	if (OPUS_55_PLUS_ID.test(model.id)) {
-		// Opus 5.5+ adaptive thinking cannot be disabled (https://platform.claude.com/docs/en/models/opus-5-5/overview).
+	if (OPUS_55_PLUS_ID.test(model.id) || SONNET_56_ID.test(model.id)) {
+		// Opus 5.5+ and Sonnet 5.6 adaptive thinking cannot be disabled; temperature is rejected.
 		model.thinkingLevelMap = {
 			off: null,
 			minimal: null,
@@ -184,7 +185,12 @@ export function applyCurrentThinkingMetadata(model: Model<Api>): void {
 			max: "max",
 		};
 		if (model.api === "anthropic-messages")
-			model.compat = { ...model.compat, forceAdaptiveThinking: true, supportsDisabledThinking: false };
+			model.compat = {
+				...model.compat,
+				forceAdaptiveThinking: true,
+				supportsDisabledThinking: false,
+				supportsTemperature: false,
+			};
 	}
 	if (model.id.toLowerCase().includes("fable")) {
 		// https://platform.claude.com/docs/en/models/fable-5-2/overview

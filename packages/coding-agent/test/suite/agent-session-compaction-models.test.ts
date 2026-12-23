@@ -13,9 +13,12 @@ import {
 	type AssistantMessage,
 	createAssistantMessageEventStream,
 	fauxAssistantMessage,
+	type Model,
+	type SimpleStreamOptions,
 	type StopReason,
 } from "omk-ai";
 import { afterEach, describe, expect, it } from "vitest";
+import { completeSummarization } from "../../src/core/compaction/summary-completion.ts";
 import type { ExtensionFactory } from "../../src/index.ts";
 import { createHarness, type Harness } from "./harness.ts";
 
@@ -181,5 +184,54 @@ describe.each(PROFILES)("compaction while an extension writes state: $provider/$
 
 		expectCommittedOverExtensionState(harness);
 		expect(harness.eventsOfType("compaction_start").map((event) => event.reason)).toEqual(["threshold"]);
+	});
+});
+
+describe("completeSummarization fallback without thinkingLevelMap", () => {
+	it("retries at low reasoning with text reserve when always-on model omits thinkingLevelMap", async () => {
+		const model: Model<"anthropic-messages"> = {
+			id: "claude-opus-5-6",
+			name: "Claude Opus 5.6",
+			api: "anthropic-messages",
+			provider: "anthropic",
+			baseUrl: "https://api.anthropic.com",
+			compat: { forceAdaptiveThinking: true, supportsDisabledThinking: false, supportsTemperature: false },
+			reasoning: true,
+			input: ["text", "image"],
+			cost: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+			contextWindow: 1_000_000,
+			maxTokens: 128_000,
+		};
+		const calls: SimpleStreamOptions[] = [];
+		const streamFn = (_m: Model<any>, _ctx: any, opts?: SimpleStreamOptions) => {
+			calls.push({ ...opts });
+			const stream = createAssistantMessageEventStream();
+			queueMicrotask(() => {
+				const isFirst = calls.length === 1;
+				const stopReason = isFirst ? "length" : "stop";
+				const message: AssistantMessage = {
+					...fauxAssistantMessage(isFirst ? "" : "recovered summary"),
+					api: model.api,
+					provider: model.provider,
+					model: model.id,
+					stopReason,
+					usage: usage(100, isFirst ? 4096 : 100),
+				};
+				stream.push({ type: "done", reason: stopReason, message });
+			});
+			return stream;
+		};
+
+		const result = await completeSummarization(
+			model,
+			{ messages: [{ role: "user", content: "summarize", timestamp: Date.now() }] },
+			{ reasoning: "max", maxTokens: 4096 },
+			streamFn,
+		);
+
+		expect(calls).toHaveLength(2);
+		expect(calls[1]?.reasoning).toBe("low");
+		expect(calls[1]?.maxTokens).toBe(6144);
+		expect(result.stopReason).toBe("stop");
 	});
 });

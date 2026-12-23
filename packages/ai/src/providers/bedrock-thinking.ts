@@ -30,8 +30,30 @@ export function getModelMatchCandidates(modelId: string, modelName?: string): st
 
 export function supportsAdaptiveThinking(modelId: string, modelName?: string): boolean {
 	return getModelMatchCandidates(modelId, modelName).some(
-		(value) => /opus-(?:4-[678]|5(?:-[56])?)(?:-|$)/.test(value) || value.includes("sonnet-4-6"),
+		(value) =>
+			/opus-(?:4-[678]|5(?:-[56])?)(?:-|$)/.test(value) ||
+			/sonnet-(?:4-6|5(?:-[56])?)(?:-|$)/.test(value) ||
+			/fable-5(?:-|$)/.test(value),
 	);
+}
+
+export function supportsBedrockTemperature(modelId: string, modelName?: string): boolean {
+	return !getModelMatchCandidates(modelId, modelName).some(
+		(value) =>
+			/opus-(?:4-[78]|5(?:-[56])?)(?:-|$)/.test(value) ||
+			/sonnet-5(?:-[56])?(?:-|$)/.test(value) ||
+			/fable-5(?:-|$)/.test(value),
+	);
+}
+
+/** Whether Bedrock Converse may receive `inferenceConfig.temperature` for this model and request. */
+export function shouldSendBedrockTemperature(
+	model: Model<"bedrock-converse-stream">,
+	options: SimpleStreamOptions,
+): boolean {
+	if (options.temperature === undefined) return false;
+	if (!isAnthropicClaudeModel(model)) return true;
+	return !(options.reasoning && model.reasoning) && supportsBedrockTemperature(model.id, model.name);
 }
 
 export function mapThinkingLevelToEffort(
@@ -40,7 +62,12 @@ export function mapThinkingLevelToEffort(
 ): Effort {
 	if (
 		level === "xhigh" &&
-		getModelMatchCandidates(model.id, model.name).some((value) => /opus-(?:4-[78]|5(?:-[56])?)(?:-|$)/.test(value))
+		getModelMatchCandidates(model.id, model.name).some(
+			(value) =>
+				/opus-(?:4-[78]|5(?:-[56])?)(?:-|$)/.test(value) ||
+				/sonnet-5-[56](?:-|$)/.test(value) ||
+				/fable-5(?:-|$)/.test(value),
+		)
 	)
 		return "xhigh";
 	const mapped = level ? model.thinkingLevelMap?.[level] : undefined;
