@@ -1,0 +1,15 @@
+{
+  "created_at": "2026-12-20T20:17:37.000000+00:00",
+  "flattened": false,
+  "friendly_name": "OMK 전면 Rust화 (K1~K8)",
+  "mission_id": "01MAAHMHSFXJCXF3Y58KTBAWNF",
+  "mission_number": null,
+  "mission_slug": "omk-full-rust-01MAAHMH",
+  "mission_type": "software-dev",
+  "purpose_context": "omk-2-rust-core.md의 K 단계를 K1부터 K8까지 실행해 OMK 코어를 Rust로 옮긴다. 1jehuang/jcode(MIT, 8bbcecc41f737e137d658e95a40678bb45be529e)의 검증된 코어 크레이트와 모듈을 선별 이식하되 OMK의 omk-contract, Node 확장 호스트, ~/.omk JSONL 형식, OS 샌드박스, lockstep npm 패키지 8개를 유지한다.",
+  "purpose_tldr": "1jehuang/jcode(MIT, 8bbcecc41f737e137d658e95a40678bb45be529e)를 선별 이식해 K1~K8 게이트를 통과하고 K8에서 Rust 코어를 기본값으로 바꾼다.",
+  "retain_branches": true,
+  "slug": "omk-full-rust-01MAAHMH",
+  "target_branch": "main",
+  "topology": "single_branch"
+}
