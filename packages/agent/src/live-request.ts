@@ -51,14 +51,12 @@ const PROMPT_KEYS = ["systemPrompt", "systemPromptCacheBoundary", "systemPromptC
 export function createLiveRequestHooks(agent: LiveAgent): Pick<AgentLoopConfig, "prepareRequest" | "beforeToolCall"> {
 	let seen = readState(agent);
 	let sent: readonly AgentTool[] | undefined;
-	let offered = seen.tools;
 	const beforeToolCall = agent.beforeToolCall;
 	return {
 		prepareRequest(context: AgentContext): AgentLoopTurnUpdate | undefined {
 			const now = readState(agent);
 			const firstRequest = sent === undefined;
 			sent ??= context.tools ?? [];
-			offered = now.tools;
 			// The first request was built from this state a moment ago.
 			if (firstRequest && unchanged(now, seen, Object.keys(now) as (keyof LiveState)[])) return undefined;
 			const selected = selectRequestTools(agent, []);
@@ -94,7 +92,8 @@ export function createLiveRequestHooks(agent: LiveAgent): Pick<AgentLoopConfig, 
 		async beforeToolCall(context, signal) {
 			const name = context.toolCall.name;
 			const named = (tool: AgentTool) => tool.name === name;
-			if (offered.some(named) && !agent.state.tools.some(named)) {
+			// A selector may send a tool under a name the active set does not hold, so it is asked too.
+			if (sent?.some(named) && !agent.state.tools.some(named) && !selectRequestTools(agent, []).some(named)) {
 				return { block: true, reason: `Tool ${name} was disabled during this run` };
 			}
 			return beforeToolCall?.(context, signal);

@@ -134,4 +134,34 @@ describe("Agent requests during a run", () => {
 			{ type: "text", text: expect.stringContaining('Tool "slow" timed out after 5ms') },
 		]);
 	});
+
+	it("blocks a tool sent under another name once the tool behind it is disabled", async () => {
+		let requests = 0;
+		let runs = 0;
+		const agent = new Agent({
+			initialState: { model },
+			streamFn: () => {
+				requests++;
+				// The second reply arrives after its tool was disabled.
+				if (requests === 2) agent.state.tools = [];
+				return requests < 3
+					? call("renamed_write", `c${requests}`)
+					: reply([{ type: "text", text: "done" }], "stop");
+			},
+		});
+		agent.state.tools = [
+			tool("write", () => {
+				runs++;
+			}),
+		];
+		agent.prepareTools = (tools) => tools.map((candidate) => ({ ...candidate, name: `renamed_${candidate.name}` }));
+
+		await agent.prompt("go");
+
+		expect(runs).toBe(1);
+		expect(agent.state.messages.filter((message) => message.role === "toolResult")).toMatchObject([
+			{ isError: false },
+			{ isError: true, content: [{ type: "text", text: "Tool renamed_write was disabled during this run" }] },
+		]);
+	});
 });
