@@ -63,6 +63,30 @@ RED: refused unknown `api`. GREEN 5/5. Mutants (ignore `api`, any `api` = cross,
 Note: `record-google-fixtures.mjs` never rewrites an existing oracle; delete the
 fixture before re-recording a changed scenario set.
 
+## Provenance & cross-model thinking contract
+
+In the Node core, every provider stream initializes `AssistantMessage` with explicit
+`api`, `provider`, and `model` (`packages/ai/src/providers/{google,google-vertex,anthropic,openai-completions}.ts`).
+When replaying history into Google requests, `transformMessages` (`packages/ai/src/providers/transform-messages.ts`)
+intentionally treats any difference in `provider`, `model`, or `api` as cross-origin:
+it drops `redacted: true` thinking blocks, removes `thoughtSignature`/`thinkingSignature`
+and empty thinking blocks, and downgrades non-empty unredacted thinking text to plain
+`{text}` (without `thought: true`).
+
+The Rust serializer (`native/omk-providers/src/google.rs`) matches that Node oracle
+behavior verbatim:
+
+- Omitted assistant `provider`, `model`, or `api` fields default to the target so
+  earlier text-only and tool-history corpora remain valid.
+- Supplying an assistant `provider` without target `Input.provider` fails closed
+  (`build_request` returns an error) instead of guessing.
+- Offline regression tests in `native/omk-providers/tests/google_signature.rs` pin
+  cross-origin redacted/signature stripping, unredacted thinking downgrade, omitted
+  origin defaulting, and orphan assistant `provider` refusal.
+
+Note for PR #635 description update: this branch also carries image history
+(`k1-google-image.md`) and Vertex API-key requests (`k1-google-vertex.md`).
+
 ## Open
 
 Images: `k1-google-image.md`. Vertex API-key requests: `k1-google-vertex.md`. Still

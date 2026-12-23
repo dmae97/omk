@@ -56,7 +56,7 @@ the dispatch boundary.
 ## Dispatch boundary
 
 `native/omk-providers/src/stream_dispatch.rs` is shared by Google and OpenAI-compatible Chat
-Completions. `Prepared::new(request)` takes a builder's `{url, method?, headers, body}` value
+Completions. Its internal parser accepts a builder's `{url, method?, headers, body}` value
 (an omitted method is POST, any other refused; `host`, `content-length` and
 `transfer-encoding` refused; header values marked sensitive; scheme, host and userinfo checked
 by the transport). `send(parser, transport, limits, cancellation, on_event)` streams the body
@@ -66,11 +66,21 @@ through a `ResponseStream` (`GoogleStream`, `CompletionsStream`) and returns the
   the error is `provider response failed`.
 - Cancellation reports `aborted` / `Request was aborted`; other transport failures report
   `provider response failed`.
+- `GoogleStream::feed` caps the unterminated buffer at 1 MiB (`MAX_BUFFER_BYTES`, matching
+  `sse::Decoder`), clears buffered bytes on overflow, emits `SSE buffer exceeds 1 MiB`, and
+  stops accepting further frames. Drained frames totaling over 1 MiB continue to succeed.
+- `Prepared::send` stops reading from the transport immediately once the parser emits an
+  `error` event.
+- `Prepared::new` and `Prepared::header` are removed from the public API; external callers
+  must go through catalog-checked constructors (`Prepared::google` and
+  `Prepared::completions`), and header verification runs over loopback HTTP.
 
-`tests/stream_dispatch.rs` runs both providers over loopback HTTP: the request body arrives
-byte for byte with every recorded header, a recorded Node stream comes back as the same
-events and final message, an SSE-shaped 403 body never reaches the events, and a mid-stream
-cancel ends `aborted`. Defect found here: the shared boundary first required `method`, which
+`tests/stream_dispatch.rs` runs both providers over loopback HTTP through `Prepared::google`
+and `Prepared::completions`: the request body arrives byte for byte with every recorded
+header, a recorded Node stream comes back as the same events and final message, an
+SSE-shaped 403 body never reaches the events, a mid-stream cancel ends `aborted`, and both
+oversized `Content-Length` and chunked responses past `Limits.max_response_bytes` terminate
+with `stopReason: "error"` / `errorMessage: "provider response failed"` (never `done`). Defect found here: the shared boundary first required `method`, which
 the Chat Completions builder omits, so every OpenAI request was refused. Hand mutants (status
 ignored, abort as error, headers dropped, `host` allowed, non-POST allowed, `method`
 required, final message not tracked) all fail on a fresh build.

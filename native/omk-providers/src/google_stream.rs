@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json, value::RawValue};
 
 const DELIMITERS: [&str; 3] = ["\n\n", "\r\r", "\r\n\r\n"];
+const MAX_BUFFER_BYTES: usize = 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,7 +123,25 @@ impl GoogleStream {
     /// Feeds raw body bytes as they arrive; returns the events they complete.
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<Value> {
         if !self.done {
+            if self
+                .buffer
+                .len()
+                .saturating_add(self.pending.len())
+                .saturating_add(bytes.len())
+                > MAX_BUFFER_BYTES
+            {
+                self.buffer.clear();
+                self.pending.clear();
+                self.fail("SSE buffer exceeds 1 MiB".into(), false);
+                return std::mem::take(&mut self.events);
+            }
             let text = self.decode(bytes);
+            if self.buffer.len().saturating_add(text.len()) > MAX_BUFFER_BYTES {
+                self.buffer.clear();
+                self.pending.clear();
+                self.fail("SSE buffer exceeds 1 MiB".into(), false);
+                return std::mem::take(&mut self.events);
+            }
             self.buffer.push_str(&text);
             while let Some((at, len)) = DELIMITERS
                 .iter()

@@ -63,3 +63,101 @@ fn thought_signature_history_matches_sdk_bytes_through_library_and_executable() 
         assert_eq!(produced, case.request, "executable {}", case.id);
     }
 }
+
+#[test]
+fn cross_origin_thinking_drops_redacted_and_signatures_but_preserves_unredacted_text() {
+    let sig = "AAAA";
+    for (label, origin) in [
+        (
+            "provider",
+            serde_json::json!({"provider": "other-provider"}),
+        ),
+        ("model", serde_json::json!({"model": "other-model"})),
+        ("api", serde_json::json!({"api": "anthropic-messages"})),
+    ] {
+        let mut assistant = serde_json::json!({
+            "role": "assistant",
+            "content": [
+                {"type": "thinking", "thinking": "opaque", "redacted": true, "thinkingSignature": sig},
+                {"type": "thinking", "thinking": "plan text", "thinkingSignature": sig},
+                {"type": "thinking", "thinking": "", "thinkingSignature": sig},
+                {"type": "text", "text": "answer", "textSignature": sig},
+            ],
+        });
+        for (k, v) in origin.as_object().unwrap() {
+            assistant[k] = v.clone();
+        }
+        let raw = serde_json::json!({
+            "baseUrl": "https://synthetic.invalid/v1beta",
+            "provider": "google",
+            "model": "gemini-2.5-flash",
+            "reasoning": true,
+            "system": "",
+            "messages": [
+                {"role": "user", "content": "hi"},
+                assistant,
+            ],
+        });
+        let input: Input = serde_json::from_value(raw).unwrap();
+        let req = build_request(&input, "faux-key").unwrap();
+        let body: Value = serde_json::from_str(req["body"].as_str().unwrap()).unwrap();
+        let parts = body["contents"][1]["parts"].as_array().unwrap();
+        assert_eq!(
+            parts,
+            &vec![
+                serde_json::json!({"text": "plan text"}),
+                serde_json::json!({"text": "answer"}),
+            ],
+            "{label}"
+        );
+    }
+}
+
+#[test]
+fn omitted_origin_fields_default_to_target_while_orphan_assistant_provider_is_refused() {
+    let sig = "AAAA";
+    let same = serde_json::json!({
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "gemini-2.5-flash",
+        "reasoning": true,
+        "system": "",
+        "messages": [
+            {"role": "user", "content": "hi"},
+            {
+                "role": "assistant",
+                "content": [
+                    {"type": "thinking", "thinking": "kept", "thinkingSignature": sig},
+                    {"type": "text", "text": "reply", "textSignature": sig},
+                ],
+            },
+        ],
+    });
+    let input: Input = serde_json::from_value(same).unwrap();
+    let req = build_request(&input, "faux-key").unwrap();
+    let body: Value = serde_json::from_str(req["body"].as_str().unwrap()).unwrap();
+    let parts = body["contents"][1]["parts"].as_array().unwrap();
+    assert_eq!(
+        parts,
+        &vec![
+            serde_json::json!({"text": "kept", "thought": true, "thoughtSignature": sig}),
+            serde_json::json!({"text": "reply", "thoughtSignature": sig}),
+        ]
+    );
+
+    let orphan_provider = serde_json::json!({
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "model": "gemini-2.5-flash",
+        "reasoning": true,
+        "system": "",
+        "messages": [
+            {"role": "user", "content": "hi"},
+            {
+                "role": "assistant",
+                "provider": "other-provider",
+                "content": [{"type": "text", "text": "reply"}],
+            },
+        ],
+    });
+    let orphan: Input = serde_json::from_value(orphan_provider).unwrap();
+    assert!(build_request(&orphan, "faux-key").is_err());
+}

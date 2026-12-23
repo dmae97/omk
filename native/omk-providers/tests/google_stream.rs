@@ -98,3 +98,52 @@ fn events_after_a_parse_failure_are_not_emitted() {
     assert!(stream.feed(b"data: {}\n\n").is_empty());
     assert!(stream.finish(None, false).is_empty());
 }
+
+#[test]
+fn unterminated_frame_exceeding_1_mib_fails_and_stops() {
+    let mut incremental = GoogleStream::new("p", "m", 0);
+    let chunk = vec![b'a'; 64 * 1024];
+    let mut err_event = None;
+    for _ in 0..17 {
+        let events = incremental.feed(&chunk);
+        if let Some(err) = events.into_iter().find(|e| e["type"] == "error") {
+            err_event = Some(err);
+            break;
+        }
+    }
+    let err = err_event.expect("incremental unterminated frame must fail at 1 MiB");
+    assert_eq!(err["error"]["stopReason"], "error");
+    assert_eq!(err["error"]["errorMessage"], "SSE buffer exceeds 1 MiB");
+    assert!(incremental.feed(b"data: {}\n\n").is_empty());
+    assert!(incremental.finish(None, false).is_empty());
+
+    let mut single = GoogleStream::new("p", "m", 0);
+    let events = single.feed(&vec![b'b'; 1024 * 1024 + 1]);
+    let err = events
+        .into_iter()
+        .find(|e| e["type"] == "error")
+        .expect("single oversized unterminated chunk must fail");
+    assert_eq!(err["error"]["stopReason"], "error");
+    assert_eq!(err["error"]["errorMessage"], "SSE buffer exceeds 1 MiB");
+    assert!(single.feed(b"data: {}\n\n").is_empty());
+    assert!(single.finish(None, false).is_empty());
+}
+
+#[test]
+fn multiple_small_frames_exceeding_1_mib_total_succeed() {
+    let payload = "x".repeat(1024);
+    let frame = format!(
+        "data: {{\"candidates\":[{{\"content\":{{\"parts\":[{{\"text\":\"{payload}\"}}]}}}}]}}\n\n"
+    );
+    let mut stream = GoogleStream::new("p", "m", 0);
+    let mut total = 0usize;
+    let mut saw_error = false;
+    while total <= 1024 * 1024 {
+        let events = stream.feed(frame.as_bytes());
+        saw_error |= events.iter().any(|e| e["type"] == "error");
+        total += frame.len();
+    }
+    assert!(!saw_error, "drained frames must not trip buffer cap");
+    let end = stream.finish(None, false);
+    assert_eq!(end.last().unwrap()["type"], "done");
+}

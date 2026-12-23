@@ -58,13 +58,6 @@ pub struct Prepared {
 }
 
 impl Prepared {
-    /// Accepts a request builder's `{url, method?, headers, body}` value. Chat Completions
-    /// omits `method` (it is always POST); any method other than POST is refused. Scheme,
-    /// host and userinfo are checked once, by the transport.
-    pub fn new(request: &Value) -> Result<Self, Error> {
-        Self::parse(request)?.checked()
-    }
-
     /// A Google Generative AI request for a catalog model, with its resolved key and
     /// catalog headers. Refusal order: catalog, model, API, credential, then the request's own
     /// target (base URL, model, API, provider, vision) before any header is resolved. Unlike
@@ -157,12 +150,6 @@ impl Prepared {
         }
     }
 
-    /// Header names and values about to be sent; for tests and diagnostics that already
-    /// hold the key.
-    pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.get(name).and_then(|value| value.to_str().ok())
-    }
-
     pub fn endpoint(&self) -> &str {
         &self.endpoint
     }
@@ -178,13 +165,18 @@ impl Prepared {
         mut on_event: impl FnMut(Value),
     ) -> Value {
         let mut last = Value::Null;
-        let mut emit = |events: Vec<Value>| {
+        let mut emit = |events: Vec<Value>| -> bool {
+            let mut failed = false;
             for event in events {
+                if event["type"] == "error" {
+                    failed = true;
+                }
                 if let Some(message) = event.get("message").or_else(|| event.get("error")) {
                     last = message.clone();
                 }
                 on_event(event);
             }
+            failed
         };
         let ok = |status: u16| (200..300).contains(&status);
         let mut rejected = false;
@@ -201,8 +193,11 @@ impl Prepared {
                         rejected = true;
                         return Err(());
                     }
-                    emit(parser.feed(bytes));
-                    Ok(())
+                    if emit(parser.feed(bytes)) {
+                        Err(())
+                    } else {
+                        Ok(())
+                    }
                 },
             )
             .await;
@@ -215,5 +210,107 @@ impl Prepared {
         };
         emit(parser.finish(failure, aborted));
         last
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn unsafe_headers_and_methods_are_refused() {
+        for bad in [
+            json!({"url": "https://x.invalid", "method": "POST", "headers": {"host": "evil"}, "body": "{}"}),
+            json!({"url": "https://x.invalid", "method": "POST", "headers": {"content-length": "2"}, "body": "{}"}),
+            json!({"url": "https://x.invalid", "method": "POST", "headers": {"transfer-encoding": "chunked"}, "body": "{}"}),
+            json!({"url": "https://x.invalid", "method": "GET", "headers": {}, "body": "{}"}),
+            json!({"url": "https://x.invalid", "method": null, "headers": {}, "body": "{}"}),
+        ] {
+            assert!(
+                Prepared::parse(&bad).and_then(Prepared::checked).is_err(),
+                "{bad}"
+            );
+        }
+        let omitted = json!({"url": "https://x.invalid", "headers": {}, "body": "{}"});
+        assert!(
+            Prepared::parse(&omitted)
+                .and_then(Prepared::checked)
+                .is_ok(),
+            "an omitted method is POST"
+        );
+    }
+
+    #[test]
+    fn catalog_headers_override_and_keys_are_marked_sensitive() {
+        let base = "https://synthetic.invalid/v1";
+        let overlay = json!({
+            "providers": {
+                "synthetic": {
+                    "api": "openai-completions",
+                    "baseUrl": base,
+                    "apiKey": "faux-config",
+                    "headers": {"x-team": "$TEAM", "user-agent": "catalog"},
+                    "models": [{"id": "synthetic", "reasoning": false, "input": ["text"]}],
+                }
+            }
+        })
+        .to_string();
+        let catalog = Catalog::load(Some(&overlay));
+        let snapshot = Snapshot::from_json(Ok(None));
+        let input: openai_completions::Input = serde_json::from_value(json!({
+            "baseUrl": base,
+            "model": "synthetic",
+            "reasoning": false,
+            "compat": {
+                "supportsStore": true,
+                "supportsDeveloperRole": true,
+                "supportsUsageInStreaming": true,
+                "maxTokensField": "max_completion_tokens",
+                "supportsStrictMode": true,
+                "requiresSystemMessageFirst": false,
+            },
+            "system": "",
+            "messages": [{"role": "user", "content": "hi"}],
+            "tools": [],
+            "maxTokens": 64,
+        }))
+        .unwrap();
+        let sources = KeySources {
+            runtime: Some("faux-runtime"),
+            environment: None,
+            fallback: None,
+            include_fallback: true,
+        };
+        let prepared =
+            Prepared::completions(&catalog, "synthetic", &input, &snapshot, sources, |k| {
+                (k == "TEAM").then(|| "omk".to_owned())
+            })
+            .unwrap();
+        assert_eq!(
+            prepared
+                .headers
+                .get("authorization")
+                .and_then(|v| v.to_str().ok()),
+            Some("Bearer faux-runtime")
+        );
+        assert!(
+            prepared
+                .headers
+                .get("authorization")
+                .unwrap()
+                .is_sensitive()
+        );
+        assert_eq!(
+            prepared.headers.get("x-team").and_then(|v| v.to_str().ok()),
+            Some("omk")
+        );
+        assert_eq!(
+            prepared
+                .headers
+                .get("user-agent")
+                .and_then(|v| v.to_str().ok()),
+            Some("catalog")
+        );
     }
 }

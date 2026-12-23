@@ -5,16 +5,84 @@ use omk_providers::{
     catalog::Catalog,
     dispatch::Error,
     google, openai_completions,
-    stream_dispatch::Prepared,
+    stream_dispatch::{Prepared, ResponseStream},
+    transport::{Cancellation, Limits, Transport},
 };
 use serde_json::{Value, json};
+use std::time::Duration;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpListener,
+    time::Instant,
+};
 
 const BASE: &str = "https://synthetic.invalid/v1";
 
-fn overlay(api: &str, provider: &str, extra: Value) -> String {
+struct Drain;
+impl ResponseStream for Drain {
+    fn feed(&mut self, _bytes: &[u8]) -> Vec<Value> {
+        Vec::new()
+    }
+    fn finish(self, _error: Option<String>, _aborted: bool) -> Vec<Value> {
+        Vec::new()
+    }
+}
+
+fn capture_request_head(build: impl FnOnce(&str) -> Prepared) -> String {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        let prepared = build(&base);
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(socket.read_u8().await.unwrap());
+            }
+            let head = String::from_utf8(head).unwrap();
+            let length: usize = head
+                .lines()
+                .find_map(|line| {
+                    line.to_ascii_lowercase()
+                        .strip_prefix("content-length: ")?
+                        .trim()
+                        .parse()
+                        .ok()
+                })
+                .unwrap_or(0);
+            let mut body = vec![0; length];
+            socket.read_exact(&mut body).await.unwrap();
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+            head.to_ascii_lowercase()
+        });
+        let limits = Limits {
+            deadline: Instant::now() + Duration::from_secs(5),
+            max_response_bytes: 1024,
+        };
+        let _ = prepared
+            .send(
+                Drain,
+                &Transport::new().unwrap(),
+                limits,
+                &Cancellation::default(),
+                |_| {},
+            )
+            .await;
+        server.await.unwrap()
+    })
+}
+
+fn overlay_at(base: &str, api: &str, provider: &str, extra: Value) -> String {
     let mut config = json!({
         "api": api,
-        "baseUrl": BASE,
+        "baseUrl": base,
         "apiKey": "faux-config",
         "models": [{"id": "synthetic", "reasoning": false, "input": ["text"]}],
     });
@@ -22,6 +90,10 @@ fn overlay(api: &str, provider: &str, extra: Value) -> String {
         config[key] = value.clone();
     }
     json!({"providers": {provider: config}}).to_string()
+}
+
+fn overlay(api: &str, provider: &str, extra: Value) -> String {
+    overlay_at(BASE, api, provider, extra)
 }
 
 fn sources(runtime: Option<&'static str>) -> KeySources<'static> {
@@ -33,10 +105,9 @@ fn sources(runtime: Option<&'static str>) -> KeySources<'static> {
     }
 }
 
-/// A Google input aimed at the overlay model, with one field replaced.
-fn google_raw(key: &str, value: Value) -> google::Input {
+fn google_raw_at(base: &str, key: &str, value: Value) -> google::Input {
     let mut input = json!({
-        "baseUrl": BASE,
+        "baseUrl": base,
         "model": "synthetic",
         "reasoning": false,
         "system": "",
@@ -47,6 +118,11 @@ fn google_raw(key: &str, value: Value) -> google::Input {
         input[key] = value;
     }
     serde_json::from_value(input).unwrap()
+}
+
+/// A Google input aimed at the overlay model, with one field replaced.
+fn google_raw(key: &str, value: Value) -> google::Input {
+    google_raw_at(BASE, key, value)
 }
 
 fn google_input(provider: Option<&str>) -> google::Input {
@@ -101,50 +177,81 @@ fn completions(
 
 #[test]
 fn google_key_comes_from_runtime_then_provider_config() {
-    let catalog = Catalog::load(Some(&overlay(
-        "google-generative-ai",
-        "synthetic",
-        json!({}),
-    )));
-    let prepared = google(&catalog, &google_input(None), Some("faux-runtime")).unwrap();
-    assert_eq!(prepared.header("x-goog-api-key"), Some("faux-runtime"));
-    let prepared = google(&catalog, &google_input(None), None).unwrap();
-    assert_eq!(prepared.header("x-goog-api-key"), Some("faux-config"));
-    assert_eq!(
-        prepared.endpoint(),
-        format!("{BASE}/models/synthetic:streamGenerateContent?alt=sse")
+    let head = capture_request_head(|base| {
+        let catalog = Catalog::load(Some(&overlay_at(
+            base,
+            "google-generative-ai",
+            "synthetic",
+            json!({}),
+        )));
+        let input = google_raw_at(base, "provider", Value::Null);
+        google(&catalog, &input, Some("faux-runtime")).unwrap()
+    });
+    assert!(head.contains("x-goog-api-key: faux-runtime\r\n"), "{head}");
+    assert!(
+        head.starts_with("post /v1/models/synthetic:streamgeneratecontent?alt=sse http/1.1"),
+        "{head}"
     );
+
+    let head = capture_request_head(|base| {
+        let catalog = Catalog::load(Some(&overlay_at(
+            base,
+            "google-generative-ai",
+            "synthetic",
+            json!({}),
+        )));
+        let input = google_raw_at(base, "provider", Value::Null);
+        google(&catalog, &input, None).unwrap()
+    });
+    assert!(head.contains("x-goog-api-key: faux-config\r\n"), "{head}");
 }
 
 #[test]
 fn completions_key_is_a_bearer_token() {
-    let catalog = Catalog::load(Some(&overlay("openai-completions", "synthetic", json!({}))));
-    let prepared = completions(&catalog, &completions_input(BASE), Some("faux-runtime")).unwrap();
-    assert_eq!(
-        prepared.header("authorization"),
-        Some("Bearer faux-runtime")
+    let head = capture_request_head(|base| {
+        let catalog = Catalog::load(Some(&overlay_at(
+            base,
+            "openai-completions",
+            "synthetic",
+            json!({}),
+        )));
+        completions(&catalog, &completions_input(base), Some("faux-runtime")).unwrap()
+    });
+    assert!(
+        head.contains("authorization: bearer faux-runtime\r\n"),
+        "{head}"
     );
-    assert_eq!(prepared.endpoint(), format!("{BASE}/chat/completions"));
+    assert!(
+        head.starts_with("post /v1/chat/completions http/1.1"),
+        "{head}"
+    );
 }
 
 #[test]
 fn catalog_headers_override_and_resolve_environment() {
     let extra = json!({"headers": {"x-team": "$TEAM", "user-agent": "catalog"}});
-    let catalog = Catalog::load(Some(&overlay("openai-completions", "synthetic", extra)));
-    let snapshot = Snapshot::from_json(Ok(None));
-    let env = |name: &str| (name == "TEAM").then(|| "omk".to_owned());
-    let input = completions_input(BASE);
-    let prepared = Prepared::completions(
-        &catalog,
-        "synthetic",
-        &input,
-        &snapshot,
-        sources(Some("k")),
-        env,
-    )
-    .unwrap();
-    assert_eq!(prepared.header("x-team"), Some("omk"));
-    assert_eq!(prepared.header("user-agent"), Some("catalog"));
+    let head = capture_request_head(|base| {
+        let catalog = Catalog::load(Some(&overlay_at(
+            base,
+            "openai-completions",
+            "synthetic",
+            extra,
+        )));
+        let snapshot = Snapshot::from_json(Ok(None));
+        let env = |name: &str| (name == "TEAM").then(|| "omk".to_owned());
+        let input = completions_input(base);
+        Prepared::completions(
+            &catalog,
+            "synthetic",
+            &input,
+            &snapshot,
+            sources(Some("k")),
+            env,
+        )
+        .unwrap()
+    });
+    assert!(head.contains("x-team: omk\r\n"), "{head}");
+    assert!(head.contains("user-agent: catalog\r\n"), "{head}");
 }
 
 #[test]
