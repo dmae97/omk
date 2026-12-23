@@ -71,6 +71,30 @@ describe("context-budget-token-similarity", () => {
 		});
 	});
 
+	describe("Korean particles and endings", () => {
+		it.each([
+			["배선들을", "배선"],
+			["커밋을", "커밋"],
+			["맞춤법을", "맞춤법"],
+			["커밋해줘", "커밋"],
+			["정리해줘", "정리하고"],
+			["커밋", "커밋으로"],
+		])("matches %s with %s", (query, item) => {
+			expect(tokenSimilarity(query, item)).toBe(1);
+			expect(fuzzyTokenWeight(query, new Set([item]), undefined)).toBe(1);
+		});
+
+		it.each([
+			["사이트", "사이"],
+			["이미지", "이미"],
+			["회의", "회사"],
+			["커밋", "커밋메시지"],
+			["문제가", "문서"],
+		])("keeps %s apart from %s", (query, item) => {
+			expect(fuzzyTokenWeight(query, new Set([item]), undefined)).toBe(0);
+		});
+	});
+
 	describe("fuzzyTokenWeight", () => {
 		it("returns 0 when query token is shorter than SUBWORD_MIN_LENGTH (4) even if contained in item", () => {
 			expect(fuzzyTokenWeight("ocr", new Set(["ocrtool"]), undefined)).toBe(0);

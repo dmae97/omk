@@ -28,6 +28,7 @@
 - A requirement that passed is no longer turned into a failure when its measurement shows the arithmetic, as in `74/100 = 0.74 >= 0.7`.
 - With `OMK_FINISH_CHECK_REVERIFY`, a task that names a device or a pipe such as `/dev/urandom` no longer hangs the run past every abort.
 - `bash` works in a project folder whose name contains `token`, `secret` or `credential`. Every command there was refused with `path.secret`.
+- Korean requests find skills whatever particle or ending a word carries: `커밋해줘` finds a skill about `커밋`. Before, skill search and the relevance ranking compared Korean words only as written.
 
 ### Removed
 

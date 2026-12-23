@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import { type CorpusDocument, rankCorpus, retrievalTokens } from "../metacognition/retrieval.ts";
 import { type CapabilityNeed, planSkills, type SkillDescriptor, type SkillPlan } from "../metacognition/skills.ts";
+import { hangulStem, hasHangul, withHangulStems } from "../utils/hangul-stem.ts";
 
 export type SkillSelectRankMode = "bm25" | "metacon";
 /** Where a result slot came from (R7): BM25 order, a metacon pick, or a BM25 fill after the metacon picks. */
@@ -80,6 +81,12 @@ export function contentTokens(value: string): string[] {
 	return [...new Set(retrievalTokens(value).filter((token) => token.length > 1 && !STOP_WORDS.has(token)))];
 }
 
+/** Content words, plus their Korean stems when the query is Korean. */
+function skillWords(value: string, stems: boolean): string[] {
+	const words = contentTokens(value);
+	return stems ? [...new Set(withHangulStems(words))] : words;
+}
+
 export function rankSkills(
 	mode: SkillSelectRankMode,
 	query: string,
@@ -142,8 +149,12 @@ function metacon(
 	const bm25Hits = (): RankedSkill[] =>
 		pool.slice(0, options.limit).map((hit) => ({ ...hit, source: "bm25" as const }));
 	const prefilter = pool.slice(0, METACON_PREFILTER);
-	// R4.3: dedupe the query words first, then cut to 128 (`planSkills` rejects duplicate needs).
-	const words = contentTokens(query.slice(0, MAX_QUERY_CHARS)).slice(0, MAX_CAPABILITIES);
+	// R4.3: dedupe the query words first, then cut to 128 (`planSkills` rejects duplicate needs). A Korean query
+	// needs each word's stem, which capabilities carry next to the surface form.
+	const surface = contentTokens(query.slice(0, MAX_QUERY_CHARS));
+	const korean = surface.some(hasHangul);
+	const needed = korean ? [...new Set(surface.map((word) => hangulStem(word) ?? word))] : surface;
+	const words = needed.slice(0, MAX_CAPABILITIES);
 	const base = { prefilter: prefilter.length, needs: words.length, phase, phaseSource } as const;
 	if (prefilter.length === 0) {
 		return { hits: [], metacon: { ...base, coveredNeeds: 0, rejected: {}, planMs: 0 } };
@@ -151,13 +162,13 @@ function metacon(
 	const started = performance.now();
 	let plan: SkillPlan;
 	try {
-		const idf = inverseDocumentFrequency(docs);
+		const idf = inverseDocumentFrequency(docs, korean);
 		const needs: CapabilityNeed[] = words.map((word) => ({
 			capability: word,
 			weight: Math.max(1, idf.get(word) ?? 1),
 			required: false,
 		}));
-		const catalog = prefilter.map(descriptor);
+		const catalog = prefilter.map((doc) => descriptor(doc, korean));
 		const names = new Set(catalog.map((skill) => skill.id));
 		plan = planSkills({
 			phase,
@@ -205,11 +216,11 @@ function metacon(
 }
 
 /** R4.2: one `SkillDescriptor` per prefiltered skill, from the loaded skill only. */
-function descriptor(doc: RankDoc): SkillDescriptor {
+function descriptor(doc: RankDoc, stems: boolean): SkillDescriptor {
 	return {
 		id: doc.name,
 		contentHash: doc.contentHash ?? sha256(`${doc.name}\n${doc.description}`),
-		capabilities: contentTokens(`${doc.name} ${doc.description}`).slice(0, MAX_CAPABILITIES),
+		capabilities: skillWords(`${doc.name} ${doc.description}`, stems).slice(0, MAX_CAPABILITIES),
 		// Skills carry no phase, so every phase is allowed and the phase filter removes nothing (R4).
 		phases: [...METACON_PHASES],
 		tokenCost: Math.ceil((doc.description.length + doc.location.length) / 4),
@@ -221,20 +232,24 @@ function descriptor(doc: RankDoc): SkillDescriptor {
 	};
 }
 
-const idfCache = new WeakMap<readonly RankDoc[], Map<string, number>>();
+const idfCache = {
+	plain: new WeakMap<readonly RankDoc[], Map<string, number>>(),
+	stemmed: new WeakMap<readonly RankDoc[], Map<string, number>>(),
+};
 
 /** BM25-style IDF of each content word over the searched corpus (cached per index). */
-function inverseDocumentFrequency(docs: readonly RankDoc[]): Map<string, number> {
-	const cached = idfCache.get(docs);
+function inverseDocumentFrequency(docs: readonly RankDoc[], stems: boolean): Map<string, number> {
+	const cache = stems ? idfCache.stemmed : idfCache.plain;
+	const cached = cache.get(docs);
 	if (cached) return cached;
 	const df = new Map<string, number>();
 	for (const doc of docs) {
-		for (const token of contentTokens(`${doc.name} ${doc.description}`)) df.set(token, (df.get(token) ?? 0) + 1);
+		for (const token of skillWords(`${doc.name} ${doc.description}`, stems)) df.set(token, (df.get(token) ?? 0) + 1);
 	}
 	const idf = new Map<string, number>();
 	const n = docs.length;
 	for (const [token, count] of df) idf.set(token, Math.log((n - count + 0.5) / (count + 0.5) + 1));
-	idfCache.set(docs, idf);
+	cache.set(docs, idf);
 	return idf;
 }
 

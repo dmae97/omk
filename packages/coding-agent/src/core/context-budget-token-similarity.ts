@@ -10,9 +10,12 @@
 // Extracted from context-budget-relevance.ts to keep both modules under
 // the 250-pure-LOC ceiling.
 
+import { hasHangul, sharesHangulStem } from "../utils/hangul-stem.ts";
+
 /**
  * Minimum token length for subword matching. Shorter tokens ("ocr", "db")
  * stay exact-only: below this length substring hits are noise-dominated.
+ * A short Korean token still matches the same word with another particle.
  */
 export const SUBWORD_MIN_LENGTH = 4;
 /** Dice coefficient at which two non-identical tokens count as one lexical hit. */
@@ -28,12 +31,16 @@ export function fuzzyTokenWeight(
 	itemTokenSet: ReadonlySet<string>,
 	itemTokenWeights: ReadonlyMap<string, number> | undefined,
 ): number {
-	if (queryToken.length < SUBWORD_MIN_LENGTH) {
+	const short = queryToken.length < SUBWORD_MIN_LENGTH;
+	if (short && !hasHangul(queryToken)) {
 		return 0;
 	}
 	let best = 0;
 	for (const itemToken of itemTokenSet) {
-		const similarity = tokenSimilarity(queryToken, itemToken);
+		// Short Korean words match by stem only: containment would hit unrelated compounds.
+		const similarity = short
+			? Number(sharesHangulStem(queryToken, itemToken))
+			: tokenSimilarity(queryToken, itemToken);
 		if (similarity <= 0) {
 			continue;
 		}
@@ -52,6 +59,9 @@ export function fuzzyTokenWeight(
  * bigram overlap can mathematically never reach the threshold.
  */
 export function tokenSimilarity(queryToken: string, itemToken: string): number {
+	if (sharesHangulStem(queryToken, itemToken)) {
+		return 1;
+	}
 	if (itemToken.length < SUBWORD_MIN_LENGTH) {
 		return 0;
 	}

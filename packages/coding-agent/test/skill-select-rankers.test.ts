@@ -240,6 +240,47 @@ describe("local only (spec 058 AC 6)", () => {
 	});
 });
 
+describe("Korean queries (particles and endings)", () => {
+	const KOREAN = [
+		doc("spell-check", "한국어 맞춤법 검사와 띄어쓰기 교정을 수행합니다."),
+		doc("pdf-tools", "PDF 문서에서 표를 추출하고 병합합니다."),
+		doc("git-commit", "커밋 메시지를 작성하고 변경 사항을 원자적으로 나눕니다."),
+		doc("release-notes", "릴리스 노트를 정리합니다."),
+		...filler(30),
+	];
+
+	it.each([
+		["맞춤법을 확인해줘", "spell-check"],
+		["지금 변경분으로 커밋해줘", "git-commit"],
+		["pdf에서 표만 뽑아줘", "pdf-tools"],
+		["릴리스를 정리해줘", "release-notes"],
+	])("finds the skill for %j above the candidate floor in both modes", (query, name) => {
+		for (const mode of ["bm25", "metacon"] as const) {
+			const [top] = rankSkills(mode, query, KOREAN, { limit: 3 }).hits;
+			expect(top?.name, mode).toBe(name);
+			expect(top?.score, mode).toBeGreaterThanOrEqual(2);
+		}
+	});
+
+	it("does not match unrelated words that share a first syllable", () => {
+		const docs = [doc("sites", "사이트 배포"), doc("images", "이미지 변환"), ...filler(5)];
+		expect(rankSkills("bm25", "사이 이미", docs, { limit: 3 }).hits).toEqual([]);
+	});
+
+	// Scores a Latin query gave before Korean stems existed, over documents that hold Korean words.
+	it("leaves the scores of a Latin query unchanged", () => {
+		const corpus = [
+			{ id: "pdf", uri: "repo:pdf", body: "PDF forms: fill and merge pdf forms" },
+			{ id: "api", uri: "repo:api", body: "api를 문서화하고 API docs를 build 합니다" },
+			{ id: "kube", uri: "repo:kube", body: "deploy kubernetes 배포를 자동화" },
+		];
+		const hits = searchCorpus("merge pdf api docs", corpus);
+		expect(hits.map((hit) => hit.id)).toEqual(["pdf", "api"]);
+		expect(hits[0]?.score).toBeCloseTo(2.159639179465686, 12);
+		expect(hits[1]?.score).toBeCloseTo(0.9577810460218948, 12);
+	});
+});
+
 describe("contentTokens", () => {
 	it("drops stop words and one-letter tokens and dedupes in order", () => {
 		expect(contentTokens("Fill the PDF forms and save the PDF to a.txt")).toEqual([
