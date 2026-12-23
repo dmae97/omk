@@ -196,6 +196,7 @@ describe("AGY-benchmarked native subagents", () => {
 		const tools = new Map<string, ToolDefinition>();
 		const handlers = new Map<string, Array<() => Promise<void> | void>>();
 		const delivered: unknown[] = [];
+		const recorded: unknown[] = [];
 
 		const api = {
 			on(event: string, fn: () => Promise<void> | void) {
@@ -206,6 +207,9 @@ describe("AGY-benchmarked native subagents", () => {
 			},
 			sendMessage(msg: unknown) {
 				delivered.push(msg);
+			},
+			appendEntry(customType: string, data: unknown) {
+				recorded.push({ customType, data });
 			},
 		} as unknown as ExtensionAPI;
 
@@ -234,6 +238,10 @@ describe("AGY-benchmarked native subagents", () => {
 		expect(delivered).toHaveLength(1);
 		expect((delivered[0] as { customType: string; content: string }).customType).toBe("subagent_message");
 		expect((delivered[0] as { content: string }).content).toContain("done:Trace auth");
+		// This runner reports no cost, so the turn is recorded as unknown, never as free.
+		expect(recorded).toEqual([
+			{ customType: "subagent_turn_cost", data: expect.objectContaining({ subagentId: id, costUsd: null }) },
+		]);
 
 		const listRes = await tools
 			.get("manage_subagents")!

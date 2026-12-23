@@ -43,6 +43,7 @@ function workerRig() {
 		workspace: { mode: "inherit", cwd, ephemeral: false, parentCwd: cwd },
 		depth: 1,
 		signal: new AbortController().signal,
+		reportCost: () => {},
 	});
 	cleanups.push(() => {
 		void runner.disposeInstance?.("worker-1");

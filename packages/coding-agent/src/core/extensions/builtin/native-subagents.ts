@@ -10,10 +10,16 @@
  * Stays completely unregistered when `OMK_NATIVE_SUBAGENTS` is off (G0 parity).
  */
 
+import { randomUUID } from "node:crypto";
 import { StringEnum, Type } from "omk-ai";
 import { SubagentManager } from "../../subagents/manager.ts";
 import { getDefaultSubagentRunnerFactory } from "../../subagents/runner-hook.ts";
-import { NATIVE_SUBAGENTS_ENV, type SubagentNotification, type SubagentRunner } from "../../subagents/types.ts";
+import {
+	NATIVE_SUBAGENTS_ENV,
+	SUBAGENT_COST_ENTRY,
+	type SubagentNotification,
+	type SubagentRunner,
+} from "../../subagents/types.ts";
 import type { ExtensionAPI, ExtensionContext } from "../types.ts";
 
 export interface NativeSubagentsExtensionOptions {
@@ -69,6 +75,11 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 				runner,
 				maxDepth: options.maxDepth,
 				maxActive: options.maxActive,
+				// Recorded in the lead's log, where a /goal budget reads it with the lead's own spend.
+				onTurnCost: ({ subagentId, costUsd }) => {
+					const settlementId = `subagent:${randomUUID()}`;
+					omk.appendEntry(SUBAGENT_COST_ENTRY, { settlementId, subagentId, costUsd: costUsd ?? null });
+				},
 				onNotification: (note) => {
 					omk.sendMessage(
 						{

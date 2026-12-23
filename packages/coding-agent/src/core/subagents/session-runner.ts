@@ -16,6 +16,7 @@ import { SettingsManager } from "../settings-manager.ts";
 import { createSubagentLoopGuard, type LoopGuardStop, type SubagentLoopGuard } from "../subagent-loop-guard.ts";
 import { resolveSubagentModelTier, resolveSubagentToolNames } from "./presets.ts";
 import { registerDefaultSubagentRunnerFactory } from "./runner-hook.ts";
+import { meterProviderCost } from "./turn-cost.ts";
 import type { SubagentRunner, SubagentTurnRequest, SubagentTurnResult } from "./types.ts";
 
 export interface SessionSubagentRunnerHost {
@@ -37,6 +38,7 @@ interface LiveWorkerSession {
 	readonly session: AgentSession;
 	readonly guard: SubagentLoopGuard;
 	readonly modelLabel?: string;
+	readonly takeCost: () => number | undefined;
 	turn: WorkerTurn;
 }
 
@@ -92,6 +94,7 @@ export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): Su
 			session,
 			guard,
 			modelLabel: resolvedModel ? `${resolvedModel.provider}/${resolvedModel.id}` : undefined,
+			takeCost: meterProviderCost(session.agent),
 			turn: newTurn(),
 		};
 		session.subscribe((event) => {
@@ -110,12 +113,17 @@ export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): Su
 
 	return {
 		async runTurn(request: SubagentTurnRequest): Promise<SubagentTurnResult> {
-			const live = await ensureWorkerSession(request);
+			// A turn that never gets a session never reaches a provider.
+			const live = await ensureWorkerSession(request).catch((error: unknown) => {
+				request.reportCost(0);
+				throw error;
+			});
 			const onAbort = () => {
 				void live.session.abort();
 			};
 			if (request.signal.aborted) {
 				onAbort();
+				request.reportCost(0);
 				throw new Error("Subagent turn aborted");
 			}
 			request.signal.addEventListener("abort", onAbort, { once: true });
@@ -134,6 +142,7 @@ export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): Su
 				};
 			} finally {
 				request.signal.removeEventListener("abort", onAbort);
+				request.reportCost(live.takeCost());
 			}
 		},
 

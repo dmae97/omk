@@ -39,6 +39,7 @@
 - `/compact` in a session with nothing to summarize says so instead of paying for a summary, and compacting again right away keeps the last summary without calling a model.
 - Recovery without a model keeps the request that started the work as well as messages sent while it ran.
 - Native subagents return their own report again. They used to run the lead's finish check and answer with its reply, and they could take over the lead's `/goal` and use up its rounds.
+- `/goal budget` counts what native subagents spend, failed and killed turns included. A worker that spent more than the whole budget used to count as zero.
 
 ### Removed
 

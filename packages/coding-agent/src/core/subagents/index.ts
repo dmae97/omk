@@ -21,6 +21,7 @@ export {
 	type SubagentModelTier,
 	type SubagentNotification,
 	type SubagentRunner,
+	type SubagentTurnCost,
 	type SubagentTurnRequest,
 	type SubagentTurnResult,
 	type SubagentTypeSpec,
