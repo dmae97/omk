@@ -112,18 +112,23 @@ describe("Core-4 lazy schema", () => {
 		vi.stubEnv("OMK_CORE4_LAZY_SCHEMA", "1");
 		await open(
 			fauxAssistantMessage([fauxToolCall("tool_search", { query: "alpha echo", limit: 1 })]),
-			fauxAssistantMessage("found it"),
+			fauxAssistantMessage([fauxToolCall("alpha__echo", { message: "hi" })]),
+			fauxAssistantMessage("done"),
 			fauxAssistantMessage("ok"),
 		);
 		await attachMcp("alpha", "beta");
 
-		await harness.session.prompt("find the echo tool");
-		await harness.session.prompt("use it");
+		await harness.session.prompt("find the echo tool and use it");
+		await harness.session.prompt("again");
 
 		expect(requests[0]?.tools).toContain("tool_search");
 		expect(requests[0]?.searchHint).toContain("Connected servers: alpha, beta.");
 		expect(servers(requests[0]?.tools ?? [])).toEqual([]);
-		expect(servers(requests[2]?.tools ?? [])).toEqual(["alpha"]);
+		// The reply that asked for the server can use it at once, and the server stays for later prompts.
+		for (const request of requests.slice(1)) expect(servers(request.tools)).toEqual(["alpha"]);
+		const echoed = harness.session.messages.find((it) => it.role === "toolResult" && it.toolName === "alpha__echo");
+		expect(echoed).toMatchObject({ isError: false });
+		expect(new Set(requests.map((request) => request.prompt)).size).toBe(1);
 	});
 
 	it("sends MCP tools when tool search is switched off", async () => {

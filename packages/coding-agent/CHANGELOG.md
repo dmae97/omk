@@ -12,6 +12,7 @@
 - Auto-escalation (`OMK_AUTO_ESCALATION=1`) reacts only to test, build, lint and type-check commands, advises once per stalled check and forgets it after a pass, a new prompt, a model change or tree navigation. It also no longer keeps the output of every turn in memory.
 - Auto-escalation tells the model which check is stuck. It used to ask the model to switch models, which it cannot do.
 - Metacog advisories are appended as messages. They used to change the system prompt, and the provider then billed the whole conversation at full price again.
+- `tool_search` loads a server for the very next step of the same run, and says so. The model used to have to wait for the next prompt.
 
 ### Fixed
 

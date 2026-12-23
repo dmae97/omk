@@ -35,7 +35,7 @@ function formatMatches(matches: readonly ToolSearchMatch[], activatedGroups: rea
 	if (matches.length === 0) return "No matching deferred tools found.";
 	const lines = matches.map((m) => `${m.name} [${m.group}] — ${m.description || "(no description)"}`);
 	if (activatedGroups.length > 0) {
-		lines.push("", `Activated tool group(s) for upcoming turns: ${activatedGroups.join(", ")}`);
+		lines.push("", `Loaded, so you can call their tools now: ${activatedGroups.join(", ")}`);
 	}
 	return lines.join("\n");
 }
@@ -45,7 +45,7 @@ export function createToolSearchToolDefinition(run: ToolSearchRunner, servers: r
 	return {
 		name: TOOL_SEARCH_TOOL_NAME,
 		label: "Tool search",
-		description: `Find MCP tools that are not loaded, by keyword, and load the servers they belong to for the next turns.${
+		description: `Find MCP tools that are not loaded, by keyword, and load the servers they belong to. You can call the tools in your next step.${
 			servers.length > 0 ? ` Connected servers: ${servers.join(", ")}.` : ""
 		}`,
 		promptSnippet: "Find and load tools of connected MCP servers",
