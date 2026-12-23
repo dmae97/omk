@@ -11,7 +11,7 @@
 
 import { planFailureTermination } from "./agent-loop.ts";
 import type { MutableAgentState } from "./agent-state.ts";
-import type { AgentEvent } from "./types.ts";
+import type { AgentEventSink } from "./types.ts";
 
 class RunPreparationFailure extends Error {
 	constructor(cause: unknown) {
@@ -37,7 +37,7 @@ export async function endFailedRun(
 	thrown: unknown,
 	state: Pick<MutableAgentState, "messages" | "model">,
 	aborted: boolean,
-	emit: (event: AgentEvent) => Promise<void>,
+	emit: AgentEventSink,
 ): Promise<{ cause: unknown } | undefined> {
 	const preparation = thrown instanceof RunPreparationFailure ? { cause: thrown.cause } : undefined;
 	if (preparation) await emit({ type: "agent_start" });

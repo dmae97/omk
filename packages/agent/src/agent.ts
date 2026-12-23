@@ -482,8 +482,9 @@ export class Agent {
 	}
 
 	/** Reduce state, detach update observation, and await all terminal listeners. */
-	private async processEvents(sourceEvent: AgentEvent): Promise<void> {
+	private async processEvents(sourceEvent: AgentEvent): Promise<AgentMessage | undefined> {
 		const event = createImmutableSnapshot(sourceEvent);
+		let endedAt = -1;
 		switch (event.type) {
 			case "message_start":
 				this._state.streamingMessage = event.message;
@@ -495,7 +496,7 @@ export class Agent {
 
 			case "message_end":
 				this._state.streamingMessage = undefined;
-				this._state.messages.push(event.message);
+				endedAt = this._state.messages.push(event.message) - 1;
 				break;
 
 			case "tool_execution_start":
@@ -542,5 +543,9 @@ export class Agent {
 			return;
 		}
 		await deliverToListeners(this.listeners, event, signal);
+		if (event.type !== "message_end") return;
+		// A listener may have replaced the finished message in the transcript; the loop keeps that one.
+		const kept = this._state.messages[endedAt];
+		return kept === event.message ? undefined : kept;
 	}
 }

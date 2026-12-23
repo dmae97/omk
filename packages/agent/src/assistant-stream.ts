@@ -1,5 +1,6 @@
 /** Reads one provider reply into the loop transcript and publishes its lifecycle. */
 import type { AssistantMessage, AssistantMessageEvent, AssistantMessageEventStream } from "omk-ai";
+import { endMessage } from "./message-commit.ts";
 import type { AgentContext, AgentEventSink } from "./types.ts";
 
 /** Commit the final assistant message to the transcript and emit its lifecycle. */
@@ -16,8 +17,9 @@ async function commitFinalAssistantMessage(
 		context.messages.push(finalMessage);
 		await emit({ type: "message_start", message: { ...finalMessage } });
 	}
-	await emit({ type: "message_end", message: finalMessage });
-	return finalMessage;
+	const kept = await endMessage(finalMessage, emit);
+	context.messages[context.messages.length - 1] = kept;
+	return kept;
 }
 
 /** Forward a partial assistant update into the transcript and event sink. */

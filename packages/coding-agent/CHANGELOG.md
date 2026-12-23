@@ -54,6 +54,7 @@
 - Auto-escalation recognizes the same test failure when only the run time differs.
 - Native subagents follow the documented worker rules. They no longer load your extensions unless `OMK_WORKER_EXTENSIONS` names them, no longer get skills or an adapted reasoning effort on their own, and they shut their extensions down when they end.
 - Tool calls from a reply that was cut off at the model's output limit no longer run. A cut `rm -f data.csv.bak` could delete `data.csv`. Three such replies in a row stop the run with an error.
+- When an extension replaces a message in `message_end`, for example to hide a secret, the running agent now executes and sends the replacement. It used to send the original.
 
 ### Removed
 

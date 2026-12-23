@@ -703,8 +703,11 @@ export interface AgentContext {
 	tools?: AgentTool<any>[];
 }
 
-/** Receives loop events, awaited one at a time. */
-export type AgentEventSink = (event: AgentEvent) => Promise<void> | void;
+/**
+ * Receives loop events, awaited one at a time. For `message_end`, returning a message of the same role
+ * replaces the finished message in the running loop.
+ */
+export type AgentEventSink = (event: AgentEvent) => unknown;
 
 /**
  * Events emitted by the Agent for UI updates.

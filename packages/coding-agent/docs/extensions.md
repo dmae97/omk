@@ -572,7 +572,7 @@ Fired for message lifecycle updates.
 
 - `message_start` and `message_end` fire for user, assistant, and toolResult messages.
 - `message_update` fires for assistant streaming updates.
-- `message_end` handlers can return `{ message }` to replace the finalized message. The replacement must keep the same `role`.
+- `message_end` handlers can return `{ message }` to replace the finalized message. The replacement must keep the same `role`. The running prompt executes, sends and saves the replacement, so a tool call removed from an assistant message does not run.
 
 ```typescript
 omk.on("message_start", async (event, ctx) => {

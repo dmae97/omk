@@ -13,6 +13,7 @@ import {
 } from "omk-ai";
 import { consumeAssistantStream } from "./assistant-stream.ts";
 import { bindToolIdentity } from "./builtin-tool-resource-claims.ts";
+import { commitMessage } from "./message-commit.ts";
 import { partitionToolBatchWaves } from "./parallel-tool-batch.ts";
 import { pinProviderConfig, requestAssistantResponse } from "./provider-request.ts";
 
@@ -273,17 +274,14 @@ export async function runAgentLoop(
 	signal?: AbortSignal,
 	streamFn?: StreamFn,
 ): Promise<AgentMessage[]> {
-	const newMessages: AgentMessage[] = [...prompts];
-	const currentContext: AgentContext = { ...context, messages: [...context.messages, ...prompts] };
+	const newMessages: AgentMessage[] = [];
+	const currentContext: AgentContext = { ...context, messages: [...context.messages] };
 	const publish: AgentEventSink = (event) => emit(createImmutableSnapshot(event));
 	const pinnedConfig = await pinProviderConfig(config, publish);
 
 	await publish({ type: "agent_start" });
 	await publish({ type: "turn_start" });
-	for (const prompt of prompts) {
-		await publish({ type: "message_start", message: prompt });
-		await publish({ type: "message_end", message: prompt });
-	}
+	await injectPendingMessages(prompts, currentContext, newMessages, publish);
 
 	await runLoop(currentContext, newMessages, pinnedConfig, signal, publish, streamFn);
 	return newMessages;
@@ -366,10 +364,7 @@ async function injectPendingMessages(
 	emit: AgentEventSink,
 ): Promise<void> {
 	for (const message of pendingMessages) {
-		await emit({ type: "message_start", message });
-		await emit({ type: "message_end", message });
-		currentContext.messages.push(message);
-		newMessages.push(message);
+		newMessages.push(await commitMessage(message, currentContext, emit));
 	}
 }
 
@@ -391,10 +386,9 @@ async function closeRunOnTerminalStop(
 		const result = createImmutableSnapshot(
 			createSyntheticToolResult(toolCall.id, toolCall.name, reason, Date.now(), disposition),
 		);
-		currentContext.messages.push(result);
-		newMessages.push(result);
-		toolResults.push(result);
-		await emitToolResultMessage(result, emit);
+		const kept = await commitMessage(result, currentContext, emit);
+		newMessages.push(kept);
+		toolResults.push(kept);
 	}
 	await emit({ type: "turn_end", message, toolResults });
 	await emit({ type: "agent_end", messages: newMessages });
@@ -943,10 +937,9 @@ async function executeToolCallsDagLevels(
 	const finalizedById = indexFinalizedToolCalls(finalizedCalls);
 	// Close the full source-ordered batch before result notification; calls not
 	// reached by a candidate level receive no execution lifecycle.
-	for (const message of messages) {
-		currentContext.messages.push(message);
+	for (const [index, message] of messages.entries()) {
 		try {
-			await emitToolResultMessage(message, emit);
+			messages[index] = await commitMessage(message, currentContext, emit);
 		} finally {
 			finalizedById.get(message.toolCallId)?.commitTerminal?.();
 		}
@@ -1253,15 +1246,13 @@ async function executeToolCallsSequential(
 		}
 
 		const toolResultMessage = createToolResultMessage(finalized);
-		currentContext.messages.push(toolResultMessage);
 		if (preparation.kind === "prepared") await emitToolExecutionEnd(finalized, emit);
 		try {
-			await emitToolResultMessage(toolResultMessage, emit);
+			messages.push(await commitMessage(toolResultMessage, currentContext, emit));
 		} finally {
 			finalized.commitTerminal?.();
 		}
 		finalizedCalls.push(finalized);
-		messages.push(toolResultMessage);
 
 		if (await hasUnsettledTimeout([finalized])) {
 			const skipped = await closeUnresolvedToolBatch(currentContext, toolCalls, messages, emit, {
@@ -1331,13 +1322,11 @@ async function executeToolCallsParallel(
 	const messages: ToolResultMessage[] = [];
 	for (const finalized of orderedFinalizedCalls) {
 		const toolResultMessage = createToolResultMessage(finalized);
-		currentContext.messages.push(toolResultMessage);
 		try {
-			await emitToolResultMessage(toolResultMessage, emit);
+			messages.push(await commitMessage(toolResultMessage, currentContext, emit));
 		} finally {
 			finalized.commitTerminal?.();
 		}
-		messages.push(toolResultMessage);
 	}
 
 	const stopRun = await hasUnsettledTimeout(orderedFinalizedCalls);
@@ -1554,11 +1543,6 @@ function createToolResultMessage(finalized: FinalizedToolCallOutcome): ToolResul
 	});
 }
 
-async function emitToolResultMessage(toolResultMessage: ToolResultMessage, emit: AgentEventSink): Promise<void> {
-	await emit({ type: "message_start", message: toolResultMessage });
-	await emit({ type: "message_end", message: toolResultMessage });
-}
-
 /** Commit and notify one synthetic terminal for each unresolved, unstarted call. */
 async function closeUnresolvedToolBatch(
 	currentContext: AgentContext,
@@ -1580,10 +1564,7 @@ async function closeUnresolvedToolBatch(
 				closure?.disposition ?? "aborted",
 			),
 		);
-		currentContext.messages.push(result);
-		await emit({ type: "message_start", message: result });
-		await emit({ type: "message_end", message: result });
-		synthesized.push(result);
+		synthesized.push(await commitMessage(result, currentContext, emit));
 		// Guard against a duplicated call id within the same assistant message.
 		resolvedIds.add(toolCall.id);
 	}

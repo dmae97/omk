@@ -15,16 +15,13 @@ import {
 	ModelContractViolation,
 	snapshotModelContract,
 } from "./run-model-contract.ts";
-import type { AgentEvent, AgentLoopConfig, StreamFn } from "./types.ts";
+import type { AgentEventSink, AgentLoopConfig, StreamFn } from "./types.ts";
 import { getVisionRouteModel } from "./vision-route.ts";
 
 export type { ProviderRequestEvent } from "./provider-request-types.ts";
 
 /** Pin policy before any lifecycle subscriber can alter caller-owned configuration. */
-export async function pinProviderConfig(
-	config: AgentLoopConfig,
-	emit: (event: AgentEvent) => Promise<void> | void,
-): Promise<AgentLoopConfig> {
+export async function pinProviderConfig(config: AgentLoopConfig, emit: AgentEventSink): Promise<AgentLoopConfig> {
 	if (config.modelContract === undefined) return config;
 	try {
 		return { ...config, modelContract: snapshotModelContract(config.modelContract) };
@@ -60,7 +57,7 @@ export function applyModelContract(
 
 interface ProviderRuntime {
 	readonly signal?: AbortSignal;
-	readonly emit: (event: AgentEvent) => Promise<void> | void;
+	readonly emit: AgentEventSink;
 	readonly streamFn?: StreamFn;
 	readonly consume: (stream: AssistantMessageEventStream) => Promise<AssistantMessage>;
 }
