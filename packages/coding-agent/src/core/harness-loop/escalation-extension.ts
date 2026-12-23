@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import type { ExtensionAPI, ExtensionFactory } from "../extensions/types.ts";
 import { type MorphModelRef, resolveModelMorphFamily } from "../tool-morphing/index.ts";
 import { isWorktreeRaceEnabled } from "../worktree-race.ts";
+import { type CheckRun, checkCommand } from "./check-run.ts";
 import {
 	type EscalationRouteConfig,
-	type EscalationStepDecision,
 	isAutoEscalationEnabled,
 	StallEscalationController,
 } from "./escalation-controller.ts";
+import type { EscalationStepDecision } from "./escalation-decision.ts";
 
 export const ESCALATION_MODEL_ENV = "OMK_ESCALATION_MODEL";
 export const HARNESS_ESCALATION_EVENT = "omk:harness:escalation";
@@ -79,15 +80,35 @@ export function createAutoEscalationExtension(options: AutoEscalationExtensionOp
 			provider: "openai-codex",
 			id: "gpt-5.3-codex",
 		});
-		let controller: StallEscalationController | undefined = options.route
-			? new StallEscalationController(options.route)
-			: undefined;
+		const configured = () => (options.route ? new StallEscalationController(options.route) : undefined);
+		let controller: StallEscalationController | undefined = configured();
 
 		let turnId = 0;
 		let turnHunks: string[] = [];
 		let turnParseError = false;
-		let turnVerifyExitCode: number | null = null;
-		let turnStderr = "";
+		let turnChecks: CheckRun[] = [];
+
+		const discardTurn = (): void => {
+			turnHunks = [];
+			turnParseError = false;
+			turnChecks = [];
+		};
+		// Evidence gathered for one request, branch or model says nothing about the next one.
+		const forget = (): void => {
+			controller = configured();
+			discardTurn();
+		};
+
+		omk.on("session_start", forget);
+		omk.on("session_tree", forget);
+		omk.on("input", (event) => {
+			if (event.source !== "extension") forget();
+		});
+		omk.on("model_select", (event) => {
+			// A switch to the model the controller asked for keeps the stall it is tracking.
+			const asked = controller?.activeModel;
+			if (asked?.provider !== event.model.provider || asked.id !== event.model.id) forget();
+		});
 
 		omk.on("tool_call", (event) => {
 			if (event.toolName === "edit" || event.toolName === "str_replace" || event.toolName === "apply_patch") {
@@ -102,8 +123,11 @@ export function createAutoEscalationExtension(options: AutoEscalationExtensionOp
 				.map((block) => block.text)
 				.join("\n");
 			if (event.toolName === "bash") {
-				turnVerifyExitCode = event.isError ? 1 : 0;
-				turnStderr = event.isError ? text : "";
+				const { command } = event.input as { command?: unknown };
+				const check = typeof command === "string" ? checkCommand(command) : undefined;
+				if (check !== undefined) {
+					turnChecks.push({ command: check, passed: !event.isError, output: event.isError ? text : "" });
+				}
 				return undefined;
 			}
 			if (!event.isError) return undefined;
@@ -124,14 +148,10 @@ export function createAutoEscalationExtension(options: AutoEscalationExtensionOp
 				turnId,
 				providerFamily: resolveModelMorphFamily(liveModel),
 				touchedHunks: turnHunks,
-				verifyExitCode: turnVerifyExitCode,
-				normalizedStderrTopFrames: turnStderr,
 				parseOrToolError: turnParseError,
+				checks: turnChecks,
 			};
-			turnHunks = [];
-			turnParseError = false;
-			turnVerifyExitCode = null;
-			turnStderr = "";
+			discardTurn();
 
 			// A cancelled turn is no evidence, and anything queued now would start a new run.
 			if (ctx.signal?.aborted) return;

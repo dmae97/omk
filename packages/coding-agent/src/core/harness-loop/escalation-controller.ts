@@ -2,18 +2,22 @@ import type { ModelMorphFamily } from "omk-protocol";
 import {
 	type CrossProviderHandoffPacket,
 	compileCrossProviderHandoffPacket,
-	type FailedAttemptDigest,
 	type MorphModelRef,
 	resolveModelMorphFamily,
 } from "../tool-morphing/index.ts";
+import type { CheckRun } from "./check-run.ts";
 import { HARNESS_PARETO_DEFAULTS } from "./defaults.ts";
+import type { EscalationStepDecision, EscalationTelemetrySnapshot, EscalationTurn } from "./escalation-decision.ts";
 import {
 	type DiffAuditMetrics,
-	evaluateLoopDiagnostics,
+	isDiffAuditTampered,
+	type LoopAction,
 	type LoopPolicy,
+	resolveLoopPolicy,
 	type StallDiagnostics,
 	type TurnTelemetry,
 } from "./stall-evaluator.ts";
+import { StallEvidence } from "./stall-evidence.ts";
 
 export const AUTO_ESCALATION_ENV = "OMK_AUTO_ESCALATION";
 
@@ -23,8 +27,6 @@ export function isAutoEscalationEnabled(env: NodeJS.ProcessEnv = process.env): b
 	if (explicit === "1" || explicit === "true" || explicit === "on") return true;
 	return env.OMK_PARETO_HARNESS?.trim() === "1";
 }
-
-export type EscalationPhase = "worker" | "escalated" | "racing";
 
 export interface EscalationRouteConfig {
 	readonly workerModel: MorphModelRef;
@@ -40,54 +42,6 @@ export interface EscalationStepContext {
 	readonly audit?: DiffAuditMetrics;
 }
 
-export type EscalationStepDecision =
-	| {
-			readonly kind: "stay";
-			readonly phase: EscalationPhase;
-			readonly activeModel: MorphModelRef;
-			readonly diagnostics: StallDiagnostics;
-	  }
-	| {
-			readonly kind: "reject_reward_hack";
-			readonly phase: EscalationPhase;
-			readonly activeModel: MorphModelRef;
-			readonly diagnostics: StallDiagnostics;
-	  }
-	| {
-			readonly kind: "escalate";
-			readonly phase: "escalated";
-			readonly fromModel: MorphModelRef;
-			readonly toModel: MorphModelRef;
-			readonly packet: CrossProviderHandoffPacket;
-			readonly remainingEscalatedTurns: number;
-			readonly diagnostics: StallDiagnostics;
-	  }
-	| {
-			readonly kind: "deescalate";
-			readonly phase: "worker";
-			readonly fromModel: MorphModelRef;
-			readonly toModel: MorphModelRef;
-			readonly reason: "verify_passed" | "signature_changed" | "turn_cap_reached";
-			readonly diagnostics: StallDiagnostics;
-	  }
-	| {
-			readonly kind: "spawn_worktree_race";
-			readonly phase: "racing";
-			readonly families: readonly [ModelMorphFamily, ModelMorphFamily];
-			readonly packet: CrossProviderHandoffPacket;
-			readonly diagnostics: StallDiagnostics;
-	  };
-
-export interface EscalationTelemetrySnapshot {
-	readonly phase: EscalationPhase;
-	readonly activeModel: MorphModelRef;
-	readonly workerTurns: number;
-	readonly escalatedTurns: number;
-	readonly escalationCount: number;
-	readonly deescalationCount: number;
-	readonly raceTriggers: number;
-}
-
 function selectCrossFamilyPair(
 	worker: MorphModelRef,
 	escalation: MorphModelRef,
@@ -98,20 +52,38 @@ function selectCrossFamilyPair(
 	return first === "codex" ? ["codex", "claude-glm-kimi"] : [first, "codex"];
 }
 
+/** What the controller last asked for, and which check it was about. */
+type Stance =
+	| { readonly phase: "worker" }
+	| {
+			readonly phase: "escalated" | "racing";
+			readonly command: string | undefined;
+			readonly signature: string | null;
+			readonly turnsLeft: number;
+	  };
+
+const WORKER: Stance = { phase: "worker" };
+
+function unnamedCheck(turn: TurnTelemetry): readonly CheckRun[] {
+	if (turn.verifyExitCode === null) return [];
+	return [{ command: "", passed: turn.verifyExitCode === 0, output: turn.normalizedStderrTopFrames }];
+}
+
+function isAbout(command: string | undefined, run: CheckRun): boolean {
+	return command === undefined || run.command === command;
+}
+
 /**
  * Circuit-breaker model escalation controller.
- * Promotes from a low-cost worker model to an escalation model for at most
- * `maxEscalatedTurns` (default 2) turns via a compiled State Handoff Packet,
- * and immediately de-escalates once the failure signature changes or clears.
+ * Asks to promote the worker model for at most `maxEscalatedTurns` (default 2) turns, with a
+ * compiled State Handoff Packet, once per stall. The caller owns any model switch.
  */
 export class StallEscalationController {
 	private readonly config: EscalationRouteConfig;
 	private readonly maxEscalatedTurns: number;
-	private readonly history: TurnTelemetry[] = [];
-	private readonly failedAttempts: FailedAttemptDigest[] = [];
-	private phase: EscalationPhase = "worker";
-	private escalatedTurnsRemaining = 0;
-	private baselineSignature: string | null = null;
+	private readonly policy: Required<LoopPolicy>;
+	private evidence: StallEvidence;
+	private stance: Stance = WORKER;
 	private workerTurns = 0;
 	private escalatedTurns = 0;
 	private escalationCount = 0;
@@ -124,15 +96,17 @@ export class StallEscalationController {
 			1,
 			Math.trunc(config.maxEscalatedTurns ?? HARNESS_PARETO_DEFAULTS.ESCALATION_MAX_TURNS),
 		);
+		this.policy = resolveLoopPolicy(config.policy);
+		this.evidence = new StallEvidence(this.policy);
 	}
 
 	get activeModel(): MorphModelRef {
-		return this.phase === "escalated" ? this.config.escalationModel : this.config.workerModel;
+		return this.stance.phase === "escalated" ? this.config.escalationModel : this.config.workerModel;
 	}
 
 	snapshot(): EscalationTelemetrySnapshot {
 		return {
-			phase: this.phase,
+			phase: this.stance.phase,
 			activeModel: this.activeModel,
 			workerTurns: this.workerTurns,
 			escalatedTurns: this.escalatedTurns,
@@ -142,90 +116,93 @@ export class StallEscalationController {
 		};
 	}
 
-	recordTurn(turn: TurnTelemetry, context: EscalationStepContext = {}): EscalationStepDecision {
-		this.history.push(turn);
-		if (this.phase === "escalated") this.escalatedTurns += 1;
+	recordTurn(turn: EscalationTurn, context: EscalationStepContext = {}): EscalationStepDecision {
+		const stance = this.stance;
+		if (stance.phase === "escalated") this.escalatedTurns += 1;
 		else this.workerTurns += 1;
 
-		const diagnostics = evaluateLoopDiagnostics(this.history, context.audit, this.config.policy);
-		if (turn.verifyExitCode !== null && turn.verifyExitCode !== 0 && diagnostics.verifySignature) {
-			const summary = turn.normalizedStderrTopFrames.split("\n")[0]?.trim() || "verify failed";
-			this.failedAttempts.push({ hash: diagnostics.verifySignature, summary });
+		const runs = "checks" in turn ? turn.checks : unnamedCheck(turn);
+		const seen = this.evidence.observe(turn, runs);
+		const worst = seen.failed[0];
+		const diagnose = (action: LoopAction, reason: string): StallDiagnostics => ({
+			action,
+			reason,
+			stallCount: worst?.failures ?? 0,
+			verifySignature: worst?.signature ?? null,
+			editThrashIndex: seen.editThrashIndex,
+			parseFailStreak: seen.parseFailStreak,
+		});
+		const passed = runs.filter((run) => run.passed);
+
+		if (passed.length > 0 && isDiffAuditTampered(context.audit)) {
+			const diagnostics = diagnose("REJECT_REWARD_HACK", "anti_reward_hacking_gate_triggered");
+			return { kind: "reject_reward_hack", phase: stance.phase, activeModel: this.activeModel, diagnostics };
+		}
+		// Without a named check (repeated or rejected edits) any passing check ends the escalation.
+		if (stance.phase !== "worker" && passed.some((run) => isAbout(stance.command, run))) {
+			return this.deescalate("verify_passed", diagnose("CONTINUE", "verify_passed"));
 		}
 
-		if (diagnostics.action === "REJECT_REWARD_HACK") {
-			return { kind: "reject_reward_hack", phase: this.phase, activeModel: this.activeModel, diagnostics };
-		}
-
-		// A clean passing verification always exits escalated or racing phases back to the worker model.
-		if (turn.verifyExitCode === 0 && this.phase !== "worker") {
-			return this.deescalate("verify_passed", diagnostics);
-		}
-
-		if (diagnostics.action === "SPAWN_WORKTREE_RACE") {
-			this.phase = "racing";
+		const racing = this.evidence.claimRace(seen);
+		if (racing) {
+			this.stance = { phase: "racing", command: racing.command, signature: racing.signature, turnsLeft: 0 };
 			this.raceTriggers += 1;
-			const packet = this.compilePacket(this.config.workerModel, this.config.escalationModel, turn, context);
+			const reason = `verify_stall_count=${racing.failures} >= ${this.policy.verifyStallRaceK}`;
 			return {
 				kind: "spawn_worktree_race",
 				phase: "racing",
 				families: selectCrossFamilyPair(this.config.workerModel, this.config.escalationModel),
-				packet,
-				diagnostics,
+				packet: this.compilePacket(runs, racing.command, context),
+				diagnostics: diagnose("SPAWN_WORKTREE_RACE", reason),
 			};
 		}
 
-		if (this.phase === "escalated") {
-			if (
-				this.baselineSignature !== null &&
-				diagnostics.verifySignature !== null &&
-				diagnostics.verifySignature !== this.baselineSignature
-			) {
-				return this.deescalate("signature_changed", diagnostics);
+		if (stance.phase === "escalated") {
+			const changed = seen.failed.some(
+				(stall) => stall.command === stance.command && stall.signature !== stance.signature,
+			);
+			if (changed) return this.deescalate("signature_changed", diagnose("CONTINUE", "signature_changed"));
+			if (stance.turnsLeft <= 1) {
+				return this.deescalate("turn_cap_reached", diagnose("CONTINUE", "turn_cap_reached"));
 			}
-			this.escalatedTurnsRemaining -= 1;
-			if (this.escalatedTurnsRemaining <= 0) {
-				return this.deescalate("turn_cap_reached", diagnostics);
-			}
-			return { kind: "stay", phase: "escalated", activeModel: this.config.escalationModel, diagnostics };
+			this.stance = { ...stance, turnsLeft: stance.turnsLeft - 1 };
+			return this.stay(diagnose("CONTINUE", "progressing"));
 		}
 
-		if (diagnostics.action === "ESCALATE_HANDOFF") {
-			this.phase = "escalated";
-			this.escalatedTurnsRemaining = this.maxEscalatedTurns;
-			this.baselineSignature = diagnostics.verifySignature;
-			this.escalationCount += 1;
-			const packet = this.compilePacket(this.config.workerModel, this.config.escalationModel, turn, context);
-			return {
-				kind: "escalate",
-				phase: "escalated",
-				fromModel: this.config.workerModel,
-				toModel: this.config.escalationModel,
-				packet,
-				remainingEscalatedTurns: this.escalatedTurnsRemaining,
-				diagnostics,
-			};
+		const advice = this.evidence.claimAdvice(seen, turn);
+		if (!advice) {
+			this.stance = WORKER;
+			return this.stay(diagnose("CONTINUE", "progressing"));
 		}
-
-		this.phase = "worker";
-		return { kind: "stay", phase: "worker", activeModel: this.config.workerModel, diagnostics };
+		const { command, signature, reason } = advice;
+		this.stance = { phase: "escalated", command, signature, turnsLeft: this.maxEscalatedTurns };
+		this.escalationCount += 1;
+		return {
+			kind: "escalate",
+			phase: "escalated",
+			fromModel: this.config.workerModel,
+			toModel: this.config.escalationModel,
+			command,
+			packet: this.compilePacket(runs, command, context),
+			remainingEscalatedTurns: this.maxEscalatedTurns,
+			diagnostics: diagnose("ESCALATE_HANDOFF", reason),
+		};
 	}
 
 	reset(): void {
-		this.history.length = 0;
-		this.failedAttempts.length = 0;
-		this.phase = "worker";
-		this.escalatedTurnsRemaining = 0;
-		this.baselineSignature = null;
+		this.evidence = new StallEvidence(this.policy);
+		this.stance = WORKER;
+	}
+
+	private stay(diagnostics: StallDiagnostics): EscalationStepDecision {
+		return { kind: "stay", phase: this.stance.phase, activeModel: this.activeModel, diagnostics };
 	}
 
 	private deescalate(
 		reason: "verify_passed" | "signature_changed" | "turn_cap_reached",
 		diagnostics: StallDiagnostics,
 	): EscalationStepDecision {
-		this.phase = "worker";
-		this.escalatedTurnsRemaining = 0;
-		this.baselineSignature = null;
+		this.stance = WORKER;
 		this.deescalationCount += 1;
 		return {
 			kind: "deescalate",
@@ -238,18 +215,18 @@ export class StallEscalationController {
 	}
 
 	private compilePacket(
-		fromModel: MorphModelRef,
-		toModel: MorphModelRef,
-		turn: TurnTelemetry,
+		runs: readonly CheckRun[],
+		command: string | undefined,
 		context: EscalationStepContext,
 	): CrossProviderHandoffPacket {
+		const failure = [...runs].reverse().find((run) => !run.passed && isAbout(command, run));
 		return compileCrossProviderHandoffPacket({
-			fromModel,
-			toModel,
+			fromModel: this.config.workerModel,
+			toModel: this.config.escalationModel,
 			goalInvariants: context.goalInvariants ?? [],
 			gitDiffStat: context.gitDiffStat ?? "",
-			failedAttemptHashes: this.failedAttempts.slice(-8),
-			lastVerifyStderr: turn.normalizedStderrTopFrames,
+			failedAttemptHashes: this.evidence.failedAttempts(),
+			lastVerifyStderr: failure?.output ?? "",
 			rawHistoryTokens: context.rawHistoryTokens,
 		});
 	}

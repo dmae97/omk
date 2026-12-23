@@ -1,14 +1,18 @@
+export type { CheckRun } from "./check-run.ts";
 export { HARNESS_PARETO_DEFAULTS } from "./defaults.ts";
 export {
 	AUTO_ESCALATION_ENV,
-	type EscalationPhase,
 	type EscalationRouteConfig,
 	type EscalationStepContext,
-	type EscalationStepDecision,
-	type EscalationTelemetrySnapshot,
 	isAutoEscalationEnabled,
 	StallEscalationController,
 } from "./escalation-controller.ts";
+export type {
+	EscalationPhase,
+	EscalationStepDecision,
+	EscalationTelemetrySnapshot,
+	EscalationTurn,
+} from "./escalation-decision.ts";
 export {
 	type AutoEscalationExtensionOptions,
 	createAutoEscalationExtension,

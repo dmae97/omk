@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createAutoEscalationExtension,
@@ -194,13 +196,41 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 
 		const onResult = handlers.get("tool_result")!;
 		const onTurnEnd = handlers.get("turn_end")!;
+		const input = { command: "npm test" };
 		for (let i = 0; i < 3; i += 1) {
-			onResult({ toolName: "bash", isError: true, content: [{ type: "text", text: err }] }, {});
+			onResult({ toolName: "bash", input, isError: true, content: [{ type: "text", text: err }] }, {});
 			onTurnEnd({}, { model: { provider: "zai", id: "glm-5.3-flash" } });
 		}
 		expect(sendUserMessage).toHaveBeenCalledTimes(1);
 		expect(onWorktreeRace).toHaveBeenCalledTimes(1);
-		onResult({ toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }, {});
+		onResult({ toolName: "bash", input, isError: false, content: [{ type: "text", text: "ok" }] }, {});
 		onTurnEnd({}, { model: { provider: "zai", id: "glm-5.3-flash" } });
+	});
+
+	it("retains no turn and lists a repeated failure once in the handoff packet", async () => {
+		setFlagsFromString("--expose-gc");
+		const collect = runInNewContext("gc") as () => void;
+		const controller = new StallEscalationController({
+			workerModel: { provider: "zai", id: "glm-5.3-flash" },
+			escalationModel: { provider: "openai-codex", id: "gpt-5.3-codex" },
+		});
+		const output = `AssertionError: boom\n  at fn (src/x.ts:9:2)\n${"trace ".repeat(2_000)}`;
+		let first: TurnTelemetry | undefined = makeTurn({ verifyExitCode: 1, normalizedStderrTopFrames: output });
+		const retained = new WeakRef(first);
+		controller.recordTurn(first);
+		first = undefined;
+
+		const escalated = controller.recordTurn(
+			makeTurn({ turnId: 2, verifyExitCode: 1, normalizedStderrTopFrames: output }),
+		);
+		await new Promise((resolve) => setImmediate(resolve));
+		collect();
+
+		expect(retained.deref()).toBeUndefined();
+		expect(escalated.kind).toBe("escalate");
+		if (escalated.kind === "escalate") {
+			const signature = normalizeVerifySignature(output);
+			expect(escalated.packet.packetText.split(`- ${signature}:`)).toHaveLength(2);
+		}
 	});
 });
