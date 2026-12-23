@@ -112,14 +112,12 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 			name: "define_subagent",
 			label: "Define subagent",
 			description:
-				"Define a reusable custom subagent type for this session with scoped write, MCP, and nested-subagent capabilities.",
+				"Define a reusable custom subagent type for this session. It is read-only unless write tools are granted.",
 			parameters: Type.Object({
 				name: Type.String({ description: "Unique lowercase slug name for the subagent type." }),
 				description: Type.String({ description: "What this subagent does and when to invoke it." }),
 				systemPrompt: Type.String({ description: "System prompt instructions for workers of this type." }),
 				enableWriteTools: Type.Optional(Type.Boolean({ description: "Grant edit, write, and bash tools." })),
-				enableMcpTools: Type.Optional(Type.Boolean({ description: "Grant access to MCP tools." })),
-				enableSubagentTools: Type.Optional(Type.Boolean({ description: "Grant nested subagent tools." })),
 			}),
 			async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 				const mgr = await getOrCreateManager(ctx);

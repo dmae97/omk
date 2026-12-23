@@ -27,8 +27,6 @@ export const BUILTIN_SUBAGENT_PRESETS: readonly SubagentTypeSpec[] = [
 		systemPrompt:
 			"You are a delegated OMK subagent working in an isolated conversation context. Complete the assigned scope thoroughly, verify your edits with focused checks, and return a concise summary with exact changed paths and command exit codes.",
 		enableWriteTools: true,
-		enableMcpTools: true,
-		enableSubagentTools: false,
 		defaultCaps: { maxTurns: 30 },
 		builtIn: true,
 	},
@@ -39,8 +37,6 @@ export const BUILTIN_SUBAGENT_PRESETS: readonly SubagentTypeSpec[] = [
 		systemPrompt:
 			"You are a read-only codebase researcher. Never attempt to edit files or run mutating commands. Return concise, evidence-backed findings with exact file:line references and clear labels for measured facts vs inferences.",
 		enableWriteTools: false,
-		enableMcpTools: false,
-		enableSubagentTools: false,
 		defaultCaps: { maxTurns: 16 },
 		builtIn: true,
 	},
@@ -51,8 +47,6 @@ export const BUILTIN_SUBAGENT_PRESETS: readonly SubagentTypeSpec[] = [
 		systemPrompt:
 			"You are an adversarial read-only code reviewer. Hunt for concrete defects, edge cases, race conditions, security regressions, and contract mismatches. Report only evidence-backed findings with file:line references, severity, and minimal fix recommendations.",
 		enableWriteTools: false,
-		enableMcpTools: false,
-		enableSubagentTools: false,
 		defaultCaps: { maxTurns: 14 },
 		builtIn: true,
 	},
@@ -63,8 +57,6 @@ export const BUILTIN_SUBAGENT_PRESETS: readonly SubagentTypeSpec[] = [
 		systemPrompt:
 			"You are a verification specialist. Run the requested tests, typechecks, and boundary scripts, report exact commands and exit codes, and avoid modifying product code unless explicitly asked to fix a failing check.",
 		enableWriteTools: true,
-		enableMcpTools: false,
-		enableSubagentTools: false,
 		defaultCaps: { maxTurns: 16 },
 		builtIn: true,
 	},

@@ -104,8 +104,6 @@ export class SubagentTypeRegistry {
 			description,
 			systemPrompt,
 			enableWriteTools: input.enableWriteTools === true,
-			enableMcpTools: input.enableMcpTools === true,
-			enableSubagentTools: input.enableSubagentTools === true,
 			...(input.defaultCaps ? { defaultCaps: input.defaultCaps } : {}),
 			builtIn: false,
 		};

@@ -58,6 +58,7 @@
 
 - Removed `applyTieredObservationCompaction` and its types from the package exports. `AgedResultFolder` replaces it.
 - Removed the Core-4 prompt builder and tool filter (`buildCore4InitialPromptPrefix`, `filterToolsForCore4Turn`, `formatDeferredCapabilityIndexLine`, `CORE4_TOOL_NAMES`, `INITIAL_PROMPT_BUDGET_TOKENS` and their types) and `formatMorphedPromptAppendix` from the package exports. `morphToolsForTurn` replaces `morphAndFilterToolsForTurn`.
+- `define_subagent` no longer offers `enableMcpTools` and `enableSubagentTools`. They were stored and never used, so a worker did not get those tools.
 
 ## [3.1.6] - 2026-12-22
 
