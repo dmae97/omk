@@ -36,7 +36,7 @@ pub enum OpenAiMaxTokensField {
     MaxTokens,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum ProviderAuth {
     AnthropicApiKey(String),
     AnthropicOAuth {
@@ -47,7 +47,44 @@ pub enum ProviderAuth {
     NoAuth,
 }
 
-#[derive(Debug, Clone)]
+impl std::fmt::Debug for ProviderAuth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::AnthropicApiKey(_) => f
+                .debug_tuple("AnthropicApiKey")
+                .field(&"[REDACTED]")
+                .finish(),
+            Self::AnthropicOAuth { extra_betas, .. } => f
+                .debug_struct("AnthropicOAuth")
+                .field("access_token", &"[REDACTED]")
+                .field("extra_betas", extra_betas)
+                .finish(),
+            Self::Bearer(_) => f.debug_tuple("Bearer").field(&"[REDACTED]").finish(),
+            Self::NoAuth => f.write_str("NoAuth"),
+        }
+    }
+}
+
+fn redact_endpoint_url(raw: &str) -> String {
+    let Ok(mut url) = reqwest::Url::parse(raw) else {
+        return "[REDACTED_INVALID_URL]".to_owned();
+    };
+    if !url.username().is_empty() && url.set_username("REDACTED").is_err() {
+        return "[REDACTED_URL]".to_owned();
+    }
+    if url.password().is_some() && url.set_password(Some("REDACTED")).is_err() {
+        return "[REDACTED_URL]".to_owned();
+    }
+    if url.query().is_some() {
+        url.set_query(Some("REDACTED"));
+    }
+    if url.fragment().is_some() {
+        url.set_fragment(Some("REDACTED"));
+    }
+    url.to_string()
+}
+
+#[derive(Clone)]
 pub struct AiEndpointConfig {
     pub wire_format: ProviderWireFormat,
     pub endpoint_url: String,
@@ -66,6 +103,29 @@ pub struct AiEndpointConfig {
     pub anthropic_effort_style: AnthropicEffortStyle,
     pub local_thinking_style: LocalThinkingStyle,
     pub enable_openai_reasoning_effort: bool,
+}
+
+impl std::fmt::Debug for AiEndpointConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AiEndpointConfig")
+            .field("wire_format", &self.wire_format)
+            .field("endpoint_url", &redact_endpoint_url(&self.endpoint_url))
+            .field("auth", &self.auth)
+            .field("model", &self.model)
+            .field("max_tokens", &self.max_tokens)
+            .field("openai_max_tokens_field", &self.openai_max_tokens_field)
+            .field("connect_timeout_ms", &self.connect_timeout_ms)
+            .field("http_idle_timeout_ms", &self.http_idle_timeout_ms)
+            .field("max_sse_buffer_bytes", &self.max_sse_buffer_bytes)
+            .field("adaptive_effort", &self.adaptive_effort)
+            .field("anthropic_effort_style", &self.anthropic_effort_style)
+            .field("local_thinking_style", &self.local_thinking_style)
+            .field(
+                "enable_openai_reasoning_effort",
+                &self.enable_openai_reasoning_effort,
+            )
+            .finish()
+    }
 }
 
 impl AiEndpointConfig {

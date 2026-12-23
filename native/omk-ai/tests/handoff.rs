@@ -156,7 +156,7 @@ fn retains_history_inside_a_domain_and_hands_off_across_domains() -> TestResult 
             &policy,
             4,
             10,
-            &AiEndpointConfig::local_llama_server(local, "everlink-1-4b"),
+            &AiEndpointConfig::local_llama_server(local, "local-model-4b"),
             &AiEndpointConfig::local_llama_server(local, "qwen3.5-32b")
         ),
         SwitchStrategy::SynthesizeHandoff {
