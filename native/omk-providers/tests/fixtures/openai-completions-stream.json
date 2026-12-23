@@ -5,7 +5,7 @@
     "packages/ai/src/providers/openai-completions.ts": "125f013fb2b6dfd4dc20f5ff5fa6913f3592bfa274d4a2b0b5f6c0727465a12d",
     "packages/ai/src/providers/openai-completions-usage.ts": "f96c68841dad2c0ecea2bb388235c7ec6c6268cce5e29aabe775913e04ea45f1",
     "packages/ai/src/providers/provider-stop-reasons.ts": "7670ea8bfb99531d712ebd134866f7a0d2806af7d49c1d224bc5099853c8e86e",
-    "packages/ai/src/utils/json-parse.ts": "828440b19a64773f696ced9461166913ddaddd8479697fbde32d3f298872b153",
+    "packages/ai/src/utils/json-parse.ts": "966525e173aaec2d34e844b81e7ceb69f1befd8cb3134e5304061dc1bc76b5c4",
     "node_modules/openai/package.json": "3e84370c189c41e745700f55aa5535e38f6437a48d539d0e9ce02d0554863d9f"
   },
   "cases": [
