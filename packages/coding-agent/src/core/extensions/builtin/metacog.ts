@@ -1,11 +1,6 @@
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
-import { promisify } from "node:util";
+import { isAbortedToolResult } from "../../tool-result-disposition.ts";
 import type { ExtensionAPI, ExtensionContext, ExtensionFactory } from "../types.ts";
-
-const execFileAsync = promisify(execFile);
+import { runMetacogAudit } from "./metacog-audit.ts";
 
 export type MetacogPhase = "planning" | "monitoring" | "evaluating" | "reflecting";
 
@@ -153,12 +148,6 @@ function readAssistantText(message: unknown): string {
 		.join("\n");
 }
 
-function resolveAuditScript(): string | undefined {
-	const agentDir = process.env.OMK_CODING_AGENT_DIR || join(homedir(), ".omk", "agent");
-	const candidate = join(agentDir, "skills", "omk-metacog", "scripts", "audit.py");
-	return existsSync(candidate) ? candidate : undefined;
-}
-
 export function createMetacogExtension(): ExtensionFactory {
 	return (omk: ExtensionAPI) => {
 		let state: MetacogRuntimeState = INITIAL_METACOG_STATE;
@@ -202,32 +191,7 @@ export function createMetacogExtension(): ExtensionFactory {
 					ctx.ui.notify(`Metacog unknown recorded (${state.unknowns.length} total): ${arg}`, "info");
 					return;
 				}
-				if (sub === "audit" && arg) {
-					const script = resolveAuditScript();
-					if (!script) {
-						ctx.ui.notify("omk-metacog audit.py not found.", "warning");
-						return;
-					}
-					const target = resolve(ctx.cwd, arg);
-					if (!existsSync(target)) {
-						ctx.ui.notify(`Target not found: ${target}`, "warning");
-						return;
-					}
-					try {
-						const { stdout } = await execFileAsync("python3", [script, target, "--format", "json"], {
-							timeout: 15_000,
-						});
-						const rep = JSON.parse(stdout);
-						const cal = rep.calibration?.calibratedConfidence ?? "n/a";
-						ctx.ui.notify(
-							`Metacog audit [${rep.verdict}] overall=${rep.overall} calConf=${cal} findings=${rep.findings?.length ?? 0} unknowns=${rep.unknowns?.length ?? 0}`,
-							rep.verdict === "hold" ? "warning" : "info",
-						);
-					} catch (err) {
-						ctx.ui.notify(`Metacog audit failed: ${err instanceof Error ? err.message : String(err)}`, "warning");
-					}
-					return;
-				}
+				if (sub === "audit" && arg) return runMetacogAudit(arg, ctx);
 				ctx.ui.notify(
 					`Metacog phase=${state.phase} strict=${state.strict ? "ON" : "OFF"} conf=${state.confidence.toFixed(2)} errs=${state.consecutiveToolErrors}/${state.totalToolErrors} unreinforced=${state.unreinforcedClaimsTotal} unknowns=${state.unknowns.length}`,
 					"info",
@@ -248,6 +212,7 @@ export function createMetacogExtension(): ExtensionFactory {
 		});
 
 		omk.on("tool_execution_end", (event, ctx) => {
+			if (isAbortedToolResult(event?.result)) return;
 			state = reduceMetacogEvent(state, {
 				type: "tool_result",
 				toolName: String(event?.toolName ?? "tool"),
