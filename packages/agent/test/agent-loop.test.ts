@@ -2520,20 +2520,24 @@ describe("agentLoop dag-v2 scheduler", () => {
 			toolScheduler: "dag-v2",
 		};
 
+		let replies = 0;
 		const stream = agentLoop([createUserMessage("go")], context, config, undefined, () => {
+			const calls = replies++ === 0;
 			const mockStream = new MockAssistantStream();
 			queueMicrotask(() => {
 				mockStream.push({
 					type: "done",
-					reason: "toolUse",
-					message: createAssistantMessage(
-						[
-							{ type: "toolCall", id: "slow-1", name: "slow", arguments: { value: "a" } },
-							{ type: "toolCall", id: "ghost", name: "ghost", arguments: { value: "b" } },
-							{ type: "toolCall", id: "slow-2", name: "slow", arguments: { value: "c" } },
-						],
-						"toolUse",
-					),
+					reason: calls ? "toolUse" : "stop",
+					message: calls
+						? createAssistantMessage(
+								[
+									{ type: "toolCall", id: "slow-1", name: "slow", arguments: { value: "a" } },
+									{ type: "toolCall", id: "ghost", name: "ghost", arguments: { value: "b" } },
+									{ type: "toolCall", id: "slow-2", name: "slow", arguments: { value: "c" } },
+								],
+								"toolUse",
+							)
+						: createAssistantMessage([{ type: "text", text: "done" }]),
 				});
 			});
 			return mockStream;
@@ -3335,7 +3339,7 @@ describe("P0 terminal and final-argument DAG guards", () => {
 		expect(executions).toBe(0);
 		expect(providerCalls).toBe(1);
 		expect(messages.filter((message) => message.role === "toolResult")).toHaveLength(0);
-		expect(events.filter((event) => event.type === "turn_end")).toHaveLength(0);
+		expect(events.filter((event) => event.type === "turn_end")).toHaveLength(1);
 		expect(events[events.length - 1]?.type).toBe("agent_end");
 	});
 

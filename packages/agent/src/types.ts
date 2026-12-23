@@ -445,7 +445,7 @@ export interface AgentState {
 	readonly streamingMessage?: AgentMessage;
 	/** Tool call ids currently executing. */
 	readonly pendingToolCalls: ReadonlySet<string>;
-	/** Error message from the most recent failed or aborted assistant turn, if any. */
+	/** Error message from the most recent failed or aborted run, if any. */
 	readonly errorMessage?: string;
 }
 

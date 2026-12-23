@@ -35,7 +35,7 @@ export function prepareRun<T>(build: () => T): T {
  */
 export async function endFailedRun(
 	thrown: unknown,
-	state: Pick<MutableAgentState, "messages" | "model">,
+	state: Pick<MutableAgentState, "errorMessage" | "messages" | "model">,
 	aborted: boolean,
 	emit: AgentEventSink,
 ): Promise<{ cause: unknown } | undefined> {
@@ -59,6 +59,9 @@ export async function endFailedRun(
 		await emit({ type: "message_start", message: plan.failureMessage });
 		await emit({ type: "message_end", message: plan.failureMessage });
 		await emit({ type: "turn_end", message: plan.failureMessage, toolResults: [] });
+	} else {
+		// The transcript is too broken to take a failure turn, so the cause is kept here.
+		state.errorMessage = error.message;
 	}
 
 	await emit({ type: "agent_end", messages: plan.messages });

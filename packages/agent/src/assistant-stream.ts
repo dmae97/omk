@@ -1,6 +1,7 @@
 /** Reads one provider reply into the loop transcript and publishes its lifecycle. */
 import type { AssistantMessage, AssistantMessageEvent, AssistantMessageEventStream } from "omk-ai";
 import { endMessage } from "./message-commit.ts";
+import { createToolCallIds, type ToolCallIds } from "./tool-call-ids.ts";
 import type { AgentContext, AgentEventSink } from "./types.ts";
 
 /** Commit the final assistant message to the transcript and emit its lifecycle. */
@@ -8,9 +9,10 @@ async function commitFinalAssistantMessage(
 	response: AssistantMessageEventStream,
 	context: AgentContext,
 	addedPartial: boolean,
+	ids: ToolCallIds,
 	emit: AgentEventSink,
 ): Promise<AssistantMessage> {
-	const finalMessage = await response.result();
+	const finalMessage = ids.finish(await response.result());
 	if (addedPartial) {
 		context.messages[context.messages.length - 1] = finalMessage;
 	} else {
@@ -50,22 +52,24 @@ export async function consumeAssistantStream(
 ): Promise<AssistantMessage> {
 	let partialMessage: AssistantMessage | null = null;
 	let addedPartial = false;
+	// Built before the reply joins the transcript, so it holds only the earlier calls.
+	const ids = createToolCallIds(context.messages);
 
 	for await (const event of response) {
 		switch (event.type) {
 			case "start":
-				partialMessage = event.partial;
+				partialMessage = ids.update(event).partial;
 				context.messages.push(partialMessage);
 				addedPartial = true;
 				await emit({ type: "message_start", message: { ...partialMessage } });
 				break;
 			case "done":
 			case "error":
-				return commitFinalAssistantMessage(response, context, addedPartial, emit);
+				return commitFinalAssistantMessage(response, context, addedPartial, ids, emit);
 			default:
-				partialMessage = await forwardPartialUpdate(event, partialMessage, context, emit);
+				partialMessage = await forwardPartialUpdate(ids.update(event), partialMessage, context, emit);
 		}
 	}
 
-	return commitFinalAssistantMessage(response, context, addedPartial, emit);
+	return commitFinalAssistantMessage(response, context, addedPartial, ids, emit);
 }

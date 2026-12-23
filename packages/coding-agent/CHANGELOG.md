@@ -56,6 +56,7 @@
 - Tool calls from a reply that was cut off at the model's output limit no longer run. A cut `rm -f data.csv.bak` could delete `data.csv`. Three such replies in a row stop the run with an error.
 - When an extension replaces a message in `message_end`, for example to hide a secret, the running agent now executes and sends the replacement. It used to send the original.
 - Changing the model, thinking level, tools or system prompt while the agent works applies to its next request, and a tool you turn off no longer runs.
+- Servers that reuse or leave out tool call ids work. A run used to end silently at its second tool call, and the session could not be opened again.
 
 ### Removed
 
