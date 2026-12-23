@@ -60,6 +60,7 @@
 - Servers that reuse or leave out tool call ids work. A run used to end silently at its second tool call, and the session could not be opened again.
 - Saved sessions with repeated or empty tool call ids open again. The file itself is not changed.
 - Continuing after a finished or length-cut answer sends "Continue." instead of an empty message, which some providers dropped and then refused the request.
+- The tmux status rail writes its once-per-second frame under `XDG_RUNTIME_DIR` when that directory is usable, so a busy disk under `TMPDIR` no longer stalls the UI. It falls back to the temporary directory otherwise.
 
 ### Removed
 

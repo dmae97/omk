@@ -68,6 +68,26 @@ describe("tmux status rail ownership", () => {
 		expect(rail.active).toBe(false);
 	});
 
+	it("keeps frames in the runtime directory and falls back to tmpdir when it is unusable", () => {
+		const runtime = mkdtempSync(join(tmpdir(), "omk-rail-runtime-"));
+		const start = () => {
+			const rail = new TmuxStatusRail(() => ["x"], { pane: "%7", runTmux: () => "%8" });
+			rails.push(rail);
+			expect(rail.start()).toBe(true);
+			return dirname(dirname(rail.framePath!));
+		};
+		try {
+			vi.stubEnv("XDG_RUNTIME_DIR", runtime);
+			expect(start()).toBe(runtime);
+			vi.stubEnv("XDG_RUNTIME_DIR", join(runtime, "missing"));
+			expect(start()).toBe(tmpdir());
+		} finally {
+			for (const rail of rails.splice(0)) rail.dispose();
+			vi.unstubAllEnvs();
+			rmSync(runtime, { recursive: true, force: true });
+		}
+	});
+
 	it("leaves the native rail available when tmux cannot split", () => {
 		const rail = new TmuxStatusRail(() => [], {
 			pane: "%7",
