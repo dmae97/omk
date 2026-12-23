@@ -175,9 +175,11 @@ export function createAutoEscalationExtension(options: AutoEscalationExtensionOp
 					stallCount: decision.diagnostics.stallCount,
 					editThrashIndex: decision.diagnostics.editThrashIndex,
 				});
-				if (decision.kind === "escalate" && typeof omk.sendUserMessage === "function") {
-					omk.sendUserMessage(
-						`Escalation triggered (${decision.diagnostics.reason}). Switch to ${decision.toModel.provider}/${decision.toModel.id} with compiled handoff:\n${decision.packet.packetText}`,
+				// The model cannot switch models itself, so it only hears what is stuck; the event
+				// carries the target and the handoff packet for a host that switches.
+				if (decision.kind === "escalate") {
+					omk.sendMessage(
+						{ customType: "harness-escalation", content: decision.advisory, display: true },
 						{ deliverAs: "steer" },
 					);
 				}

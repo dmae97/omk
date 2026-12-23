@@ -75,8 +75,8 @@ function isAbout(command: string | undefined, run: CheckRun): boolean {
 
 /**
  * Circuit-breaker model escalation controller.
- * Asks to promote the worker model for at most `maxEscalatedTurns` (default 2) turns, with a
- * compiled State Handoff Packet, once per stall. The caller owns any model switch.
+ * Decides once per stall to promote the worker model for at most `maxEscalatedTurns` (default 2)
+ * turns, and compiles the State Handoff Packet. The caller owns any model switch.
  */
 export class StallEscalationController {
 	private readonly config: EscalationRouteConfig;
@@ -174,7 +174,7 @@ export class StallEscalationController {
 			this.stance = WORKER;
 			return this.stay(diagnose("CONTINUE", "progressing"));
 		}
-		const { command, signature, reason } = advice;
+		const { command, signature, reason, advisory } = advice;
 		this.stance = { phase: "escalated", command, signature, turnsLeft: this.maxEscalatedTurns };
 		this.escalationCount += 1;
 		return {
@@ -183,6 +183,7 @@ export class StallEscalationController {
 			fromModel: this.config.workerModel,
 			toModel: this.config.escalationModel,
 			command,
+			advisory,
 			packet: this.compilePacket(runs, command, context),
 			remainingEscalatedTurns: this.maxEscalatedTurns,
 			diagnostics: diagnose("ESCALATE_HANDOFF", reason),

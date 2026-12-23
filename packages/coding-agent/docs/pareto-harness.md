@@ -11,7 +11,7 @@ Coding-agent runtime modules import these constants from `packages/coding-agent/
 | Module | Parameter | Default | Purpose |
 | --- | --- | --- | --- |
 | `harness-loop/stall-evaluator.ts` | `EDIT_THRASH_THRESHOLD` | `0.50` (4-turn window) | Flags repeated edits to the same hunks. |
-| `harness-loop/stall-evaluator.ts` | `VERIFY_STALL_ESCALATE_K` | `2` | Promotes to an escalation model after 2 identical verify failures. |
+| `harness-loop/stall-evaluator.ts` | `VERIFY_STALL_ESCALATE_K` | `2` | Reports a stall after 2 identical failures of one check. |
 | `harness-loop/stall-evaluator.ts` | `VERIFY_STALL_RACE_K` | `3` | Triggers Best-of-2 cross-family worktree racing on hard stalls. |
 | `tool-morphing/cross-provider-handoff.ts` | `HANDOFF_PACKET_MAX_TOKENS` | `1800` | Caps cross-provider handoff state packets to avoid cold prefill. |
 | `omk-adaptorch-wpl/coupling-gate.ts` | `MAX_PARALLEL_WRITE_COUPLING` | `0.25` | Downgrades coupled parallel write lanes to sequential execution. |
@@ -45,7 +45,7 @@ When switching across providers or families in `AgentSession.setModel`, `applyPa
 
 Each stall escalates once, on the turn that shows it; a cancelled turn records and sends nothing.
 
-`StallEscalationController` promotes from the live worker model to an escalation model for at most 2 turns via a State Handoff Packet (injected via `omk.sendUserMessage(..., { deliverAs: "steer" })`), and immediately returns to the worker model once the error signature changes, passes, or hits the turn cap. At `VerifyStallCount >= 3`, it triggers the Best-of-2 cross-family worktree race hook.
+On a stall the model gets one short notice naming what is stuck, and `StallEscalationController` emits an `omk:harness:escalation` event with the escalation target (`OMK_ESCALATION_MODEL`) and a State Handoff Packet. OMK does not switch models itself; a host or extension that listens to the event can. The controller returns to the worker model once the check passes, its failure changes, or after 2 turns. At `VerifyStallCount >= 3` it calls the `onWorktreeRace` hook, which an SDK host supplies for Best-of-2 cross-family worktree racing.
 
 ### 3. Zero-Config 2-Stage `/goal verify` and AST Anti-Reward-Hacking Gate
 

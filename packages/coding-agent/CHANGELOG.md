@@ -10,6 +10,7 @@
 
 - `OMK_TIERED_COMPACTION=1` now folds an old `read`, `bash`, `grep`, `find` or `ls` result only after at least 10 requests have carried it and only when that is cheaper than carrying it on. Before, it cut results the model had not seen yet and rewrote the prompt almost every turn, which could cost more than leaving it off. On models that bind thinking to its prefix it waits until the provider cache has expired.
 - Auto-escalation (`OMK_AUTO_ESCALATION=1`) reacts only to test, build, lint and type-check commands, advises once per stalled check and forgets it after a pass, a new prompt, a model change or tree navigation. It also no longer keeps the output of every turn in memory.
+- Auto-escalation tells the model which check is stuck. It used to ask the model to switch models, which it cannot do.
 
 ### Fixed
 

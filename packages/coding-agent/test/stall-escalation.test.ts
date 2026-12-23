@@ -128,10 +128,12 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 		const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
 		const emit = vi.fn();
 		const appendEntry = vi.fn();
+		const sendMessage = vi.fn();
 		createAutoEscalationExtension({ env: { OMK_AUTO_ESCALATION: "1" } })({
 			on: (name: string, fn: (event: unknown, ctx: unknown) => unknown) => handlers.set(name, fn),
 			events: { emit },
 			appendEntry,
+			sendMessage,
 		} as never);
 
 		const onResult = handlers.get("tool_result");
@@ -148,6 +150,10 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 		}
 		expect(emit).toHaveBeenCalledWith(HARNESS_ESCALATION_EVENT, expect.objectContaining({ kind: "escalate" }));
 		expect(appendEntry).toHaveBeenCalledWith("harness_escalation", expect.objectContaining({ kind: "escalate" }));
+		expect(sendMessage).toHaveBeenCalledWith(
+			expect.objectContaining({ content: expect.stringContaining("2 edits in a row were rejected") }),
+			{ deliverAs: "steer" },
+		);
 	});
 
 	it("resets verify stall streak on exit 0, exits racing cleanly on pass, and extracts hunks across edit dialects", () => {
@@ -182,7 +188,7 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 		).toMatch(/^src\/b\.ts:sig-[0-9a-f]{8}$/);
 
 		const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
-		const sendUserMessage = vi.fn();
+		const sendMessage = vi.fn();
 		const onWorktreeRace = vi.fn();
 		createAutoEscalationExtension({
 			env: { OMK_PARETO_HARNESS: "1" },
@@ -191,7 +197,7 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 			on: (name: string, fn: (event: unknown, ctx: unknown) => unknown) => handlers.set(name, fn),
 			events: { emit: vi.fn() },
 			appendEntry: vi.fn(),
-			sendUserMessage,
+			sendMessage,
 		} as never);
 
 		const onResult = handlers.get("tool_result")!;
@@ -201,7 +207,7 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 			onResult({ toolName: "bash", input, isError: true, content: [{ type: "text", text: err }] }, {});
 			onTurnEnd({}, { model: { provider: "zai", id: "glm-5.3-flash" } });
 		}
-		expect(sendUserMessage).toHaveBeenCalledTimes(1);
+		expect(sendMessage).toHaveBeenCalledTimes(1);
 		expect(onWorktreeRace).toHaveBeenCalledTimes(1);
 		onResult({ toolName: "bash", input, isError: false, content: [{ type: "text", text: "ok" }] }, {});
 		onTurnEnd({}, { model: { provider: "zai", id: "glm-5.3-flash" } });

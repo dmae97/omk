@@ -2,11 +2,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentTool } from "omk-agent-core";
-import { fauxAssistantMessage, fauxToolCall } from "omk-ai";
+import { type Context, fauxAssistantMessage, fauxToolCall } from "omk-ai";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it } from "vitest";
-import { createAutoEscalationExtension } from "../../src/core/harness-loop/index.ts";
+import { createAutoEscalationExtension, HARNESS_ESCALATION_EVENT } from "../../src/core/harness-loop/index.ts";
 import { createBashTool } from "../../src/core/tools/bash.ts";
+import type { ExtensionFactory } from "../../src/index.ts";
 import { createHarness, getMessageText, type Harness, type HarnessOptions } from "./harness.ts";
 
 const harnesses: Harness[] = [];
@@ -37,10 +38,13 @@ const bash = (command: string) => fauxToolCall("bash", { command });
 const turn = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
 
 async function escalationSession(options: HarnessOptions = {}): Promise<Harness> {
+	const escalation = createAutoEscalationExtension({
+		env: { OMK_AUTO_ESCALATION: "1", OMK_ESCALATION_MODEL: "other/strong-model" },
+	});
 	const harness = await createHarness({
 		tools: [shellTool(["npm test"])],
 		...options,
-		extensionFactories: [createAutoEscalationExtension({ env: { OMK_AUTO_ESCALATION: "1" } })],
+		extensionFactories: [escalation, ...(options.extensionFactories ?? [])],
 	});
 	harnesses.push(harness);
 	return harness;
@@ -214,5 +218,37 @@ describe("auto escalation in a session", () => {
 		);
 
 		expect(advisories(harness, "look")).toEqual([]);
+	});
+
+	it("tells the model what is stuck and leaves the model switch to listeners of the event", async () => {
+		const events: unknown[] = [];
+		const listen: ExtensionFactory = (omk) => {
+			omk.events.on(HARNESS_ESCALATION_EVENT, (event) => {
+				events.push(event);
+			});
+		};
+		const harness = await escalationSession({ extensionFactories: [listen] });
+		let request: Context | undefined;
+		harness.setResponses([
+			turn(bash("npm test")),
+			turn(bash("npm test")),
+			(context: Context) => {
+				request = context;
+				return fauxAssistantMessage("answer");
+			},
+		]);
+
+		await harness.session.prompt("fix the test");
+
+		const notice = "Stall detected: `npm test` has failed 2 times with the same error.";
+		expect(harness.session.messages.filter((message) => message.role === "custom")).toMatchObject([
+			{ customType: "harness-escalation", display: true },
+		]);
+		const [advice] = advisories(harness, "fix the test");
+		expect(advice).toContain(notice);
+		expect(advice).not.toContain("Switch to");
+		expect(JSON.stringify(request?.messages)).toContain(notice);
+		expect(harness.session.model?.id).toBe(harness.getModel().id);
+		expect(events).toMatchObject([{ kind: "escalate", toModel: { provider: "other", id: "strong-model" } }]);
 	});
 });

@@ -33,6 +33,8 @@ export type EscalationStepDecision =
 			readonly toModel: MorphModelRef;
 			/** The check that is stuck; absent for repeated or rejected edits. */
 			readonly command?: string;
+			/** What to tell the model about the stall. */
+			readonly advisory: string;
 			readonly packet: CrossProviderHandoffPacket;
 			readonly remainingEscalatedTurns: number;
 			readonly diagnostics: StallDiagnostics;
