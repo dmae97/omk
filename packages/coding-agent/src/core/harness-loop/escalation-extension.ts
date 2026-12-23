@@ -120,23 +120,27 @@ export function createAutoEscalationExtension(options: AutoEscalationExtensionOp
 			const liveModel: MorphModelRef = ctx.model
 				? { provider: ctx.model.provider, id: ctx.model.id }
 				: { provider: "zai", id: "glm-5.3-flash" };
-			controller ??= new StallEscalationController({
-				workerModel: liveModel,
-				escalationModel: defaultEscalation,
-			});
-			const decision = controller.recordTurn({
+			const turn = {
 				turnId,
 				providerFamily: resolveModelMorphFamily(liveModel),
 				touchedHunks: turnHunks,
 				verifyExitCode: turnVerifyExitCode,
 				normalizedStderrTopFrames: turnStderr,
 				parseOrToolError: turnParseError,
-			});
-
+			};
 			turnHunks = [];
 			turnParseError = false;
 			turnVerifyExitCode = null;
 			turnStderr = "";
+
+			// A cancelled turn is no evidence, and anything queued now would start a new run.
+			if (ctx.signal?.aborted) return;
+
+			controller ??= new StallEscalationController({
+				workerModel: liveModel,
+				escalationModel: defaultEscalation,
+			});
+			const decision = controller.recordTurn(turn);
 
 			if (
 				decision.kind === "escalate" ||

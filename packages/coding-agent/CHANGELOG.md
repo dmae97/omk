@@ -45,6 +45,7 @@
 - The goal audit (`OMK_GOAL_AST_AUDIT=1`) reads every changed file when it runs from a package folder, and catches weakened tests that were renamed, are larger than 1 MB, have a non-ASCII name or were swapped for a link. It refuses completion when it cannot read the changes.
 - The tool circuit breaker counts timeouts as failures, and a recovery probe that timed out, was cancelled or was blocked no longer locks the tool for the rest of the session.
 - A failed MCP tool call reaches the model as a failure. It used to look like a success, so the circuit breaker never opened for MCP tools.
+- Cancelling a turn no longer lets auto-escalation queue a message that starts a new run.
 
 ### Removed
 
