@@ -87,8 +87,8 @@ export interface DefaultResourceLoaderOptions {
 	additionalThemePaths?: string[];
 	extensionFactories?: ExtensionFactory[];
 	noExtensions?: boolean;
-	/** A delegated worker session: built-ins that continue, check or guard the lead's run are left out. */
-	worker?: boolean;
+	/** A delegated worker session: only these user extensions, and no built-in that continues, checks or guards the lead's run. */
+	worker?: { readonly extensionPaths: readonly string[] };
 	noSkills?: boolean;
 	noPromptTemplates?: boolean;
 	noThemes?: boolean;
@@ -186,13 +186,16 @@ export class DefaultResourceLoader implements ResourceLoader {
 			settingsManager: this.settingsManager,
 			packageManifestDialect: this.packageManifestDialect,
 		});
-		this.additionalExtensionPaths = options.additionalExtensionPaths ?? [];
+		this.additionalExtensionPaths = [
+			...(options.additionalExtensionPaths ?? []),
+			...(options.worker?.extensionPaths ?? []),
+		];
 		this.additionalSkillPaths = options.additionalSkillPaths ?? [];
 		this.additionalPromptTemplatePaths = options.additionalPromptTemplatePaths ?? [];
 		this.additionalThemePaths = options.additionalThemePaths ?? [];
 		this.extensionFactories = options.extensionFactories ?? [];
-		this.noExtensions = options.noExtensions ?? false;
-		this.worker = options.worker ?? false;
+		this.worker = options.worker !== undefined;
+		this.noExtensions = options.noExtensions ?? this.worker;
 		this.noSkills = options.noSkills ?? false;
 		this.noPromptTemplates = options.noPromptTemplates ?? false;
 		this.noThemes = options.noThemes ?? false;

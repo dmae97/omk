@@ -21,6 +21,8 @@ interface SdkProviderRuntime {
 	readonly modelRegistry: ModelRegistry;
 	readonly settingsManager: SettingsManager;
 	readonly modelContract?: ModelContract;
+	/** Default: `process.env`. */
+	readonly env?: NodeJS.ProcessEnv;
 	readonly onRateLimit?: (
 		apiKey: string | undefined,
 		...args: Parameters<NonNullable<SimpleStreamOptions["onRateLimit"]>>
@@ -45,7 +47,8 @@ export function createSdkProviderStream(runtime: SdkProviderRuntime): StreamFn {
 		),
 		resolveResponseReasoningCapConfig(),
 	);
-	return isDefaultOnEnvFlag(process.env.OMK_ADAPTIVE_EFFORT) ? createLazyAdaptiveEffortStreamFn(capped) : capped;
+	const { OMK_ADAPTIVE_EFFORT } = runtime.env ?? process.env;
+	return isDefaultOnEnvFlag(OMK_ADAPTIVE_EFFORT) ? createLazyAdaptiveEffortStreamFn(capped) : capped;
 }
 
 /**

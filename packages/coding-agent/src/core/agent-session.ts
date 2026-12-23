@@ -435,6 +435,8 @@ export interface AgentSessionConfig {
 	agent: Agent;
 	sessionManager: SessionManager;
 	settingsManager: SettingsManager;
+	/** Where the automatic skill choice of a prompt reads its switches; a worker's differ from the lead's. */
+	env?: NodeJS.ProcessEnv;
 	cwd: string;
 	/** Models to cycle through with Ctrl+P (from --models flag) */
 	scopedModels?: Array<{ model: Model<any>; thinkingLevel?: ThinkingLevel }>;
@@ -696,6 +698,7 @@ export class AgentSession {
 	private _turnMetricsState: TurnMetricsState | undefined;
 	private readonly _turnReliability = new TurnReliabilityCollector();
 	private _cwd: string;
+	private readonly _env: NodeJS.ProcessEnv | undefined;
 	private readonly _fileReadLedger = new FileReadLedger();
 	private _repositoryRouterLearningPaths: RepositoryRouterLearningPaths | undefined;
 	private _extensionRunnerRef?: { current?: ExtensionRunner };
@@ -799,6 +802,7 @@ export class AgentSession {
 			hasReadTool: config.initialActiveToolNames?.includes("read") ?? true,
 		});
 		this._cwd = config.cwd;
+		this._env = config.env;
 		this._modelRegistry = config.modelRegistry;
 		this._metaRuntime = createAgentSessionMetaRuntime({
 			taskId: this.sessionManager.getSessionId(),
@@ -2657,6 +2661,7 @@ export class AgentSession {
 					history: this.agent.state.messages,
 					contextPressure: () => this._computePressureBucket(messages) > 0,
 					contextBudget: (query) => this._getContextBudgetOptions(query),
+					env: this._env,
 				},
 				isPromptContinuation(options),
 			);

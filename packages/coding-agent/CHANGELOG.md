@@ -52,6 +52,7 @@
 - The progress-stall guard no longer treats different searches and file reads as the same failed attempt.
 - Metacog no longer counts tool calls you cancelled as failures.
 - Auto-escalation recognizes the same test failure when only the run time differs.
+- Native subagents follow the documented worker rules. They no longer load your extensions unless `OMK_WORKER_EXTENSIONS` names them, no longer get skills or an adapted reasoning effort on their own, and they shut their extensions down when they end.
 
 ### Removed
 

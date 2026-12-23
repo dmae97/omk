@@ -7,23 +7,19 @@
  */
 
 import type { AgentMessage } from "omk-agent-core";
-import type { Api, Message, Model } from "omk-ai";
+import type { Message } from "omk-ai";
 import type { AgentSession } from "../agent-session.ts";
-import type { ModelRegistry } from "../model-registry.ts";
+import { emitSessionShutdownEvent } from "../extensions/runner.ts";
 import { createAgentSession } from "../sdk.ts";
 import { SessionManager } from "../session-manager.ts";
 import { SettingsManager } from "../settings-manager.ts";
 import { createSubagentLoopGuard, type LoopGuardStop, type SubagentLoopGuard } from "../subagent-loop-guard.ts";
 import { resolveSubagentModelTier, resolveSubagentToolNames } from "./presets.ts";
-import { registerDefaultSubagentRunnerFactory } from "./runner-hook.ts";
+import { type DefaultSubagentRunnerHost, registerDefaultSubagentRunnerFactory } from "./runner-hook.ts";
 import { meterProviderCost } from "./turn-cost.ts";
 import type { SubagentRunner, SubagentTurnRequest, SubagentTurnResult } from "./types.ts";
 
-export interface SessionSubagentRunnerHost {
-	readonly getModel: () => Model<Api> | undefined;
-	readonly modelRegistry: ModelRegistry;
-	readonly agentDir?: string;
-}
+export type SessionSubagentRunnerHost = DefaultSubagentRunnerHost;
 
 /** What the worker said in its current turn. */
 interface WorkerTurn {
@@ -86,10 +82,11 @@ export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): Su
 			sessionManager: SessionManager.inMemory(request.workspace.cwd),
 			settingsManager: SettingsManager.inMemory(),
 			tools,
-			worker: true,
+			worker: { extensionPaths: host.extensionPaths?.(resolvedModel?.provider) ?? [] },
 		});
 
 		const session = created.session;
+		await session.bindExtensions({ mode: "print" });
 		const live: LiveWorkerSession = {
 			session,
 			guard,
@@ -157,6 +154,7 @@ export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): Su
 			if (!live) return;
 			sessions.delete(subagentId);
 			await live.session.abort().catch(() => {});
+			await emitSessionShutdownEvent(live.session.extensionRunner, { type: "session_shutdown", reason: "quit" });
 			live.session.dispose();
 		},
 	};

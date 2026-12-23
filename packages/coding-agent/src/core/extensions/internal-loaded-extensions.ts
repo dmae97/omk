@@ -97,6 +97,12 @@ export function listLoadedExtensions(runtime: ExtensionRuntime): ReadonlyArray<L
 	return Object.freeze(infos);
 }
 
+/** The user extensions loaded next to the one that owns `api`. */
+export function readLoadedExtensions(api: ExtensionAPI): ReadonlyArray<LoadedExtensionInfo> {
+	const accessor = (api as { [LOADED_EXTENSIONS_SYMBOL]?: LoadedExtensionsAccessor })[LOADED_EXTENSIONS_SYMBOL];
+	return accessor?.() ?? [];
+}
+
 /** Attach the non-enumerable, read-only accessor to a per-extension API object, and return the object. */
 export function attachLoadedExtensionsAccessor(api: ExtensionAPI, runtime: ExtensionRuntime): ExtensionAPI {
 	const accessor: LoadedExtensionsAccessor = () => listLoadedExtensions(runtime);

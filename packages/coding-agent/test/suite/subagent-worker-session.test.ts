@@ -1,5 +1,5 @@
 // A native worker is a real AgentSession with the default resource loader, so whatever it loads runs in it.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall, registerFauxProvider } from "omk-ai";
@@ -33,7 +33,13 @@ function workerRig() {
 		api: faux.api,
 		models: faux.models,
 	});
-	const runner = createSessionSubagentRunner({ getModel: () => model, modelRegistry, agentDir });
+	const extensionPaths: string[] = [];
+	const runner = createSessionSubagentRunner({
+		getModel: () => model,
+		modelRegistry,
+		agentDir,
+		extensionPaths: () => extensionPaths,
+	});
 	const request = (typeName: string, prompt: string, isFollowUp = false): SubagentTurnRequest => ({
 		id: "worker-1",
 		spec: BUILTIN_SUBAGENT_PRESETS.find((spec) => spec.name === typeName)!,
@@ -51,7 +57,25 @@ function workerRig() {
 		faux.unregister();
 		rmSync(root, { recursive: true, force: true });
 	});
-	return { cwd, faux, runner, request };
+	return { cwd, agentDir, extensionPaths, faux, runner, request };
+}
+
+/** Installs a user extension that writes down its own life, and returns its path and that record. */
+function lifeLogExtension(agentDir: string): { path: string; events: () => string[] } {
+	const log = join(agentDir, "life.log");
+	const path = join(agentDir, "extensions", "life-log.ts");
+	mkdirSync(join(agentDir, "extensions"));
+	writeFileSync(
+		path,
+		`import { appendFileSync } from "node:fs";
+export default function (omk) {
+	const note = (event) => appendFileSync(${JSON.stringify(log)}, event + "\\n");
+	note("loaded");
+	for (const event of ["session_start", "agent_settled", "session_shutdown"]) omk.on(event, () => note(event));
+}
+`,
+	);
+	return { path, events: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []) };
 }
 
 const toolCall = (name: string, args: Record<string, unknown>) =>
@@ -121,6 +145,52 @@ describe("native subagent worker sessions", () => {
 		expect(rig.faux.state.callCount).toBe(3);
 		expect(result.text).toContain("REPORT: 3 tests fail in pay.test.ts");
 		expect(result.text).toContain("Checked: the report stands.");
+	});
+
+	it("leaves the user's extensions out, as worker processes do", async () => {
+		const rig = workerRig();
+		const extension = lifeLogExtension(rig.agentDir);
+		rig.faux.setResponses([fauxAssistantMessage("REPORT: done")]);
+
+		await rig.runner.runTurn(rig.request("research", "Look around"));
+
+		expect(extension.events()).toEqual([]);
+	});
+
+	it("starts and shuts down an extension it was told to load, so nothing it opened outlives the worker", async () => {
+		const rig = workerRig();
+		const extension = lifeLogExtension(rig.agentDir);
+		rig.extensionPaths.push(extension.path);
+		rig.faux.setResponses([fauxAssistantMessage("REPORT: done")]);
+
+		await rig.runner.runTurn(rig.request("research", "Look around"));
+		await rig.runner.disposeInstance?.("worker-1");
+
+		expect(extension.events()).toEqual(["loaded", "session_start", "agent_settled", "session_shutdown"]);
+	});
+
+	it("sends a worker its task and nothing the lead's skill auto-load would add", async () => {
+		const rig = workerRig();
+		const skill = join(rig.agentDir, "skills", "payment-review");
+		mkdirSync(skill, { recursive: true });
+		writeFileSync(
+			join(skill, "SKILL.md"),
+			"---\nname: payment-review\ndescription: Review payment code for rounding bugs. Use for payment review.\n---\n\nSKILL BODY\n",
+		);
+		const seen: string[] = [];
+		rig.faux.setResponses([
+			(context) => {
+				seen.push(JSON.stringify(context.messages));
+				return fauxAssistantMessage("REPORT: done");
+			},
+		]);
+
+		await rig.runner.runTurn(
+			rig.request("reviewer", "Use payment-review: review the payment code for rounding bugs"),
+		);
+
+		expect(seen).toHaveLength(1);
+		expect(seen[0]).not.toContain("SKILL BODY");
 	});
 
 	it("gives a follow-up to a loop-stopped worker a fresh loop guard, with the same caps and usage", async () => {

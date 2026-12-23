@@ -20,6 +20,8 @@ import {
 	type SubagentNotification,
 	type SubagentRunner,
 } from "../../subagents/types.ts";
+import { selectWorkerExtensions, WORKER_EXTENSIONS_ENV } from "../../subagents/worker-extensions.ts";
+import { readLoadedExtensions } from "../internal-loaded-extensions.ts";
 import type { ExtensionAPI, ExtensionContext } from "../types.ts";
 
 export interface NativeSubagentsExtensionOptions {
@@ -65,9 +67,13 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 				if (!factory) {
 					throw new Error("Native subagent session runner is not registered in this runtime.");
 				}
+				const setting = (options.env ?? process.env)[WORKER_EXTENSIONS_ENV];
+				const choose = (provider?: string) => selectWorkerExtensions(readLoadedExtensions(omk), setting, provider);
+				for (const note of choose(ctx.model?.provider).notes) ctx.ui.notify(note, "warning");
 				runner = factory({
 					getModel: () => ctx.model,
 					modelRegistry: ctx.modelRegistry,
+					extensionPaths: (provider) => choose(provider).paths,
 				});
 			}
 			manager = new SubagentManager({
