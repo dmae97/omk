@@ -333,6 +333,7 @@ import type { BuildSystemPromptOptions } from "./system-prompt.ts";
 import { PrefixBoundaryCauseHolder } from "./system-prompt-cache-boundary.ts";
 import * as taskResultWiring from "./task-result-collector.ts";
 import { todoControlState } from "./todo-runtime-state.ts";
+import { applyToolResultHooks } from "./tool-result-hooks.ts";
 import { type BashOperations, type BashSandboxPreflight, createLocalBashOperations } from "./tools/bash.ts";
 import { createAllToolDefinitions, FileReadLedger } from "./tools/index.ts";
 import { createToolDefinitionFromAgentTool } from "./tools/tool-definition-wrapper.ts";
@@ -1263,35 +1264,12 @@ export class AgentSession {
 			}
 		};
 
-		this.agent.afterToolCall = async ({ toolCall, args, result: executed, isError }) => {
+		this.agent.afterToolCall = async (call) => {
+			const { toolCall, args, isError } = call;
 			// Spec 106 SK3: a refused SKILL.md read is replaced by the admission notice before anyone sees it.
 			const skills = () => this.resourceLoader.getSkills().skills;
 			const gated = gateSkillRead(this.sessionManager, skills, this._cwd, toolCall.name, args, isError);
-			const result = gated ?? executed;
-			const runner = this._extensionRunner;
-			if (!runner.hasHandlers("tool_result")) {
-				return gated;
-			}
-
-			const hookResult = await runner.emitToolResult({
-				type: "tool_result",
-				toolName: toolCall.name,
-				toolCallId: toolCall.id,
-				input: args as Record<string, unknown>,
-				content: result.content,
-				details: result.details,
-				isError,
-			});
-
-			if (!hookResult) {
-				return gated;
-			}
-
-			return {
-				content: hookResult.content,
-				details: hookResult.details,
-				isError: hookResult.isError ?? isError,
-			};
+			return applyToolResultHooks(this._extensionRunner, call, gated, this._mcpToolNames.has(toolCall.name));
 		};
 	}
 
