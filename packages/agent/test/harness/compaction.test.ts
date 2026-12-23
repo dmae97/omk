@@ -787,6 +787,26 @@ describe("harness compaction", () => {
 		expect(result.details).toBeDefined();
 	});
 
+	it("does not spend the recent window on shell output excluded from context", () => {
+		const u1 = createMessageEntry(createUserMessage("a".repeat(4000)));
+		const a1 = createMessageEntry(createAssistantMessage("b".repeat(4000)), u1.id);
+		const hidden = createMessageEntry(
+			{
+				role: "bashExecution",
+				command: "npm test",
+				output: "o".repeat(40_000),
+				exitCode: 0,
+				cancelled: false,
+				truncated: false,
+				excludeFromContext: true,
+				timestamp: 0,
+			},
+			a1.id,
+		);
+
+		expect(findCutPoint([u1, a1, hidden], 0, 3, 500).firstKeptEntryIndex).toBe(1);
+	});
+
 	it("carries the previous summary when a split turn leaves no other history to summarize", async () => {
 		const u1 = createMessageEntry(createUserMessage("first task"));
 		const a1 = createMessageEntry(createAssistantMessage("first done"), u1.id);

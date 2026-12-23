@@ -146,6 +146,13 @@ export function createCustomMessage(
 	};
 }
 
+/** False for the messages `convertToLlm` leaves out of requests: they cost no tokens anywhere. */
+export function isSentToModel(message: AgentMessage): boolean {
+	// The `!!` prefix keeps a command and its output out of context.
+	if (message.role === "bashExecution") return !message.excludeFromContext;
+	return message.role !== "custom" || !DISPLAY_ONLY_CUSTOM_TYPES.has(message.customType);
+}
+
 /**
  * Transform AgentMessages (including custom types) to LLM-compatible Messages.
  *
@@ -157,19 +164,15 @@ export function createCustomMessage(
 export function convertToLlm(messages: AgentMessage[]): Message[] {
 	return messages
 		.map((m): Message | undefined => {
+			if (!isSentToModel(m)) return undefined;
 			switch (m.role) {
 				case "bashExecution":
-					// Skip messages excluded from context (!! prefix)
-					if (m.excludeFromContext) {
-						return undefined;
-					}
 					return {
 						role: "user",
 						content: [{ type: "text", text: bashExecutionToText(m) }],
 						timestamp: m.timestamp,
 					};
 				case "custom": {
-					if (DISPLAY_ONLY_CUSTOM_TYPES.has(m.customType)) return undefined;
 					const content = typeof m.content === "string" ? [{ type: "text" as const, text: m.content }] : m.content;
 					return {
 						role: "user",

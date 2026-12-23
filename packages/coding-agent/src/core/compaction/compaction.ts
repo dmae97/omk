@@ -25,7 +25,7 @@ export type { CompactFailoverOptions } from "./model-failover.ts";
 export { completeSummarization } from "./summary-completion.ts";
 
 import type { CompactionUsageBoundary } from "../compaction-entry-time.ts";
-import { convertToLlm } from "../messages.ts";
+import { convertToLlm, isSentToModel } from "../messages.ts";
 import { buildSessionContext, type CompactionEntry, type SessionEntry } from "../session-manager.ts";
 import {
 	applyCompactionKnowledgeTriage,
@@ -213,6 +213,7 @@ function estimateTextAndImageContentChars(content: string | Array<{ type: string
  * This is conservative (overestimates tokens).
  */
 export function estimateTokens(message: AgentMessage): number {
+	if (!isSentToModel(message)) return 0;
 	let chars = 0;
 
 	switch (message.role) {
@@ -373,18 +374,9 @@ export function findCutPoint(
 	let cutIndex = cutPoints[0]; // Default: keep from first message (not header)
 
 	for (let i = endIndex - 1; i >= startIndex; i--) {
-		const entry = entries[i];
-		let messageTokens = 0;
-		if (entry.type === "message") {
-			messageTokens = estimateTokens(entry.message);
-		} else if (entry.type === "custom_message") {
-			messageTokens = Math.ceil(estimateTextAndImageContentChars(entry.content) / 4);
-		} else if (entry.type === "branch_summary") {
-			messageTokens = Math.ceil(entry.summary.length / 4);
-		} else {
-			continue;
-		}
-		accumulatedTokens += messageTokens;
+		const message = getMessageFromEntryForCompaction(entries[i]);
+		if (!message) continue;
+		accumulatedTokens += estimateTokens(message);
 
 		// Check if we've exceeded the budget
 		if (accumulatedTokens >= keepRecentTokens) {
