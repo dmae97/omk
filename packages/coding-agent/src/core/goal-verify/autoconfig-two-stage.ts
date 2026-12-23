@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, join, normalize } from "node:path";
 import { HARNESS_PARETO_DEFAULTS } from "../harness-loop/defaults.ts";
 import { isTestFilePath } from "./anti-reward-hack.ts";
 import { detectSourceLanguage } from "./ast-lexer.ts";
+import { gitFields, readHeadChanges } from "./git-changes.ts";
 import { extractImportSpecifiers } from "./import-extractor.ts";
 
 export const GOAL_TWO_STAGE_VERIFY_ENV = "OMK_GOAL_VERIFY_TWO_STAGE";
@@ -184,33 +184,18 @@ export function resolveRelatedTestFiles(
 
 function listGitTrackedFiles(cwd: string): string[] {
 	try {
-		const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
-			cwd,
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-			timeout: 5_000,
-		});
-		return out
-			.split("\n")
-			.map((l) => l.trim())
-			.filter((l) => l.length > 0);
+		return gitFields(cwd, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
 	} catch {
 		return [];
 	}
 }
 
+/** Changed tracked files under `cwd`, relative to it, renames under both names. */
 export function listGitChangedFiles(cwd: string): string[] {
 	try {
-		const out = execFileSync("git", ["diff", "--name-only", "HEAD"], {
-			cwd,
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-			timeout: 5_000,
-		});
-		return out
-			.split("\n")
-			.map((l) => l.trim())
-			.filter((l) => l.length > 0);
+		const { prefix, changes } = readHeadChanges(cwd);
+		const paths = new Set(changes.flatMap(({ from, path }) => [from, path]));
+		return [...paths].filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length));
 	} catch {
 		return [];
 	}
