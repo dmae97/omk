@@ -64,7 +64,6 @@ import {
 	calculateContextTokens,
 	collectEntriesForBranchSummary,
 	estimateContextTokens,
-	estimateNextTurnContextTokens,
 	estimateProjectedContextTokens,
 	generateBranchSummary,
 	prepareCompaction,
@@ -299,6 +298,7 @@ import { isSessionCommand, tryExecuteSessionCommand } from "./session-extension-
 import { SessionExtensionSettlement } from "./session-extension-settlement.ts";
 import { runtimeFailureCause, terminationMessage } from "./session-failure-cause.ts";
 import {
+	projectedCompactionContext,
 	promptPreflightTermination,
 	sessionContextBudgetOptions,
 	sessionInputTokenLimit,
@@ -333,6 +333,7 @@ import type { BuildSystemPromptOptions } from "./system-prompt.ts";
 import { PrefixBoundaryCauseHolder } from "./system-prompt-cache-boundary.ts";
 import * as taskResultWiring from "./task-result-collector.ts";
 import { todoControlState } from "./todo-runtime-state.ts";
+import { applyToolResultHooks } from "./tool-result-hooks.ts";
 import { type BashOperations, type BashSandboxPreflight, createLocalBashOperations } from "./tools/bash.ts";
 import { createAllToolDefinitions, FileReadLedger } from "./tools/index.ts";
 import { createToolDefinitionFromAgentTool } from "./tools/tool-definition-wrapper.ts";
@@ -434,6 +435,8 @@ export interface AgentSessionConfig {
 	agent: Agent;
 	sessionManager: SessionManager;
 	settingsManager: SettingsManager;
+	/** Where the automatic skill choice of a prompt reads its switches; a worker's differ from the lead's. */
+	env?: NodeJS.ProcessEnv;
 	cwd: string;
 	/** Models to cycle through with Ctrl+P (from --models flag) */
 	scopedModels?: Array<{ model: Model<any>; thinkingLevel?: ThinkingLevel }>;
@@ -695,6 +698,7 @@ export class AgentSession {
 	private _turnMetricsState: TurnMetricsState | undefined;
 	private readonly _turnReliability = new TurnReliabilityCollector();
 	private _cwd: string;
+	private readonly _env: NodeJS.ProcessEnv | undefined;
 	private readonly _fileReadLedger = new FileReadLedger();
 	private _repositoryRouterLearningPaths: RepositoryRouterLearningPaths | undefined;
 	private _extensionRunnerRef?: { current?: ExtensionRunner };
@@ -736,7 +740,7 @@ export class AgentSession {
 	private readonly _metaRuntime: MetaRuntimeController;
 	private _userAbortRequested = false;
 	private readonly _replayLedger: ReplayLedgerManager | undefined;
-	/** What before_agent_start appended for the current run; a tool-set rebuild keeps it. */
+	/** What before_agent_start appended for the current run; a rebuild during the run keeps it. */
 	private _extensionSystemPromptSuffix = "";
 	private readonly _replayGoalId: string | undefined;
 	private readonly _replayLaneId: string | undefined;
@@ -747,7 +751,6 @@ export class AgentSession {
 
 	// Model registry for API key resolution
 	private _modelRegistry: ModelRegistry;
-	/** Lazy provider: representations persist per workspace by default; plans stay session-memory-only. */
 	private _contextBudgetCacheProvider: ContextBudgetCacheProviderV2 | undefined;
 	/** Latest read-only shadow comparison. Evidence only; never feeds prompt selection. */
 	ontologyShadowObservation: OntologyShadowObservation | null = null;
@@ -759,10 +762,10 @@ export class AgentSession {
 	private _toolPromptSnippets: Map<string, string> = new Map();
 	private _toolPromptGuidelines: Map<string, string[]> = new Map();
 
-	// Base system prompt (without extension appends) - used to apply fresh appends each turn
-	private _baseSystemPrompt = "";
-	private _baseSystemPromptCacheBoundary: number | undefined;
+	/** What the system prompt is rendered from, without extension appends, so each turn can apply fresh ones. */
 	private _baseSystemPromptOptions!: BuildSystemPromptOptions;
+	/** The prompt last rendered from those options. */
+	private _baseSystemPrompt = "";
 	private _promptCacheKey: string | undefined;
 	private _promptCacheKeyChanges = 0;
 	private _promptCacheBoundaryBypasses = 0;
@@ -801,6 +804,7 @@ export class AgentSession {
 			hasReadTool: config.initialActiveToolNames?.includes("read") ?? true,
 		});
 		this._cwd = config.cwd;
+		this._env = config.env;
 		this._modelRegistry = config.modelRegistry;
 		this._metaRuntime = createAgentSessionMetaRuntime({
 			taskId: this.sessionManager.getSessionId(),
@@ -1266,35 +1270,12 @@ export class AgentSession {
 			}
 		};
 
-		this.agent.afterToolCall = async ({ toolCall, args, result: executed, isError }) => {
+		this.agent.afterToolCall = async (call) => {
+			const { toolCall, args, isError } = call;
 			// Spec 106 SK3: a refused SKILL.md read is replaced by the admission notice before anyone sees it.
 			const skills = () => this.resourceLoader.getSkills().skills;
 			const gated = gateSkillRead(this.sessionManager, skills, this._cwd, toolCall.name, args, isError);
-			const result = gated ?? executed;
-			const runner = this._extensionRunner;
-			if (!runner.hasHandlers("tool_result")) {
-				return gated;
-			}
-
-			const hookResult = await runner.emitToolResult({
-				type: "tool_result",
-				toolName: toolCall.name,
-				toolCallId: toolCall.id,
-				input: args as Record<string, unknown>,
-				content: result.content,
-				details: result.details,
-				isError,
-			});
-
-			if (!hookResult) {
-				return gated;
-			}
-
-			return {
-				content: hookResult.content,
-				details: hookResult.details,
-				isError: hookResult.isError ?? isError,
-			};
+			return applyToolResultHooks(this._extensionRunner, call, gated, this._mcpToolNames.has(toolCall.name));
 		};
 	}
 
@@ -1446,19 +1427,11 @@ export class AgentSession {
 
 	private _replaceFinalizedMessage(target: AgentMessage, replacement: AgentMessage): AgentMessage {
 		const messages = this.agent.state.messages;
-		const matchingIndexes = messages.flatMap((message, index) => (isDeepStrictEqual(message, target) ? [index] : []));
-		if (matchingIndexes.length !== 1) {
-			throw new Error(
-				matchingIndexes.length === 0
-					? "Finalized message was not found in agent state"
-					: "Finalized message is ambiguous in agent state",
-			);
-		}
-
-		const matchingIndex = matchingIndexes[0];
-		if (matchingIndex === undefined) {
-			throw new Error("Finalized message was not found in agent state");
-		}
+		const [matchingIndex, ...others] = messages.flatMap((message, i) =>
+			isDeepStrictEqual(message, target) ? [i] : [],
+		);
+		if (matchingIndex === undefined) throw new Error("Finalized message was not found in agent state");
+		if (others.length > 0) throw new Error("Finalized message is ambiguous in agent state");
 		const finalizedReplacement = createImmutableMessageSnapshot(replacement);
 		const nextMessages = [...messages];
 		nextMessages[matchingIndex] = finalizedReplacement;
@@ -1744,21 +1717,14 @@ export class AgentSession {
 	}
 
 	/**
-	 * Build the context-budget cache provider for this session.
-	 *
-	 * Defaults to a workspace-layer provider persisted under `<cwd>/.omk/cache`,
-	 * so a second session reuses representations the first one already rendered
-	 * (representation keys are content-addressed; see
-	 * `context-budget-v2-cache-keys.ts`). Set
-	 * `OMK_CONTEXT_GOVERNOR_CACHE=memory` to opt out, or
-	 * `OMK_CONTEXT_GOVERNOR_CACHE_DIR` to relocate the snapshot.
+	 * A snapshot on disk copies the user's global instruction files, and loading one takes longer than
+	 * rendering them again, so entries stay in memory unless the user names a folder for them.
 	 */
 	private _createContextBudgetCacheProvider(): ContextBudgetCacheProviderV2 {
-		if (process.env.OMK_CONTEXT_GOVERNOR_CACHE === "memory") {
+		const dir = process.env.OMK_CONTEXT_GOVERNOR_CACHE_DIR;
+		if (!dir || process.env.OMK_CONTEXT_GOVERNOR_CACHE === "memory") {
 			return createMemoryContextBudgetCacheProviderV2("session");
 		}
-		const dir =
-			process.env.OMK_CONTEXT_GOVERNOR_CACHE_DIR ?? joinPath(this._cwd, ".omk", "cache", "context-budget-v2");
 		try {
 			return createDiskContextBudgetCacheProviderV2({ dir, layer: "workspace" });
 		} catch {
@@ -1846,7 +1812,7 @@ export class AgentSession {
 			);
 		}
 
-		const desiredToolNames = lockedToolNames ? [...lockedToolNames] : toolNames;
+		const desiredToolNames = lockedToolNames ?? new Set(toolNames);
 		const tools: AgentTool[] = [];
 		const validToolNames: string[] = [];
 		for (const name of desiredToolNames) {
@@ -1861,12 +1827,7 @@ export class AgentSession {
 		this.agent.state.tools = tools;
 		this._applyToolTimeoutCategoryDefaults(validToolNames);
 
-		// Rebuild base system prompt with new tool set
-		this._baseSystemPrompt = this._rebuildSystemPrompt(validToolNames);
-		// MCP republishing its tools mid-run lands here; follow-up runs skip before_agent_start, so keep its overlay.
-		this.agent.state.systemPrompt = this._baseSystemPrompt + this._extensionSystemPromptSuffix;
-		this.agent.state.systemPromptCacheBoundary = this._baseSystemPromptCacheBoundary;
-		this.agent.state.systemPromptCacheBoundaryBypass = false;
+		this._rebuildSystemPrompt(validToolNames);
 		this._recordPromptCachePlan("tool-set");
 	}
 
@@ -2066,7 +2027,12 @@ export class AgentSession {
 		);
 	}
 
-	private _rebuildSystemPrompt(toolNames: string[], model: Model<any> | undefined = this.model): string {
+	/**
+	 * Rebuild the system prompt for these tools and this model. MCP republishing its tools or a model failover can
+	 * land here during a run. An unchanged base keeps the running prompt, and so the provider's cached prefix.
+	 * Follow-up runs skip before_agent_start, so what the hook appended stays on a changed one.
+	 */
+	private _rebuildSystemPrompt(toolNames: string[], model: Model<any> | undefined = this.model): void {
 		this._promptSkillFreeze.skillSearch.syncActiveTools(toolNames);
 		const defaultActiveSkills = this._getDefaultActiveSkills();
 		const assembled = promptAssembly.assembleSessionSystemPrompt({
@@ -2087,8 +2053,11 @@ export class AgentSession {
 			skillSearch: this._promptSkillFreeze.skillSearch.active,
 		});
 		this._baseSystemPromptOptions = assembled.options;
-		this._baseSystemPromptCacheBoundary = assembled.cacheBoundary;
-		return assembled.prompt;
+		if (assembled.prompt === this._baseSystemPrompt) return;
+		this._baseSystemPrompt = assembled.prompt;
+		this.agent.state.systemPrompt = assembled.prompt + this._extensionSystemPromptSuffix;
+		this.agent.state.systemPromptCacheBoundary = assembled.cacheBoundary;
+		this.agent.state.systemPromptCacheBoundaryBypass = false;
 	}
 
 	// =========================================================================
@@ -2123,7 +2092,10 @@ export class AgentSession {
 				const prepared = await prepareMessageStart(
 					this._extensionRunner,
 					{ messageType: "custom", message: first },
-					this._baseSystemPromptOptions,
+					this._promptSkillFreeze.messageTurn({
+						base: this._baseSystemPromptOptions,
+						contextBudget: (query) => this._getContextBudgetOptions(query),
+					}),
 					this._runBudget.prefixCauses,
 				);
 				messages = [...(Array.isArray(messages) ? messages : [messages]), ...pending, ...prepared.messages];
@@ -2686,6 +2658,7 @@ export class AgentSession {
 					history: this.agent.state.messages,
 					contextPressure: () => this._computePressureBucket(messages) > 0,
 					contextBudget: (query) => this._getContextBudgetOptions(query),
+					env: this._env,
 				},
 				isPromptContinuation(options),
 			);
@@ -3056,11 +3029,8 @@ export class AgentSession {
 
 		const previousModel = this.model;
 		const thinkingLevel = this._getThinkingLevelForModelSwitch();
-		this._baseSystemPrompt = this._rebuildSystemPrompt(this.getActiveToolNames(), model);
+		this._rebuildSystemPrompt(this.getActiveToolNames(), model);
 		this.agent.state.model = model;
-		this.agent.state.systemPrompt = this._baseSystemPrompt;
-		this.agent.state.systemPromptCacheBoundary = this._baseSystemPromptCacheBoundary;
-		this.agent.state.systemPromptCacheBoundaryBypass = false;
 		applyParetoModelSwitch(this.agent, previousModel, model, this._cwd);
 		this.sessionManager.appendModelChange(model.provider, model.id);
 		if (options?.persistDefault !== false) this.settingsManager.setDefaultModelAndProvider(model.provider, model.id);
@@ -3555,6 +3525,7 @@ export class AgentSession {
 		contextTokens: number,
 		contextWindow: number,
 		settings: CompactionSettings,
+		rearmTokens = contextTokens,
 	): { readonly compact: boolean; readonly emergency: boolean } {
 		if (!Number.isFinite(contextTokens) || contextTokens < 0) return { compact: false, emergency: false };
 		const config = this._compactionHysteresisConfig(contextWindow, settings);
@@ -3564,7 +3535,8 @@ export class AgentSession {
 			state: this._compactionHysteresisState,
 			ratio: Math.min(1, contextTokens / contextWindow),
 		});
-		this._compactionHysteresisState = result.nextState;
+		// Without a commit the step only changes state by re-arming, which `rearmTokens` decides.
+		if (rearmTokens <= config.rearmRatio * contextWindow) this._compactionHysteresisState = result.nextState;
 		return { compact: result.action === "compact", emergency: result.reason === "emergency_threshold_reached" };
 	}
 
@@ -3880,10 +3852,8 @@ export class AgentSession {
 		// Usage recorded before the latest compaction in branch order is ignored, so stale pre-compaction
 		// usage can neither retrigger compaction nor hide a genuinely oversized projected turn.
 		const usageBoundary = getCompactionUsageBoundary(this.sessionManager.getBranch());
-		const estimate =
-			estimateNextTurnContextTokens(this.agent.state.messages, pendingMessages, usageBoundary) ??
-			estimateProjectedContextTokens(this.agent.state.messages, pendingMessages, usageBoundary);
-		const decision = this._runtimeCompactionDecision(estimate.tokens, contextWindow, settings);
+		const context = projectedCompactionContext(this.agent.state, this._turnAdmission, pendingMessages, usageBoundary);
+		const decision = this._runtimeCompactionDecision(context.tokens, contextWindow, settings, context.rearmTokens);
 		if (decision.compact) {
 			return this._runThresholdCompaction(decision.emergency);
 		}
@@ -3912,7 +3882,7 @@ export class AgentSession {
 				skipAbortedCheck,
 				stopReason: assistantMessage.stopReason,
 				messageTimestamp: assistantMessage.timestamp,
-				messagePrecedesCompaction: compactionBoundary?.compactedMessages.has(assistantMessage),
+				messagePrecedesCompaction: compactionBoundary?.covers(assistantMessage),
 			})
 		) {
 			return false;
@@ -3959,7 +3929,7 @@ export class AgentSession {
 			const messages = this.agent.state.messages;
 			const estimate = estimateContextTokens(messages, compactionBoundary);
 			if (estimate.lastUsageIndex === null) return false; // No usage data at all
-			if (compactionBoundary?.compactedMessages.has(messages[estimate.lastUsageIndex])) return false;
+			if (compactionBoundary?.covers(messages[estimate.lastUsageIndex])) return false;
 			contextTokens = estimate.tokens;
 		} else {
 			contextTokens = calculateContextTokens(assistantMessage.usage);
@@ -4284,10 +4254,7 @@ export class AgentSession {
 		};
 
 		this._resourceLoader.extendResources(extensionPaths);
-		this._baseSystemPrompt = this._rebuildSystemPrompt(this.getActiveToolNames());
-		this.agent.state.systemPrompt = this._baseSystemPrompt;
-		this.agent.state.systemPromptCacheBoundary = this._baseSystemPromptCacheBoundary;
-		this.agent.state.systemPromptCacheBoundaryBypass = false;
+		this._rebuildSystemPrompt(this.getActiveToolNames());
 		this._recordPromptCachePlan("resource-reload");
 	}
 

@@ -6,6 +6,7 @@
  * (src/retrieval.ts). Search hits are `candidate-only`, never auto-promoted
  * to observations.
  */
+import { hangulStem, hasHangul, withHangulStems } from "../utils/hangul-stem.ts";
 import { ensure, integer, lexical, text, unique } from "./validation.ts";
 
 export interface CorpusDocument {
@@ -34,15 +35,28 @@ export function searchCorpus(query: string, corpus: readonly CorpusDocument[], l
 	return rankCorpus(query, corpus).slice(0, limit);
 }
 
-const documentTerms = new WeakMap<CorpusDocument, { body: string; length: number; frequencies: Map<string, number> }>();
+interface DocumentTerms {
+	readonly body: string;
+	/** Surface tokens only, so stems never change length normalization. */
+	readonly length: number;
+	readonly frequencies: Map<string, number>;
+	readonly stems: Map<string, number>;
+}
 
-function termsFor(document: CorpusDocument): { length: number; frequencies: Map<string, number> } {
+const documentTerms = new WeakMap<CorpusDocument, DocumentTerms>();
+
+function countTerms(tokens: readonly string[]): Map<string, number> {
+	const counts = new Map<string, number>();
+	for (const token of tokens) counts.set(token, (counts.get(token) ?? 0) + 1);
+	return counts;
+}
+
+function termsFor(document: CorpusDocument): DocumentTerms {
 	const cached = documentTerms.get(document);
 	if (cached?.body === document.body) return cached;
 	const tokens = retrievalTokens(document.body);
-	const frequencies = new Map<string, number>();
-	for (const token of tokens) frequencies.set(token, (frequencies.get(token) ?? 0) + 1);
-	const terms = { body: document.body, length: tokens.length, frequencies };
+	const stems = countTerms(tokens.flatMap((token) => hangulStem(token) ?? []));
+	const terms = { body: document.body, length: tokens.length, frequencies: countTerms(tokens), stems };
 	documentTerms.set(document, terms);
 	return terms;
 }
@@ -64,23 +78,28 @@ export function rankCorpus(query: string, corpus: readonly CorpusDocument[]): Se
 		ensure(totalChars <= 10_000_000, "corpus byte/character policy exceeded");
 		return { d, ...termsFor(d) };
 	});
-	const terms = [...new Set(retrievalTokens(query))];
+	const words = retrievalTokens(query);
+	// Korean words carry particles, so a Hangul query also matches by stem; other queries score as without stems.
+	const korean = words.some(hasHangul);
+	const terms = [...new Set(korean ? withHangulStems(words) : words)];
 	if (!terms.length || !documents.length) return [];
+	const occurrences = (document: DocumentTerms, term: string) =>
+		(document.frequencies.get(term) ?? 0) + (korean ? (document.stems.get(term) ?? 0) : 0);
 	const avgLength = Math.max(1, documents.reduce((s, d) => s + d.length, 0) / documents.length);
 	const idf = new Map(
 		terms.map((term) => {
-			const frequency = documents.filter((d) => d.frequencies.has(term)).length;
+			const frequency = documents.filter((d) => occurrences(d, term) > 0).length;
 			return [term, Math.log(1 + (documents.length - frequency + 0.5) / (frequency + 0.5))] as const;
 		}),
 	);
 	return documents
-		.map(({ d, length, frequencies }): SearchHit => {
+		.map((document): SearchHit => {
 			let score = 0;
 			for (const term of terms) {
-				const tf = frequencies.get(term) ?? 0;
-				score += (idf.get(term)! * tf * 2.2) / (tf + 1.2 * (0.25 + (0.75 * length) / avgLength));
+				const tf = occurrences(document, term);
+				score += (idf.get(term)! * tf * 2.2) / (tf + 1.2 * (0.25 + (0.75 * document.length) / avgLength));
 			}
-			return { ...d, score, trust: "candidate-only" };
+			return { ...document.d, score, trust: "candidate-only" };
 		})
 		.filter((d) => d.score > 0)
 		.sort((a, b) => b.score - a.score || lexical(a.id, b.id));

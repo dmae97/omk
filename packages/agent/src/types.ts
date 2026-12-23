@@ -144,6 +144,8 @@ export interface AgentLoopTurnUpdate {
 	model?: Model<any>;
 	/** Thinking level for the next provider request. */
 	thinkingLevel?: ThinkingLevel;
+	/** Per-tool-name execution timeouts from the next provider request on. */
+	toolTimeouts?: Record<string, number>;
 }
 
 export interface PrepareNextTurnContext extends ShouldStopAfterTurnContext {}
@@ -244,6 +246,12 @@ export interface AgentLoopConfig extends SimpleStreamOptions {
 	prepareNextTurn?: (
 		context: PrepareNextTurnContext,
 	) => AgentLoopTurnUpdate | undefined | Promise<AgentLoopTurnUpdate | undefined>;
+
+	/**
+	 * Called right before every provider request, including the first, with the context it is built from.
+	 * Returned values replace the loop's for that request and later ones. A throw ends the run.
+	 */
+	prepareRequest?: (context: AgentContext) => AgentLoopTurnUpdate | undefined;
 
 	/**
 	 * Returns steering messages to inject into the conversation mid-run.
@@ -437,7 +445,7 @@ export interface AgentState {
 	readonly streamingMessage?: AgentMessage;
 	/** Tool call ids currently executing. */
 	readonly pendingToolCalls: ReadonlySet<string>;
-	/** Error message from the most recent failed or aborted assistant turn, if any. */
+	/** Error message from the most recent failed or aborted run, if any. */
 	readonly errorMessage?: string;
 }
 
@@ -702,6 +710,12 @@ export interface AgentContext {
 	/** Tools available for this run. */
 	tools?: AgentTool<any>[];
 }
+
+/**
+ * Receives loop events, awaited one at a time. For `message_end`, returning a message of the same role
+ * replaces the finished message in the running loop.
+ */
+export type AgentEventSink = (event: AgentEvent) => unknown;
 
 /**
  * Events emitted by the Agent for UI updates.

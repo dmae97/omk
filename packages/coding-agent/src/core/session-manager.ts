@@ -52,6 +52,7 @@ import {
 	type SessionMetadata,
 } from "./session-listing.ts";
 import { assertSessionOwnerRecoveryAllowedUnlockedSync, type SessionOwnerLease } from "./session-owner-lease.ts";
+import { renameRepeatedToolCallIds } from "./session-tool-call-ids.ts";
 
 export { SessionManagerStaleWriteError };
 export { getLatestCompactionEntry } from "./compaction-entry-time.ts";
@@ -346,7 +347,7 @@ export function buildSessionContext(
 	}
 
 	validateSessionParentTree(entries, byId);
-	const path = walkParentBranchSafely(leaf, byId, Math.max(1, entries.length, byId.size));
+	const path = renameRepeatedToolCallIds(walkParentBranchSafely(leaf, byId, Math.max(1, entries.length, byId.size)));
 
 	// Extract settings and find compaction
 	let thinkingLevel = "off";

@@ -149,7 +149,7 @@ changes/unavailability, forced masking, narrow-terminal wrapping and theme chang
 
 ### Durable Goals
 
-Use `/goal <objective>` to create or update the durable goal for the current working directory; `/goal` without arguments shows its status. `/goal verify <command>` approves an acceptance check: it runs after each settled turn, and the goal completes only when the check passes on the current workspace. `/goal verify` with no command re-runs the approved check. Passing `--reuse` skips that run when the passing receipt in the current goal generation still matches the workspace; `--force` forces a fresh run even then. Reuse is opt-in because an acceptance result can depend on more than file contents. Put `--lock <path>` (repeatable) or `--lock-tests` before the command to hash files when you approve the check: a pass after any locked file changed is refused, so weakening a test cannot satisfy the goal. `--lock-tests` covers tracked and unignored files matching `test/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`, `test_*.py`, `*_test.go`, plus the root `package.json`. See [Run Protocol](run-protocol.md#durable-goal-lifecycle) for the authoritative persistence, round-limit, continuation, acceptance, and SDK lifecycle rules.
+Use `/goal <objective>` to create or update the durable goal for the current working directory; `/goal` without arguments shows its status. `/goal verify <command>` approves an acceptance check: it runs after each settled turn, and the goal completes only when the check passes on the current workspace. `/goal verify` with no command re-runs the approved check. Passing `--reuse` skips that run when the passing receipt in the current goal generation still matches the workspace; `--force` forces a fresh run even then. Reuse is opt-in because an acceptance result can depend on more than file contents. `/goal verify` reads its own flags (`--reuse`, `--force`/`--rerun`, `--auto`, `--lock`, `--lock-tests`) only before the command; a flag after the command stays part of it. Put `--lock <path>` (repeatable) or `--lock-tests` there to hash files when you approve the check: a pass after any locked file changed is refused, so weakening a test cannot satisfy the goal. `--lock-tests` covers tracked and unignored files matching `test/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`, `test_*.py`, `*_test.go`, plus the root `package.json`. See [Run Protocol](run-protocol.md#durable-goal-lifecycle) for the authoritative persistence, round-limit, continuation, acceptance, and SDK lifecycle rules.
 
 ## Built-in Harness Safeguards
 
@@ -256,6 +256,8 @@ You can submit messages while the agent is still working:
 On Windows Terminal, Alt+Enter is fullscreen by default. Remap it as described in [Terminal setup](terminal-setup.md) if you want omk to receive the shortcut.
 
 Configure delivery in [Settings](settings.md) with `steeringMode` and `followUpMode`.
+
+Switching the model or thinking level while the agent works applies to its next request.
 
 ## Sessions
 
@@ -411,6 +413,9 @@ review and never promotes `adaptive`.
 | `--export <in> [out]` | Export a session to HTML |
 
 If the final assistant response reaches the model's output-token limit (`stopReason: "length"`), print mode preserves the partial response, warns on stderr, and exits with status `1` rather than claiming success. JSON mode also returns status `1` for this incomplete result.
+
+A tool call in a reply that reached the output-token limit never runs, because its arguments may be cut off. Each call gets an error result that asks the model to send smaller calls. After three such replies in a row the run ends with an error.
+
 In print mode, omk also reads piped stdin and merges it into the initial prompt:
 
 ```bash

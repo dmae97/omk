@@ -61,12 +61,11 @@ interface ToolCircuitRecordBase {
 
 type ToolCircuitRecord =
 	| (ToolCircuitRecordBase & { readonly state: "closed" })
-	| (ToolCircuitRecordBase & { readonly state: "open"; readonly openedAtMs: number; readonly openedAtTurn: number })
+	/** `half-open` lasts only while its single probe is unsettled. */
 	| (ToolCircuitRecordBase & {
-			readonly state: "half-open";
+			readonly state: "open" | "half-open";
 			readonly openedAtMs: number;
 			readonly openedAtTurn: number;
-			readonly probeInFlight: boolean;
 	  });
 
 export function isToolCircuitBreakerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -145,19 +144,13 @@ export class ToolCircuitBreaker {
 		if (!record || record.state === "closed") return { allowed: true, state: "closed" };
 
 		const elapsedMs = Math.max(0, this.now() - record.openedAtMs);
-		if (record.state === "open") {
-			if (elapsedMs >= record.cooldownMs || this.turnCounter - record.openedAtTurn >= this.cooldownTurns) {
-				this.records.set(toolName, { ...record, state: "half-open", probeInFlight: true });
-				return { allowed: true, state: "half-open", probe: true };
-			}
-			return blockedDecision(toolName, record, Math.max(0, record.cooldownMs - elapsedMs), false);
+		const retryAfterMs = Math.max(0, record.cooldownMs - elapsedMs);
+		if (record.state === "half-open") return blockedDecision(toolName, record, retryAfterMs, true);
+		if (elapsedMs >= record.cooldownMs || this.turnCounter - record.openedAtTurn >= this.cooldownTurns) {
+			this.records.set(toolName, { ...record, state: "half-open" });
+			return { allowed: true, state: "half-open", probe: true };
 		}
-
-		if (record.probeInFlight) {
-			return blockedDecision(toolName, record, Math.max(0, record.cooldownMs - elapsedMs), true);
-		}
-		this.records.set(toolName, { ...record, probeInFlight: true });
-		return { allowed: true, state: "half-open", probe: true };
+		return blockedDecision(toolName, record, retryAfterMs, false);
 	}
 
 	recordSuccess(toolName: string): void {
@@ -193,6 +186,10 @@ export class ToolCircuitBreaker {
 
 	onTurnEnd(): void {
 		this.turnCounter += 1;
+		// Every call of the turn has ended, so a probe still unsettled gave no verdict and is offered again.
+		for (const [toolName, record] of this.records) {
+			if (record.state === "half-open") this.records.set(toolName, { ...record, state: "open" });
+		}
 	}
 
 	reset(): void {

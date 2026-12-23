@@ -21,11 +21,11 @@ import {
 	finishCheckToolCap,
 	parseFinishCheckLedger,
 } from "../../finish-check-requirements.ts";
-import { buildReverifyFixMessage, mergeFailingItems, parseVerifyReply } from "../../finish-check-reverify.ts";
+import { buildReverifyFixMessage, mergeFailingItems } from "../../finish-check-reverify.ts";
 import { requestPreCheckSnapshot, resolveSnapshotHandshake } from "../../finish-check-snapshot.ts";
 import { excludeRunBudgetWaitMs, readRunBudget, resolveTimeBudgetMs } from "../../remaining-budget.ts";
 import type { ExtensionAPI } from "../types.ts";
-import { hasVerifierReplyLines, hasVerifyReplyLines, ledgerReply, trackGoalHalted } from "./finish-check-reply.ts";
+import { hasVerifierReplyLines, ledgerReply, trackGoalHalted, verifyReply } from "./finish-check-reply.ts";
 import {
 	createReverifyStage,
 	FINISH_CHECK_VERIFY_ENTRY,
@@ -164,7 +164,7 @@ export default function finishCheck(omk: ExtensionAPI, options: FinishCheckOptio
 		const aborted = last?.role === "assistant" && (last.stopReason === "aborted" || last.stopReason === "error");
 		if (stage?.active) {
 			const reply = ledgerReply(event.messages, hasVerifierReplyLines);
-			const outcome = await stage.finish(event.messages, reply);
+			const outcome = await stage.finish(event.messages, reply, ctx.signal);
 			// The fix turn is spec 035's single extra turn, so only OMK_FINISH_CHECK_EXTRA_TURN creates it (spec 032
 			// decision 9); without it the verifier only verifies and records.
 			const failing = mergeFailingItems(checkLedger, outcome.ledger);
@@ -175,7 +175,7 @@ export default function finishCheck(omk: ExtensionAPI, options: FinishCheckOptio
 					extraTurnsUsed,
 					failing: outcome.failing.length + failing.length,
 					unmeasured: 0,
-					aborted,
+					aborted: aborted || ctx.signal?.aborted === true,
 					hasPendingMessages: ctx.hasPendingMessages(),
 					elapsedFraction: fraction,
 				}) !== undefined;
@@ -201,7 +201,7 @@ export default function finishCheck(omk: ExtensionAPI, options: FinishCheckOptio
 			const ledger = parseFinishCheckLedger(ledgerReply(event.messages), requirements);
 			omk.appendEntry(FINISH_CHECK_LEDGER_ENTRY, { items: ledger, round: 2 });
 			omk.events.emit(FINISH_CHECK_EVENT, { active: false, ledger, round: 2 });
-			const verify = stage?.started ? parseVerifyReply(ledgerReply(event.messages, hasVerifyReplyLines)) : undefined;
+			const verify = stage?.started ? verifyReply(event.messages) : undefined;
 			if (verify && verify.findings.length > 0) {
 				omk.appendEntry(FINISH_CHECK_VERIFY_ENTRY, {
 					verdict: verify.verdict,
@@ -232,8 +232,8 @@ export default function finishCheck(omk: ExtensionAPI, options: FinishCheckOptio
 			if (stage && skip === undefined) {
 				checkLedger = ledger;
 				omk.events.emit(FINISH_CHECK_EVENT, { active: false, ledger });
-				omk.events.emit(FINISH_CHECK_EVENT, { active: true, stage: "verify" });
-				await stage.start({ task, requirements, unmeasured, cwd: ctx.cwd });
+				if (await stage.start({ task, requirements, unmeasured, cwd: ctx.cwd, signal: ctx.signal }))
+					omk.events.emit(FINISH_CHECK_EVENT, { active: true, stage: "verify" });
 				return;
 			}
 			const fraction = elapsedFraction();

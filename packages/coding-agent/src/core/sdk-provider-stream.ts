@@ -5,28 +5,24 @@ import {
 	type StreamFn,
 	snapshotModelContract,
 } from "omk-agent-core";
-import {
-	type Api,
-	type AssistantMessage,
-	type AssistantMessageEventStream,
-	createAssistantMessageEventStream,
-	type Model,
-	type SimpleStreamOptions,
-	streamSimple,
-} from "omk-ai";
+import { type Api, type AssistantMessageEventStream, type Model, type SimpleStreamOptions, streamSimple } from "omk-ai";
 import { formatOAuthRecoveryFailure, isRejectedOAuthTokenMessage } from "./compaction/oauth-recovery.ts";
 import { isDefaultOnEnvFlag } from "./env-flag.ts";
 import { createJsonSessionInfoStreamFn } from "./json-session-info.ts";
 import { createLlmCallRunLogStreamFn } from "./llm-call-run-log.ts";
 import type { ModelRegistry } from "./model-registry.ts";
 import { mergeProviderAttributionHeaders } from "./provider-attribution.ts";
+import { recoverBeforeOutput } from "./recover-before-output.ts";
 import { createResponseReasoningCapStreamFn, resolveResponseReasoningCapConfig } from "./response-reasoning-cap.ts";
 import type { SettingsManager } from "./settings-manager.ts";
+import { createStaleThinkingRecoveryStreamFn } from "./stale-thinking-recovery.ts";
 
 interface SdkProviderRuntime {
 	readonly modelRegistry: ModelRegistry;
 	readonly settingsManager: SettingsManager;
 	readonly modelContract?: ModelContract;
+	/** Default: `process.env`. */
+	readonly env?: NodeJS.ProcessEnv;
 	readonly onRateLimit?: (
 		apiKey: string | undefined,
 		...args: Parameters<NonNullable<SimpleStreamOptions["onRateLimit"]>>
@@ -44,12 +40,15 @@ interface SdkProviderRuntime {
 export function createSdkProviderStream(runtime: SdkProviderRuntime): StreamFn {
 	const capped = createResponseReasoningCapStreamFn(
 		createModelContractStreamFn(
-			createLlmCallRunLogStreamFn(createJsonSessionInfoStreamFn(createProviderStream(runtime))),
+			createLlmCallRunLogStreamFn(
+				createJsonSessionInfoStreamFn(createStaleThinkingRecoveryStreamFn(createProviderStream(runtime))),
+			),
 			runtime.modelContract,
 		),
 		resolveResponseReasoningCapConfig(),
 	);
-	return isDefaultOnEnvFlag(process.env.OMK_ADAPTIVE_EFFORT) ? createLazyAdaptiveEffortStreamFn(capped) : capped;
+	const { OMK_ADAPTIVE_EFFORT } = runtime.env ?? process.env;
+	return isDefaultOnEnvFlag(OMK_ADAPTIVE_EFFORT) ? createLazyAdaptiveEffortStreamFn(capped) : capped;
 }
 
 /**
@@ -143,84 +142,26 @@ function createProviderStream(runtime: SdkProviderRuntime): StreamFn {
  * re-issued until the stored expiry passed — and the failover path cannot help
  * because an auth failure is not failover-eligible.
  *
- * The rejected key is the one resolved for this dispatch (`auth.apiKey`), so the
- * forced refresh targets exactly the credential the provider just refused. The
- * recovery re-issues the dispatch once with the refreshed key and replays its
- * events through the same outer stream, so callers see a single logical stream.
+ * The rejected key is the one resolved for this dispatch, so the forced refresh
+ * targets exactly the credential the provider just refused.
  */
 function dispatchWithRejectedOAuthRecovery(
-	issue: (apiKey: string | undefined) => AssistantMessageEventStream,
-	apiKey: string | undefined,
+	issue: (apiKey: string) => AssistantMessageEventStream,
+	apiKey: string,
 	model: Model<Api>,
 	modelRegistry: ModelRegistry,
 ): AssistantMessageEventStream {
-	const outer = createAssistantMessageEventStream();
 	let recovered = false;
-	// A retry after any forwarded event would emit a second "start" and duplicate the assistant message.
-	let forwarded = false;
-
-	const pump = async (stream: AssistantMessageEventStream, sentKey: string | undefined): Promise<void> => {
-		for await (const event of stream) {
-			if (event.type !== "error") {
-				outer.push(event);
-				forwarded = true;
-				continue;
-			}
-			// Terminal event. A rejected-token error on an OAuth provider we have not
-			// yet retried forces one refresh; anything else is forwarded as-is.
-			const rejected = event.error;
-			if (!recovered && !forwarded && sentKey !== undefined && isRejectedOAuthTokenMessage(rejected.errorMessage)) {
-				recovered = true;
-				let refreshed: string | undefined;
-				try {
-					refreshed = await modelRegistry.refreshRejectedOAuthToken(model, sentKey);
-				} catch {
-					outer.push({
-						...event,
-						error: { ...rejected, errorMessage: formatOAuthRecoveryFailure(model.provider) },
-					});
-					return;
-				}
-				if (refreshed !== undefined) {
-					// Re-issue once with the refreshed key; its events continue on the
-					// same outer stream so the consumer sees one logical response.
-					await pump(issue(refreshed), refreshed);
-					return;
-				}
-				// No OAuth credential to refresh (provider flipped off OAuth): fall
-				// through and forward the original rejection.
-			}
-			outer.push(event);
-			return;
+	return recoverBeforeOutput(model, issue(apiKey), async (rejected) => {
+		if (recovered || !isRejectedOAuthTokenMessage(rejected.errorMessage)) return undefined;
+		recovered = true;
+		let refreshed: string | undefined;
+		try {
+			refreshed = await modelRegistry.refreshRejectedOAuthToken(model, apiKey);
+		} catch {
+			return { report: { ...rejected, errorMessage: formatOAuthRecoveryFailure(model.provider) } };
 		}
-		// Preserve providers that return an explicit result without a terminal event.
-		outer.end(await stream.result());
-	};
-
-	void pump(issue(apiKey), apiKey).catch((error) => {
-		// Defensive: a dispatch-level throw (not a stream error) becomes a terminal
-		// error event so the consumer's result() still settles.
-		const message = error instanceof Error ? error.message : String(error);
-		const failed = {
-			role: "assistant" as const,
-			content: [],
-			api: model.api,
-			provider: model.provider,
-			model: model.id,
-			usage: {
-				input: 0,
-				output: 0,
-				cacheRead: 0,
-				cacheWrite: 0,
-				totalTokens: 0,
-				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-			},
-			stopReason: "error" as const,
-			errorMessage: message,
-			timestamp: Date.now(),
-		} as AssistantMessage;
-		outer.push({ type: "error", reason: "error", error: failed });
-		outer.end();
+		// No OAuth credential to refresh (provider flipped off OAuth): the original rejection stands.
+		return refreshed === undefined ? undefined : { reissued: issue(refreshed) };
 	});
-	return outer;
 }

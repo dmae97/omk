@@ -171,23 +171,22 @@ export function renderParetoSvg(manifest, options = {}) {
 /**
  * Deterministic local micro-benchmark against built OMK dist modules (7 alternating runs per side).
  * Measures real prompt + outbound tool-schema budgets, actual multi-turn handoff savings,
- * 4-tier compaction savings, 16-case multi-language AST gate recall/precision, and controller latencies
+ * aged-result folding savings, 16-case multi-language AST gate recall/precision, and controller latencies
  * without fabricating external LLM scores.
  */
 export async function runLocalDeterministicBench(iterations = 7) {
-	const core4 = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/core4-lazy-schema.js"));
+	const toolSearch = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/tool-search.js"));
+	const toolSearchTool = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/tools/tool-search-tool.js"));
 	const sessionPrompt = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/session-system-prompt.js"));
 	const bridge = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/pareto-session-bridge.js"));
 	const morph = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/tool-morphing/index.js"));
-	const tiered = await import(
-		join(REPO_ROOT, "packages/coding-agent/dist/core/compaction/tiered-observation-compaction.js")
-	);
+	const folding = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/compaction/aged-result-folding.js"));
 	const gv = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/goal-verify/index.js"));
 	const loop = await import(join(REPO_ROOT, "packages/coding-agent/dist/core/harness-loop/index.js"));
 	const wpl = await import(join(REPO_ROOT, "packages/adaptorch-wpl/dist/index.js"));
 
 	const mcpTools = Array.from({ length: 16 }, (_, i) => ({
-		name: `mcp_srv_${i}_query`,
+		name: `srv_${i}__query`,
 		label: `MCP Server ${i} Query`,
 		description: `Execute structured query #${i} against external service ${i} with pagination, filtering, and retry metadata.`,
 		parameters: {
@@ -208,10 +207,16 @@ export async function runLocalDeterministicBench(iterations = 7) {
 		{ name: "edit", label: "Edit", description: "Replace exact text inside an existing file.", parameters: { type: "object", properties: { path: { type: "string" }, oldText: { type: "string" }, newText: { type: "string" } }, required: ["path", "oldText", "newText"] }, execute: async () => ({ content: [], details: {} }) },
 		{ name: "write", label: "Write", description: "Create or overwrite a workspace file.", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] }, execute: async () => ({ content: [], details: {} }) },
 	];
-	const allOutboundTools = [...coreTools, ...mcpTools];
-	const toolSnippets = new Map(allOutboundTools.map((t) => [t.name, t.description]));
-	const toolGuidelines = new Map();
-	const toolNames = allOutboundTools.map((t) => t.name);
+	const serverOf = (name) => (name.includes("__") ? name.split("__")[0] : undefined);
+	const searchTool = toolSearchTool.createToolSearchToolDefinition(
+		async () => ({ matches: [], activatedGroups: [] }),
+		mcpTools.map((t) => serverOf(t.name)),
+	);
+	// A session lists a tool in its prompt only when the tool has a snippet; MCP tools have none.
+	const toolSnippets = new Map([
+		...coreTools.map((t) => [t.name, t.description]),
+		[searchTool.name, searchTool.promptSnippet],
+	]);
 	const agentsContextFiles = [{ path: "/workspace/repo/AGENTS.md", content: "Always verify with npm test before finish." }];
 	const serializedSchemaTokens = (tools) =>
 		morph.estimateTextTokens(
@@ -220,13 +225,12 @@ export async function runLocalDeterministicBench(iterations = 7) {
 
 	const legacyPromptTokens = [];
 	const core4PromptTokens = [];
-	const core4PrefixOnlyTokens = [];
 	const legacySchemaTokens = [];
 	const core4SchemaTokens = [];
 	const handoffTokens = [];
 	const handoffMs = [];
-	const tierSavedBytes = [];
-	const tierMs = [];
+	const foldSavedBytes = [];
+	const foldMs = [];
 	const astMs = [];
 	const couplingMs = [];
 
@@ -257,18 +261,6 @@ export async function runLocalDeterministicBench(iterations = 7) {
 			.map((m) => (Array.isArray(m.content) ? m.content.map((b) => b.text ?? "").join("\n") : ""))
 			.join("\n"),
 	);
-
-	const sampleMessages = [
-		{ role: "user", content: [{ type: "text", text: "/goal fix auth --lock-tests AGENTS.md" }], timestamp: 1 },
-		{ role: "assistant", content: [{ type: "toolCall", id: "r1", name: "read", arguments: { path: "src/auth.ts" } }], timestamp: 2 },
-		{ role: "toolResult", toolCallId: "r1", toolName: "read", content: [{ type: "text", text: bigFile }], isError: false, timestamp: 3 },
-		{ role: "assistant", content: [{ type: "toolCall", id: "b1", name: "bash", arguments: { command: "npm test" } }], timestamp: 4 },
-		{ role: "toolResult", toolCallId: "b1", toolName: "bash", content: [{ type: "text", text: bigErr }], isError: true, timestamp: 5 },
-		{ role: "assistant", content: [{ type: "toolCall", id: "e1", name: "edit", arguments: { path: "src/auth.ts" } }], timestamp: 6 },
-		{ role: "toolResult", toolCallId: "e1", toolName: "edit", content: [{ type: "text", text: "ok" }], isError: false, timestamp: 7 },
-		{ role: "assistant", content: [{ type: "toolCall", id: "b2", name: "bash", arguments: { command: "npm run build" } }], timestamp: 8 },
-		{ role: "toolResult", toolCallId: "b2", toolName: "bash", content: [{ type: "text", text: bigStdout }], isError: false, timestamp: 9 },
-	];
 
 	const astCorpus = [
 		// 8 true positives (tampered)
@@ -309,55 +301,32 @@ export async function runLocalDeterministicBench(iterations = 7) {
 
 		for (let i = 0; i < iterations; i += 1) {
 			// True alternating A/B execution order per benchmark-checklist.
-			const runLegacy = () => {
+			const firstRequest = (tools, env, promptTokens, schemaTokens) => {
+				const toolNames = tools.map((t) => t.name);
 				const assembled = sessionPrompt.assembleSessionSystemPrompt({
 					cwd: "/workspace/repo",
 					toolNames,
 					hasTool: (name) => toolNames.includes(name),
 					skills: [],
 					toolPromptSnippets: toolSnippets,
-					toolPromptGuidelines: toolGuidelines,
+					toolPromptGuidelines: new Map(),
 					contextFiles: agentsContextFiles,
 					model: codexModel,
-					env: envOff,
+					env,
 				});
-				const outbound = bridge.morphAndFilterToolsForTurn({
-					tools: allOutboundTools,
+				const outbound = bridge.morphToolsForTurn({
+					tools: toolSearch.withoutUnloadedTools(tools, serverOf, undefined, env),
 					cwd: "/workspace/repo",
 					model: codexModel,
-					env: envOff,
-				});
-				legacyPromptTokens.push(morph.estimateTextTokens(assembled.prompt));
-				legacySchemaTokens.push(serializedSchemaTokens(outbound));
-			};
-			const runCore4 = () => {
-				const assembled = sessionPrompt.assembleSessionSystemPrompt({
-					cwd: "/workspace/repo",
-					toolNames,
-					hasTool: (name) => toolNames.includes(name),
-					skills: [],
-					toolPromptSnippets: toolSnippets,
-					toolPromptGuidelines: toolGuidelines,
-					contextFiles: agentsContextFiles,
-					model: codexModel,
-					env: envOn,
-				});
-				const prefixOnly = core4.buildCore4InitialPromptPrefix({
-					cwd: "/workspace/repo",
-					editToolName: "apply_patch",
-					deferredCatalog: mcpTools.map((t) => ({ name: t.name, category: "mcp", summary: t.description })),
-				});
-				const outbound = bridge.morphAndFilterToolsForTurn({
-					tools: allOutboundTools,
-					cwd: "/workspace/repo",
-					model: codexModel,
-					env: envOn,
+					env,
 				});
 				if (!assembled.prompt.includes("Always verify with npm test before finish.")) errors += 1;
-				core4PromptTokens.push(morph.estimateTextTokens(assembled.prompt));
-				core4PrefixOnlyTokens.push(prefixOnly.estimatedPrefixTokens);
-				core4SchemaTokens.push(serializedSchemaTokens(outbound));
+				promptTokens.push(morph.estimateTextTokens(assembled.prompt));
+				schemaTokens.push(serializedSchemaTokens(outbound));
 			};
+			const runLegacy = () => firstRequest([...coreTools, ...mcpTools], envOff, legacyPromptTokens, legacySchemaTokens);
+			const runCore4 = () =>
+				firstRequest([...coreTools, ...mcpTools, searchTool], envOn, core4PromptTokens, core4SchemaTokens);
 
 			if (i % 2 === 0) {
 				runLegacy();
@@ -384,9 +353,9 @@ export async function runLocalDeterministicBench(iterations = 7) {
 			}
 
 			const t1 = performance.now();
-			const compacted = tiered.applyTieredObservationCompaction(sampleMessages, { obsDir });
-			tierMs.push(performance.now() - t1);
-			tierSavedBytes.push(compacted.stats.savedBytes);
+			const folded = new folding.AgedResultFolder().project(realMultiTurnHistory, { now: Date.now() });
+			foldMs.push(performance.now() - t1);
+			foldSavedBytes.push(JSON.stringify(realMultiTurnHistory).length - JSON.stringify(folded).length);
 
 			const t2 = performance.now();
 			for (const item of astCorpus) {
@@ -422,7 +391,6 @@ export async function runLocalDeterministicBench(iterations = 7) {
 
 	const legacyPromptMed = median(legacyPromptTokens);
 	const core4PromptMed = median(core4PromptTokens);
-	const core4PrefixMed = median(core4PrefixOnlyTokens);
 	const legacySchemaMed = median(legacySchemaTokens);
 	const core4SchemaMed = median(core4SchemaTokens);
 	const legacyTurn1Total = legacyPromptMed + legacySchemaMed;
@@ -430,21 +398,19 @@ export async function runLocalDeterministicBench(iterations = 7) {
 	const handoffMed = median(handoffTokens);
 
 	return {
-		schemaVersion: "omk.local-pareto-bench.v2",
+		schemaVersion: "omk.local-pareto-bench.v3",
 		claimBoundary: "self-measured deterministic local harness micro-benchmark; live LLM Terminal-Bench 4.1 requires owner-funded API run",
 		iterations,
 		errors,
 		metrics: {
 			initialPromptAndSchemaTokens: {
 				legacyPromptTokens: stats(legacyPromptTokens),
-				core4PromptWithAgentsTailTokens: stats(core4PromptTokens),
-				core4FixedPrefixTokens: stats(core4PrefixOnlyTokens),
+				core4PromptTokens: stats(core4PromptTokens),
 				legacyOutboundToolSchemaTokens: stats(legacySchemaTokens),
 				core4OutboundToolSchemaTokens: stats(core4SchemaTokens),
 				combinedTurn1LegacyTokens: legacyTurn1Total,
 				combinedTurn1Core4Tokens: core4Turn1Total,
 				combinedTurn1ReductionPct: Number((((legacyTurn1Total - core4Turn1Total) / legacyTurn1Total) * 100).toFixed(2)),
-				fixedPrefixWithinBudget1200: core4PrefixMed <= 1_200,
 			},
 			crossProviderHandoff: {
 				measuredRawHistoryTokens,
@@ -454,9 +420,9 @@ export async function runLocalDeterministicBench(iterations = 7) {
 				withinBudget1800: handoffMed <= 1_800,
 				latencyMs: stats(handoffMs),
 			},
-			tieredCompaction: {
-				savedBytes: stats(tierSavedBytes),
-				latencyMs: stats(tierMs),
+			agedResultFolding: {
+				savedBytes: stats(foldSavedBytes),
+				latencyMs: stats(foldMs),
 			},
 			astAntiRewardHacking: {
 				corpusSize: astCorpus.length,
@@ -472,7 +438,7 @@ export async function runLocalDeterministicBench(iterations = 7) {
 				latencyMs: stats(couplingMs),
 			},
 		},
-		limiter: "single-threaded V8 JS execution + local tmpfs write for TIER_3_BULK_STDOUT spill",
+		limiter: "single-threaded V8 JS execution",
 	};
 }
 

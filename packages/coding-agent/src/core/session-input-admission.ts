@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { AgentMessage, AgentState } from "omk-agent-core";
+import { type AgentMessage, type AgentState, type AgentTool, tokenEstimateLength } from "omk-agent-core";
 import type { Api, Model } from "omk-ai";
-import { estimateNextTurnContextTokens, estimateProjectedContextTokens } from "./compaction/index.ts";
+import {
+	type ContextUsageEstimate,
+	estimateNextTurnContextTokens,
+	estimateProjectedContextTokens,
+} from "./compaction/index.ts";
 import type { CompactionUsageBoundary } from "./compaction-entry-time.ts";
 import type { SystemPromptContextBudgetOptions } from "./context-budget-system-prompt.ts";
 import { createTokenCounterForMode, type TokenCounterAdapter } from "./context-budget-token-counter.ts";
@@ -18,6 +22,7 @@ import {
 	parsePositiveIntegerEnv,
 	parseTokenizerModeEnv,
 } from "./prompt-budget.ts";
+import { serializePromptToolSchemas } from "./prompt-tool-projection.ts";
 import { RunBudgetExceededError, RunBudgetPolicyError } from "./run-budget-policy.ts";
 import { preflightFailureCause, terminationMessage } from "./session-failure-cause.ts";
 import { classifySessionTermination, type SessionTerminationCause } from "./session-termination.ts";
@@ -64,15 +69,40 @@ export function sessionContextBudgetOptions(
 	};
 }
 
-function projectedUsageAfterCompaction(
+function projectedEstimate(
 	messages: AgentMessage[],
 	pending: AgentMessage[],
 	usageBoundary?: string | CompactionUsageBoundary,
-): number {
+): ContextUsageEstimate {
 	return (
 		estimateNextTurnContextTokens(messages, pending, usageBoundary) ??
 		estimateProjectedContextTokens(messages, pending, usageBoundary)
-	).tokens;
+	);
+}
+
+/** Real tokenizers can count half as many tokens again as the four-characters estimate (code, JSON). */
+const ESTIMATE_REARM_MARGIN = 1.5;
+
+/**
+ * Context size for the pre-prompt compaction check. Provider usage counts the system prompt and tool schemas;
+ * right after a compaction there is none yet, so they are added here. `rearmTokens` is the size that may
+ * re-arm compaction: an estimate only does with room to spare.
+ */
+export function projectedCompactionContext(
+	state: Pick<AgentState, "systemPrompt" | "messages" | "tools">,
+	admission: { fitTools(tools: readonly AgentTool[], pending: readonly AgentMessage[]): readonly AgentTool[] },
+	pending: AgentMessage[],
+	usageBoundary: CompactionUsageBoundary | undefined,
+): { readonly tokens: number; readonly rearmTokens: number } {
+	const estimate = projectedEstimate(state.messages, pending, usageBoundary);
+	if (estimate.usageTokens > 0) return { tokens: estimate.tokens, rearmTokens: estimate.tokens };
+	let tokens = estimate.tokens;
+	// Before the first compaction there is nothing to compact on a first prompt, so the fixed part stays out.
+	if (usageBoundary) {
+		const tools = serializePromptToolSchemas(admission.fitTools(state.tools, pending));
+		tokens += Math.ceil((tokenEstimateLength(state.systemPrompt) + tokenEstimateLength(tools)) / 4);
+	}
+	return { tokens, rearmTokens: tokens * ESTIMATE_REARM_MARGIN };
 }
 
 /** Hard input ceiling that prompt admission enforces; threshold compaction must fire below it. */
@@ -143,11 +173,11 @@ export function assertSessionInputCapacity(input: SessionInputCapacityInput): vo
 		tools: state.tools,
 		modelId: limit.model.id,
 		tokenCounter: input.counter,
-		projectedUsageTokens: projectedUsageAfterCompaction(
+		projectedUsageTokens: projectedEstimate(
 			state.messages,
 			pending,
 			input.compactionUsageBoundary ?? input.latestCompactionTimestamp,
-		),
+		).tokens,
 	});
 }
 

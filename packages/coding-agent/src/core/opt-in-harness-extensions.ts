@@ -10,7 +10,8 @@ import { EDIT_OSCILLATION_GUARD_ENV, isEditOscillationGuardEnabled } from "./edi
 import type { ExtensionFactory } from "./extensions/types.ts";
 import { createFileCheckpointsExtension } from "./file-checkpoint-extension.ts";
 import { FILE_CHECKPOINTS_ENV, isFileCheckpointsEnabled } from "./file-checkpoint-types.ts";
-import { AUTO_ESCALATION_ENV, createAutoEscalationExtension, isAutoEscalationEnabled } from "./harness-loop/index.ts";
+import { AUTO_ESCALATION_ENV, isAutoEscalationEnabled } from "./harness-loop/escalation-controller.ts";
+import { createHarness2Extension, HARNESS2_ENV, isHarness2Enabled } from "./harness2/harness2-extension.ts";
 import { isProgressDiagramEnabled, PROGRESS_DIAGRAM_ENV } from "./progress-diagram.ts";
 import { createProgressDiagramExtension } from "./progress-diagram-extension.ts";
 import { isToolCircuitBreakerEnabled, TOOL_CIRCUIT_BREAKER_ENV } from "./tool-circuit-breaker.ts";
@@ -22,6 +23,8 @@ export interface OptInHarnessExtensionSpec {
 	readonly envVar: string;
 	readonly isEnabled: (env: NodeJS.ProcessEnv) => boolean;
 	readonly create: (env: NodeJS.ProcessEnv) => ExtensionFactory;
+	/** Acts for the lead session, so a worker never loads it. */
+	readonly leadOnly?: boolean;
 }
 
 export const OPT_IN_HARNESS_EXTENSION_SPECS: readonly OptInHarnessExtensionSpec[] = Object.freeze([
@@ -53,14 +56,27 @@ export const OPT_IN_HARNESS_EXTENSION_SPECS: readonly OptInHarnessExtensionSpec[
 	{
 		envVar: AUTO_ESCALATION_ENV,
 		isEnabled: isAutoEscalationEnabled,
-		create: (env) => createAutoEscalationExtension({ env }),
+		// Imported on use: it reads commands with the phase classifier, which a session without it never loads.
+		create: (env) => async (omk) => {
+			const { createAutoEscalationExtension } = await import("./harness-loop/escalation-extension.ts");
+			await createAutoEscalationExtension({ env })(omk);
+		},
+		leadOnly: true,
+	},
+	{
+		envVar: HARNESS2_ENV,
+		isEnabled: isHarness2Enabled,
+		create: (env) => createHarness2Extension({ env }),
 	},
 ]);
 
-export function collectOptInHarnessExtensions(env: NodeJS.ProcessEnv = process.env): ExtensionFactory[] {
+export function collectOptInHarnessExtensions(
+	env: NodeJS.ProcessEnv = process.env,
+	worker = false,
+): ExtensionFactory[] {
 	const factories: ExtensionFactory[] = [];
 	for (const spec of OPT_IN_HARNESS_EXTENSION_SPECS) {
-		if (spec.isEnabled(env)) factories.push(spec.create(env));
+		if (spec.isEnabled(env) && !(worker && spec.leadOnly)) factories.push(spec.create(env));
 	}
 	return factories;
 }

@@ -10,6 +10,7 @@ import {
 import { runAgentLoop, runAgentLoopContinue } from "./agent-loop.ts";
 import { createMutableAgentState, type MutableAgentState } from "./agent-state.ts";
 import { deliverToListeners } from "./listener-delivery.ts";
+import { createLiveRequestHooks, selectRequestTools } from "./live-request.ts";
 import { PendingMessageQueue } from "./pending-message-queue.ts";
 import { endFailedRun, prepareRun } from "./run-failure.ts";
 import { type ModelContract, snapshotModelContract } from "./run-model-contract.ts";
@@ -331,9 +332,10 @@ export class Agent {
 			//     clear, actionable error.
 			//  2. The assistant message is plain text/thinking (no tool calls). This is
 			//     a finished turn (e.g. after compaction, session resume, or an
-			//     explicit "continue" request). We honour it by injecting an empty
-			//     user prompt so the model can extend its previous answer rather than
+			//     explicit "continue" request). We honour it by injecting a short user
+			//     prompt so the model can extend its previous answer rather than
 			//     throwing the opaque "Cannot continue from message role: assistant".
+			//     Providers drop a blank one, leaving a request that ends on this reply.
 			const hasPendingToolCalls = lastMessage.content.some((c) => c.type === "toolCall");
 			if (hasPendingToolCalls) {
 				throw new Error(
@@ -342,7 +344,8 @@ export class Agent {
 				);
 			}
 
-			await this.runPromptMessages([{ role: "user", content: [{ type: "text", text: "" }], timestamp: Date.now() }]);
+			const content = [{ type: "text" as const, text: "Continue." }];
+			await this.runPromptMessages([{ role: "user", content, timestamp: Date.now() }]);
 			return;
 		}
 
@@ -400,7 +403,7 @@ export class Agent {
 			systemPromptCacheBoundary: this._state.systemPromptCacheBoundary,
 			systemPromptCacheBoundaryBypass: this._state.systemPromptCacheBoundaryBypass,
 			messages: this._state.messages.slice(),
-			tools: (this.prepareTools?.(this._state.tools.slice(), pending) ?? this._state.tools).slice(),
+			tools: selectRequestTools(this, pending),
 		};
 	}
 
@@ -428,7 +431,7 @@ export class Agent {
 			cwd: this.cwd,
 			resourceKeyResolver: this.resourceKeyResolver,
 			toolExecutionPolicy: this.toolExecutionPolicy,
-			beforeToolCall: this.beforeToolCall,
+			...createLiveRequestHooks(this),
 			afterToolCall: this.afterToolCall,
 			prepareNextTurn: this.prepareNextTurn ? async () => await this.prepareNextTurn?.(this.signal) : undefined,
 			convertToLlm: this.convertToLlm,
@@ -482,8 +485,9 @@ export class Agent {
 	}
 
 	/** Reduce state, detach update observation, and await all terminal listeners. */
-	private async processEvents(sourceEvent: AgentEvent): Promise<void> {
+	private async processEvents(sourceEvent: AgentEvent): Promise<AgentMessage | undefined> {
 		const event = createImmutableSnapshot(sourceEvent);
+		let endedAt = -1;
 		switch (event.type) {
 			case "message_start":
 				this._state.streamingMessage = event.message;
@@ -495,7 +499,7 @@ export class Agent {
 
 			case "message_end":
 				this._state.streamingMessage = undefined;
-				this._state.messages.push(event.message);
+				endedAt = this._state.messages.push(event.message) - 1;
 				break;
 
 			case "tool_execution_start":
@@ -542,5 +546,9 @@ export class Agent {
 			return;
 		}
 		await deliverToListeners(this.listeners, event, signal);
+		if (event.type !== "message_end") return;
+		// A listener may have replaced the finished message in the transcript; the loop keeps that one.
+		const kept = this._state.messages[endedAt];
+		return kept === event.message ? undefined : kept;
 	}
 }

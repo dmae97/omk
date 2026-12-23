@@ -146,6 +146,54 @@ describe("findCutPoint with an oversized trailing tool result", () => {
 		expect(result.turnStartIndex).toBe(-1);
 	});
 
+	it("treats the messages injected after a prompt as part of that turn", () => {
+		const injected: SessionEntry = {
+			type: "custom_message",
+			id: "cm-2",
+			parentId: null,
+			timestamp: "2026-01-01T00:00:00.000Z",
+			customType: "prompt-skills",
+			content: "S".repeat(40_000),
+			display: false,
+		};
+		const entries: SessionEntry[] = [
+			user("old task"),
+			assistant("old reply"),
+			user("new"),
+			injected,
+			assistant("ok"),
+		];
+
+		const result = findCutPoint(entries, 0, entries.length, 5_000);
+
+		expect(result.firstKeptEntryIndex).toBe(3);
+		expect(result.isSplitTurn).toBe(true);
+		expect(result.turnStartIndex).toBe(2);
+	});
+
+	it("is not a split turn when only non-message entries precede the kept turn", () => {
+		const extensionState: SessionEntry = {
+			type: "custom",
+			id: "state-1",
+			parentId: null,
+			timestamp: "2026-01-01T00:00:00.000Z",
+			customType: "extension-state",
+			data: {},
+		};
+		const entries: SessionEntry[] = [
+			user("old task"),
+			assistant("old reply"),
+			extensionState,
+			user(`new ${"n".repeat(40_000)}`),
+			assistant("ok"),
+		];
+
+		const result = findCutPoint(entries, 0, entries.length, 5_000);
+
+		expect(result.firstKeptEntryIndex).toBe(2);
+		expect(result.isSplitTurn).toBe(false);
+	});
+
 	it("never returns a cut point outside the requested range", () => {
 		const entries = sessionEndingInHugeToolResult();
 

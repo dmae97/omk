@@ -37,6 +37,7 @@ import { createSdkProviderStream } from "./sdk-provider-stream.ts";
 import { getDefaultSessionDir, SessionManager } from "./session-manager.ts";
 import { classifySessionTermination, SessionTerminationError } from "./session-termination.ts";
 import { SettingsManager } from "./settings-manager.ts";
+import { workerSessionEnv } from "./subagents/worker-env.ts";
 import { time } from "./timings.ts";
 import type { BashSandboxPreflight } from "./tools/bash.ts";
 import {
@@ -101,6 +102,11 @@ export interface CreateAgentSessionOptions {
 
 	/** Resource loader. When omitted, DefaultResourceLoader is used. */
 	resourceLoader?: ResourceLoader;
+	/**
+	 * A delegated worker session: only these user extensions, and nothing that acts for the lead.
+	 * With your own `resourceLoader`, set `worker` there too.
+	 */
+	worker?: { readonly extensionPaths: readonly string[] };
 
 	/** Session manager. Default: SessionManager.create(cwd) */
 	sessionManager?: SessionManager;
@@ -370,10 +376,12 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 		replayLedger = new ReplayLedgerManager(replayGoalId, `${sessionFile}.replay.jsonl`);
 	}
 
+	const { worker } = options;
+	const env = worker ? workerSessionEnv(process.env) : process.env;
 	if (!resourceLoader) {
-		const optInExtensions = [...collectOptInHarnessExtensions(), ...collectHarnessV32Extensions(process.env, cwd)];
-		const extra = optInExtensions.length > 0 ? { extensionFactories: optInExtensions } : undefined;
-		resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, ...extra });
+		const optIns = collectOptInHarnessExtensions(env, worker !== undefined);
+		const extensionFactories = [...optIns, ...collectHarnessV32Extensions(env, cwd)];
+		resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, worker, extensionFactories });
 		await resourceLoader.reload();
 		time("resourceLoader.reload");
 	}
@@ -512,6 +520,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 			modelRegistry,
 			settingsManager,
 			modelContract: options.modelContract,
+			env,
 			onRateLimit: (apiKey, snapshot, responseModel) => {
 				if (apiKey && /^openai-codex(?:-|$)/.test(responseModel.provider)) {
 					recordCodexPassiveUsage(apiKey, snapshot);
@@ -573,6 +582,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 		agent,
 		sessionManager,
 		settingsManager,
+		env,
 		cwd,
 		scopedModels: options.scopedModels,
 		resourceLoader,
@@ -591,11 +601,10 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 		replayGoalId,
 		replayLaneId: options.replayLaneId,
 	});
-	const extensionsResult = resourceLoader.getExtensions();
 
 	return {
 		session,
-		extensionsResult,
+		extensionsResult: resourceLoader.getExtensions(),
 		modelFallbackMessage,
 	};
 }

@@ -130,33 +130,35 @@ export class PromptSkillFreeze {
 		return { ...withCandidates, messages };
 	}
 
+	/** System prompt options of a turn that no user prompt starts, such as a subagent's report: the kept choice. */
+	messageTurn(input: Pick<PromptSkillTurnInput, "base" | "contextBudget">): BuildSystemPromptOptions {
+		const kept = this.keptFor(input.base);
+		return kept ? withChoice(input, kept) : input.base;
+	}
+
+	/** The frozen choice, unless the base it was made for has been rebuilt; a skill-search session keeps it then too. */
+	private keptFor(base: BuildSystemPromptOptions): FrozenChoice | undefined {
+		return this.frozen?.base === base || this.skillSearch.active ? this.frozen : undefined;
+	}
+
 	private planTurn(input: PromptSkillTurnInput): PromptSkillTurn {
 		const env = input.env ?? process.env;
 		const harness = selectProviderHarnessSkills(input, env);
 		const current = harness ? addActiveSkills(input.selection, harness.names, harness.source) : input.selection;
-		const keep =
-			this.frozen !== undefined &&
-			(this.frozen.base === input.base || this.skillSearch.active) &&
-			sameNames(this.frozen.defaults, input.defaults);
-		const frozen: FrozenChoice =
-			keep && this.frozen
-				? { ...this.frozen, base: input.base }
-				: {
-						base: input.base,
-						defaults: input.defaults,
-						names: current.names,
-						source: current.source,
-						budgetQuery: input.budgetQuery,
-					};
-		const first = !keep;
+		const kept = this.keptFor(input.base);
+		const keep = kept !== undefined && sameNames(kept.defaults, input.defaults);
+		const frozen: FrozenChoice = keep
+			? { ...kept, base: input.base }
+			: {
+					base: input.base,
+					defaults: input.defaults,
+					names: current.names,
+					source: current.source,
+					budgetQuery: input.budgetQuery,
+				};
 		this.frozen = frozen;
-		const options: BuildSystemPromptOptions = {
-			...input.base,
-			contextBudget: input.contextBudget(frozen.budgetQuery),
-			activeSkillNames: frozen.names,
-			activeSkillSource: frozen.source,
-		};
-		if (first) return { options, messages: [] };
+		const options = withChoice(input, frozen);
+		if (!keep) return { options, messages: [] };
 		const activeChanged = !sameChoice(frozen, current);
 		// In skill-search mode the budget renders no skill list, so there is nothing to supersede (R6).
 		const relevant =
@@ -197,6 +199,18 @@ function selectProviderHarnessSkills(
 		return { names: selectDevinHarnessSkills(input.harnessQuery, input.skills, options), source: "devin-harness" };
 	}
 	return undefined;
+}
+
+function withChoice(
+	{ base, contextBudget }: Pick<PromptSkillTurnInput, "base" | "contextBudget">,
+	choice: FrozenChoice,
+): BuildSystemPromptOptions {
+	return {
+		...base,
+		contextBudget: contextBudget(choice.budgetQuery),
+		activeSkillNames: choice.names,
+		activeSkillSource: choice.source,
+	};
 }
 
 function sameChoice(frozen: FrozenChoice, current: ActiveSkillState): boolean {

@@ -55,6 +55,45 @@ describe("assembleSessionSystemPrompt", () => {
 	});
 });
 
+describe("assembleSessionSystemPrompt under the harness flags", () => {
+	const withEdit = {
+		toolNames: ["read", "edit"],
+		toolPromptSnippets: new Map([
+			["read", "Read a file"],
+			["edit", "Edit a file"],
+		]),
+		toolPromptGuidelines: new Map([["edit", ["oldText must match exactly"]]]),
+		model: { provider: "anthropic", id: "claude-opus-5-6" },
+	};
+
+	it("renders the same prompt with Core-4, which only defers tool schemas", () => {
+		const plain = assembleSessionSystemPrompt(input({ ...withEdit, env: {} }));
+		const core4 = assembleSessionSystemPrompt(input({ ...withEdit, env: { OMK_CORE4_LAZY_SCHEMA: "1" } }));
+		expect(core4.prompt).toBe(plain.prompt);
+		expect(core4.cacheBoundary).toBe(plain.cacheBoundary);
+	});
+
+	it.each([
+		["apply_patch", { provider: "openai-codex", id: "gpt-5.3-codex" }],
+		["str_replace", { provider: "anthropic", id: "claude-opus-5-6" }],
+		["edit", { provider: "deepseek", id: "deepseek-reasoner" }],
+	])("describes the edit tool a request carries: %s", (toolName, model) => {
+		const env = { OMK_TOOL_MORPHING: "1" };
+		const { options, prompt } = assembleSessionSystemPrompt(input({ ...withEdit, model, env }));
+		expect(options.selectedTools).toEqual(["read", toolName]);
+		expect(prompt).toContain(`- ${toolName}: Edit files with `);
+		expect(prompt).not.toContain("- edit: Edit a file");
+		expect(prompt).not.toContain("oldText must match exactly");
+	});
+
+	it("promises no edit tool when none is active", () => {
+		const env = { OMK_TOOL_MORPHING: "1" };
+		const { options, prompt } = assembleSessionSystemPrompt(input({ ...withEdit, toolNames: ["read"], env }));
+		expect(options.selectedTools).toEqual(["read"]);
+		expect(prompt).not.toContain("str_replace");
+	});
+});
+
 describe("assembleSessionSystemPrompt skill-search mode (spec 050, #122 review)", () => {
 	const skills = Array.from({ length: 30 }, (_, i) => ({
 		name: `s${i}`,

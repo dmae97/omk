@@ -10,6 +10,7 @@ import {
 	extractRequirements,
 	FINISH_CHECK_MAX_CHECKLIST_TOOL_CALLS,
 	finishCheckToolCap,
+	hasFinishCheckLedgerLines,
 	isNumericRequirement,
 	parseFinishCheckLedger,
 } from "../src/core/finish-check-requirements.ts";
@@ -157,6 +158,52 @@ describe("finish-check requirement extraction", () => {
 	});
 });
 
+// The input handler extracts requirements from every prompt before the request is sent, pastes included.
+describe("finish-check requirement extraction on long pastes", () => {
+	const PASTES: Record<string, (length: number) => string> = {
+		"digit run": (length) => `Sum: ${"7".repeat(length)}`,
+		"CSV line": (length) => `[${"1.5,".repeat(length / 4)}]`,
+		"minified JSON": (length) => `Parse {${'"id":12,"name":"item","price":1.5,'.repeat(length / 34)}"end":0}`,
+		"base64 blob": (length) => `Decode ${"QWJj1234".repeat(length / 8)}`,
+		"dotted token": (length) => `Look at ${"a.".repeat(length / 2)}`,
+		"spaces after a number": (length) => `The count is 1${" ".repeat(length)}x`,
+	};
+	const fastest = (prompt: string) => {
+		let best = Number.POSITIVE_INFINITY;
+		for (let run = 0; run < 5 && best > 0.01; run++) {
+			const started = performance.now();
+			extractRequirements(prompt);
+			best = Math.min(best, performance.now() - started);
+		}
+		return best;
+	};
+
+	it.each(Object.entries(PASTES))("grows linearly with a %s", (_name, paste) => {
+		// Four times the input: linear work costs about 4x, quadratic about 16x. The 10 ms absorbs timer noise.
+		const small = fastest(paste(5_000));
+		expect(fastest(paste(20_000))).toBeLessThan(small * 10 + 10);
+	});
+
+	it("still finds the limits written around a long paste", () => {
+		const prompt = `Summarize ${"A9bC/".repeat(2_000)}\n${"1.5,".repeat(2_000)}\nThe error must be at most 0.1.`;
+		expect(extractRequirements(prompt)).toEqual(["The error must be at most 0.1."]);
+	});
+
+	it.each([
+		"Return 1,000 or more rows.",
+		"Keep it 5 % or less.",
+		"Use .5 or better.",
+		"Model size 150MB must hold.",
+		"Latency must be 200   ms.",
+	])("reads the limit in %j", (sentence) => {
+		expect(isNumericRequirement(sentence)).toBe(true);
+	});
+
+	it("does not read a version written as a path as a limit", () => {
+		expect(isNumericRequirement("You must support python 3.9/3.10 and data/v2.json.")).toBe(false);
+	});
+});
+
 describe("finish-check checklist message and ledger", () => {
 	it("leaves the message unchanged without requirements", () => {
 		expect(buildFinishCheckMessage([])).toBe(FINISH_CHECK_MESSAGE);
@@ -197,6 +244,63 @@ describe("finish-check checklist message and ledger", () => {
 		expect(parseFinishCheckLedger("req 1: pass - fine", ["a"])[0]?.status).toBe("pass");
 	});
 
+	it.each([
+		"REQ 1: **FAIL** - stone 74 >= 75",
+		"**REQ 1:** FAIL - stone 74 >= 75",
+		"**REQ 1**: FAIL - stone 74 >= 75",
+		"__REQ 1__: __FAIL__ - stone 74 >= 75",
+		"REQ 1: `FAIL` - stone 74 >= 75",
+		"1. REQ 1: FAIL - stone 74 >= 75",
+		"- 2) **REQ 1:** FAIL — stone 74 >= 75",
+		"> *REQ 1*: FAIL: stone 74 >= 75",
+	])("reads the asked-for form inside markdown: %s", (line) => {
+		expect(parseFinishCheckLedger(line, ["at least 75 wins"])[0]).toMatchObject({
+			status: "fail",
+			measured: "stone 74 >= 75",
+		});
+		expect(hasFinishCheckLedgerLines(line)).toBe(true);
+	});
+
+	it.each([
+		"**REQ 1**: PASSED - 80 >= 75",
+		"REQ 1: **PASSED**",
+		"**REQ 1** - PASS",
+		"REQ 1: PASS_THROUGH",
+		"1.REQ 1: PASS",
+	])("keeps %j unreported", (line) => {
+		expect(parseFinishCheckLedger(line, ["a"])[0]?.status).toBe("unreported");
+	});
+
+	it("does not take the next report line as the value of a bare one", () => {
+		const ledger = parseFinishCheckLedger("REQ 1: PASS\nREQ 2: FAIL - 9 ms <= 5 ms", ["a", "latency under 5 ms"]);
+		expect(ledger.map(({ status, measured }) => [status, measured])).toEqual([
+			["pass", undefined],
+			["fail", "9 ms <= 5 ms"],
+		]);
+	});
+
+	it("still reads a value written on a following line", () => {
+		expect(parseFinishCheckLedger("REQ 1: PASS -\n0.58 acc", ["a"])[0]?.measured).toBe("0.58 acc");
+		expect(parseFinishCheckLedger("REQ 1: PASS\n\n- accuracy 0.65 >= 0.62", ["a"])[0]?.measured).toBe(
+			"accuracy 0.65 >= 0.62",
+		);
+	});
+
+	it("reads a reply of mostly blank lines in linear time", () => {
+		const fastest = (blankLines: number) => {
+			const reply = `${"\n".repeat(blankLines)}REQ 1: PASS`;
+			let best = Number.POSITIVE_INFINITY;
+			for (let run = 0; run < 5 && best > 0.01; run++) {
+				const started = performance.now();
+				expect(parseFinishCheckLedger(reply, ["a"])[0]?.status).toBe("pass");
+				best = Math.min(best, performance.now() - started);
+			}
+			return best;
+		};
+		const small = fastest(5_000);
+		expect(fastest(20_000)).toBeLessThan(small * 10 + 10);
+	});
+
 	it("asks numeric items for one comparison per limit, and keeps path-only wording", () => {
 		expect(buildFinishCheckMessage(extractRequirements(COREWARS))).toContain("`<label> <measured> <op> <limit>`");
 		expect(buildFinishCheckMessage(extractRequirements(COREWARS))).toContain("Write only the current measurement");
@@ -218,6 +322,17 @@ describe("finish-check ledger comparisons", () => {
 		);
 		expect(result).toMatchObject({ status: "fail", source: "compared", numeric: true, hasMeasurement: true });
 		expect(result.gaps).toEqual(["stone 74 >= 75", "paper 70 >= 75", "snake 7 >= 33"]);
+	});
+
+	it("keeps a PASS whose measurement shows its arithmetic, and never clears a FAIL", () => {
+		const fasttext = extractRequirements(FASTTEXT);
+		expect(item("REQ 1: PASS - accuracy 74/100 = 0.74 >= 0.62", fasttext)).toMatchObject({
+			status: "pass",
+			source: "reported",
+			gaps: [],
+			hasMeasurement: true,
+		});
+		expect(item("REQ 1: FAIL - accuracy 74/100 = 0.74", fasttext)).toMatchObject({ status: "fail", gaps: [] });
 	});
 
 	it("keeps an honest FAIL as reported", () => {

@@ -1,4 +1,5 @@
 import type { GoalAutonomyBudget } from "../../goal-continuation.ts";
+import { SUBAGENT_COST_ENTRY } from "../../subagents/types.ts";
 
 interface Spend {
 	budget: GoalAutonomyBudget;
@@ -27,6 +28,11 @@ export class GoalBudgetState {
 		for (const raw of entries) {
 			const entry = record(raw);
 			const data = record(entry?.data);
+			// A worker turn names no goal, so it counts against every budget open at this point of the log.
+			if (entry?.type === "custom" && entry.customType === SUBAGENT_COST_ENTRY && data) {
+				for (const key of this.spend.keys()) this.addSpend(key, data);
+				continue;
+			}
 			if (entry?.type !== "custom" || !data || typeof data.goalId !== "string" || typeof data.createdAt !== "string")
 				continue;
 			const key = `${data.goalId}@${data.createdAt}`;
@@ -51,18 +57,19 @@ export class GoalBudgetState {
 					},
 					spentUsd: data.accountingVersion === 1 ? finiteCost(data.spentUsd) : undefined,
 				});
-			} else if (
-				entry.customType === "goal_autonomy_spend" &&
-				typeof data.settlementId === "string" &&
-				this.admit(key, data.settlementId)
-			) {
-				const spend = this.spend.get(key);
-				if (spend) {
-					const cost = finiteCost(data.costUsd);
-					spend.spentUsd = spend.spentUsd !== undefined && cost !== undefined ? spend.spentUsd + cost : undefined;
-				}
+			} else if (entry.customType === "goal_autonomy_spend") {
+				this.addSpend(key, data);
 			}
 		}
+	}
+
+	/** Add one recorded settlement; a cost that is not a finite number makes the spend unknown. */
+	private addSpend(key: string, data: Record<string, unknown>): void {
+		if (typeof data.settlementId !== "string" || !this.admit(key, data.settlementId)) return;
+		const spend = this.spend.get(key);
+		if (!spend) return;
+		const cost = finiteCost(data.costUsd);
+		spend.spentUsd = spend.spentUsd !== undefined && cost !== undefined ? spend.spentUsd + cost : undefined;
 	}
 
 	admit(key: string, id: string | object): boolean {

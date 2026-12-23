@@ -1,9 +1,11 @@
 import type { AgentMessage } from "omk-agent-core";
+import { isSentToModel } from "../messages.ts";
 import { stripTrailingFailedAssistantTurn } from "../provider-retry.ts";
 import { estimateTextTokens } from "../text-token-estimate.ts";
 import { estimateTokens } from "./compaction.ts";
 
 function estimateMessageTokensConservative(message: AgentMessage): number {
+	if (!isSentToModel(message)) return 0;
 	const base = estimateTokens(message);
 	const rec = message as unknown as Record<string, unknown>;
 	let cjkAware = 0;

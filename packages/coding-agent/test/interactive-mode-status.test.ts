@@ -1576,4 +1576,37 @@ describe("InteractiveMode.handleEvent message_end", () => {
 			isError: true,
 		});
 	});
+
+	test("settles a tool block whose call never ran when its result arrives", async () => {
+		const pendingTool = { updateResult: vi.fn() };
+		const fakeThis = {
+			isInitialized: true,
+			streamingComponent: undefined,
+			streamingMessage: undefined,
+			ui: { requestRender: vi.fn() },
+			pendingTools: new Map([["tool-1", pendingTool]]),
+			footer: { invalidate: vi.fn() },
+		};
+		const handleEvent = Reflect.get(InteractiveMode.prototype, "handleEvent") as (
+			this: typeof fakeThis,
+			event: AgentSessionEvent,
+		) => Promise<void>;
+
+		await handleEvent.call(fakeThis, {
+			type: "message_end",
+			message: {
+				role: "toolResult",
+				toolCallId: "tool-1",
+				toolName: "bash",
+				content: [{ type: "text", text: "Not executed" }],
+				isError: true,
+				timestamp: 0,
+			},
+		});
+
+		expect(pendingTool.updateResult).toHaveBeenCalledWith(
+			expect.objectContaining({ content: [{ type: "text", text: "Not executed" }], isError: true }),
+		);
+		expect(fakeThis.pendingTools.size).toBe(0);
+	});
 });

@@ -20,6 +20,8 @@ import type {
 	SubagentInstanceSnapshot,
 	SubagentNotification,
 	SubagentRunner,
+	SubagentTurnCost,
+	SubagentTurnResult,
 	SubagentTypeSpec,
 } from "./types.ts";
 import { cleanupSubagentWorkspace, type GitCommandRunner, prepareSubagentWorkspace } from "./workspace-isolation.ts";
@@ -35,6 +37,8 @@ export interface SubagentManagerOptions {
 	readonly git?: GitCommandRunner;
 	readonly now?: () => number;
 	readonly onNotification?: (notification: SubagentNotification) => void;
+	/** Called once per started turn, including failed and killed ones. */
+	readonly onTurnCost?: (cost: SubagentTurnCost) => void;
 }
 
 export class SubagentManager {
@@ -45,6 +49,7 @@ export class SubagentManager {
 	private readonly git?: GitCommandRunner;
 	private readonly now: () => number;
 	private readonly onNotification?: (notification: SubagentNotification) => void;
+	private readonly onTurnCost?: (cost: SubagentTurnCost) => void;
 	private readonly registry = new SubagentTypeRegistry();
 	private readonly instances = new Map<string, ManagedSubagentRecord>();
 	private seq = 0;
@@ -57,6 +62,7 @@ export class SubagentManager {
 		this.git = options.git;
 		this.now = options.now ?? Date.now;
 		this.onNotification = options.onNotification;
+		this.onTurnCost = options.onTurnCost;
 	}
 
 	listTypes(): SubagentTypeSpec[] {
@@ -198,20 +204,32 @@ export class SubagentManager {
 				record.abortController = controller;
 				record.state = "running";
 				record.error = undefined;
+				record.loopGuardStop = undefined;
 				record.updatedAt = this.now();
 
+				let costUsd: number | undefined;
+
 				try {
-					const result = await this.runner.runTurn({
-						id: record.id,
-						spec: record.spec,
-						role: record.role,
-						prompt,
-						isFollowUp: record.turns > 0,
-						modelTier: record.modelTier,
-						workspace: record.workspace,
-						depth: record.depth,
-						signal: controller.signal,
-					});
+					let result: SubagentTurnResult;
+					try {
+						result = await this.runner.runTurn({
+							id: record.id,
+							spec: record.spec,
+							role: record.role,
+							prompt,
+							isFollowUp: record.turns > 0,
+							modelTier: record.modelTier,
+							workspace: record.workspace,
+							depth: record.depth,
+							signal: controller.signal,
+							reportCost: (cost) => {
+								costUsd = cost;
+							},
+						});
+					} finally {
+						// Before the kill check and the report, so every turn is charged before it can be read.
+						this.onTurnCost?.({ subagentId: record.id, costUsd });
+					}
 					if (this.isKilled(record)) break;
 					record.turns += 1;
 					if (result.resolvedModel) record.resolvedModel = result.resolvedModel;

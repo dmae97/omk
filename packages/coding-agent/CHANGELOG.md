@@ -2,9 +2,71 @@
 
 ## [Unreleased]
 
+### Added
+
+- `OMK_HARNESS2=1` (default off) remembers what this machine refuses or lacks, such as programs outside a shell allowlist or tools that cannot leave the project root, and tells later sessions in one short note that stays byte-identical for the whole session. `/harness2` lists, forgets and audits.
+
+### Changed
+
+- `OMK_TIERED_COMPACTION=1` now folds an old `read`, `bash`, `grep`, `find` or `ls` result only after at least 10 requests have carried it and only when that is cheaper than carrying it on. Before, it cut results the model had not seen yet and rewrote the prompt almost every turn, which could cost more than leaving it off. On models that bind thinking to its prefix it waits until the provider cache has expired.
+- Auto-escalation (`OMK_AUTO_ESCALATION=1`) reacts only to test, build, lint and type-check commands, advises once per stalled check and forgets it after a pass, a new prompt, a model change or tree navigation. It also no longer keeps the output of every turn in memory.
+- Auto-escalation tells the model which check is stuck. It used to ask the model to switch models, which it cannot do.
+- Metacog advisories are appended as messages. They used to change the system prompt, and the provider then billed the whole conversation at full price again.
+- `tool_search` loads a server for the very next step of the same run, and says so. The model used to have to wait for the next prompt.
+
 ### Fixed
 
+- With `OMK_TIERED_COMPACTION=1`, `bash` output over 3KB says which lines it shows instead of claiming to show all of them, and no longer cuts lines in the middle.
+- Sessions on Claude Opus 5.6, Sonnet 5.6 and Fable 5.2 no longer stop with `The block is bound to a different conversation` after a compaction, a tool-set change or a changed system prompt. OMK drops the thinking the provider refused and sends the request again.
+- With the context governor on, a compacted session no longer refuses every later prompt when an extension's `context` handler receives copies of the messages.
+- With the context governor on, `AGENTS.md` and other instruction files reach the model in full while they fit. Before, a project file over about 2.5KB was replaced by a bare pointer and a global one was cut to 3,000 characters, even with most of the budget free.
+- With the context governor on, the system prompt no longer carries cache-hit counters. They changed twice every five minutes, and each change made the provider bill the whole conversation again.
+- The context governor no longer copies your global instruction files into `.omk/cache/context-budget-v2` of every project. Rendered entries stay in memory, which is also faster: loading a grown snapshot took 43 ms and rendering from nothing takes 7 ms. Set `OMK_CONTEXT_GOVERNOR_CACHE_DIR` to persist them in a folder you choose, and delete the old folder if a project still has one.
+- `OMK_CORE4_LAZY_SCHEMA=1` and `OMK_PARETO_HARNESS=1` no longer drop subagent, `skill_search`, todo, diagnostics and extension tools that the prompt still listed. Only MCP tools wait now, and the flag adds the `tool_search` tool that loads them. A model switch during a run no longer replaces the system prompt with a short one that had no runtime trust boundary.
+- With `OMK_TOOL_MORPHING=1` the system prompt describes the edit tool a request carries (`apply_patch` or `str_replace`) instead of telling the model to call `edit`.
+- A model switch during a run, such as a quota failover, keeps the rules that extensions added to the system prompt, including the finish discipline for destructive changes.
+- A turn that a message starts, such as a subagent report, keeps the skill choice of the first prompt. Before, the system prompt changed for that turn and changed back on the next one, and the provider billed the whole conversation again both times.
+- A tool that an extension activates twice is sent once.
+- A long one-line paste, such as minified JSON, base64 or numeric CSV, no longer freezes the screen for seconds before the request is sent.
+- The finish check reads report lines written in markdown, such as `**REQ 1:** FAIL`, and a bare `REQ 1: PASS` no longer takes the next line as its value. Both could hide a failed requirement.
+- A requirement that passed is no longer turned into a failure when its measurement shows the arithmetic, as in `74/100 = 0.74 >= 0.7`.
+- With `OMK_FINISH_CHECK_REVERIFY`, a task that names a device or a pipe such as `/dev/urandom` no longer hangs the run past every abort.
+- `bash` works in a project folder whose name contains `token`, `secret` or `credential`. Every command there was refused with `path.secret`.
+- Korean requests find skills whatever particle or ending a word carries: `커밋해줘` finds a skill about `커밋`. Before, skill search and the relevance ranking compared Korean words only as written.
+- Receiving a long tool argument, such as a large file write, uses far less CPU. A 64KB argument that arrived in 24-character pieces took 2.7 seconds of CPU and now takes 0.13.
+- Running `/compact` twice, or recovering twice from a context overflow, keeps the goal and constraints of the earlier summary. The second summary used to start from "No prior history." when the cut fell inside a turn.
+- Compaction no longer treats text that OMK adds to a prompt, such as an auto-loaded skill, as the start of a turn. A cut at that point moved the current request into the old history, and recovery without a model lost it.
+- When the context overflows in the middle of a long task and no model can write the summary, the recovery now keeps the request that started the turn, up to 4,000 characters.
+- Output that never reaches the model, such as `!!` commands and screen-only reports, counts as zero tokens. Two large `!!` outputs used to push the whole conversation out of the part that compaction keeps.
+- Token estimates count Korean, Japanese and Chinese characters as one token each instead of a quarter. A Korean session set to keep 20k tokens kept about 65k.
+- A session no longer compacts again on every prompt after a compaction in a small context window.
+- `/compact` in a session with nothing to summarize says so instead of paying for a summary, and compacting again right away keeps the last summary without calling a model.
+- Recovery without a model keeps the request that started the work as well as messages sent while it ran.
+- Native subagents return their own report again. They used to run the lead's finish check and answer with its reply, and they could take over the lead's `/goal` and use up its rounds.
+- `/goal budget` counts what native subagents spend, failed and killed turns included. A worker that spent more than the whole budget used to count as zero.
+- A subagent that the loop guard stopped can be continued with `send_message`. It used to stop again on its first reply.
+- `/goal verify` reads its own flags only before the command, so `--force`, `--rerun`, `--reuse` and `--auto` of the command itself stay in the approved check.
+- The goal audit (`OMK_GOAL_AST_AUDIT=1`) reads every changed file when it runs from a package folder, and catches weakened tests that were renamed, are larger than 1 MB, have a non-ASCII name or were swapped for a link. It refuses completion when it cannot read the changes.
+- The tool circuit breaker counts timeouts as failures, and a recovery probe that timed out, was cancelled or was blocked no longer locks the tool for the rest of the session.
+- A failed MCP tool call reaches the model as a failure. It used to look like a success, so the circuit breaker never opened for MCP tools.
+- Cancelling a turn no longer lets auto-escalation queue a message that starts a new run.
+- The progress-stall guard no longer treats different searches and file reads as the same failed attempt.
+- Metacog no longer counts tool calls you cancelled as failures.
+- Auto-escalation recognizes the same test failure when only the run time differs.
+- Native subagents follow the documented worker rules. They no longer load your extensions unless `OMK_WORKER_EXTENSIONS` names them, no longer get skills or an adapted reasoning effort on their own, and they shut their extensions down when they end.
+- Tool calls from a reply that was cut off at the model's output limit no longer run. A cut `rm -f data.csv.bak` could delete `data.csv`. Three such replies in a row stop the run with an error.
+- When an extension replaces a message in `message_end`, for example to hide a secret, the running agent now executes and sends the replacement. It used to send the original.
+- Changing the model, thinking level, tools or system prompt while the agent works applies to its next request, and a tool you turn off no longer runs.
+- Servers that reuse or leave out tool call ids work. A run used to end silently at its second tool call, and the session could not be opened again.
+- Saved sessions with repeated or empty tool call ids open again. The file itself is not changed.
+- Continuing after a finished or length-cut answer sends "Continue." instead of an empty message, which some providers dropped and then refused the request.
 - The tmux status rail writes its once-per-second frame under `XDG_RUNTIME_DIR` when that directory is usable, so a busy disk under `TMPDIR` no longer stalls the UI. It falls back to the temporary directory otherwise.
+
+### Removed
+
+- Removed `applyTieredObservationCompaction` and its types from the package exports. `AgedResultFolder` replaces it.
+- Removed the Core-4 prompt builder and tool filter (`buildCore4InitialPromptPrefix`, `filterToolsForCore4Turn`, `formatDeferredCapabilityIndexLine`, `CORE4_TOOL_NAMES`, `INITIAL_PROMPT_BUDGET_TOKENS` and their types) and `formatMorphedPromptAppendix` from the package exports. `morphToolsForTurn` replaces `morphAndFilterToolsForTurn`.
+- `define_subagent` no longer offers `enableMcpTools` and `enableSubagentTools`. They were stored and never used, so a worker did not get those tools.
 
 ## [3.1.6] - 2026-12-22
 

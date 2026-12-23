@@ -37,6 +37,8 @@ The system-prompt builder records a stable cache boundary immediately after OMK'
 - **OpenAI-family transports** (Responses, supported Chat Completions, Codex Responses, and Azure Responses) keep the complete prompt text but derive `prompt_cache_key` affinity from the stable prefix plus canonical tool schemas when their cache settings allow it. Session IDs remain available for request/session affinity. Direct `omk-ai` callers without boundary metadata retain session-derived cache-key behavior where supported.
 - If an extension replaces the built system prompt, OMK sets an explicit boundary bypass unless the replacement is byte-identical. Anthropic omits the system-prefix cache marker and OpenAI-family requests omit content/session-derived cache affinity for that turn, preventing a dynamic or extension-controlled replacement from being treated as stable content.
 
+Claude 5.5 and later bind each thinking block to everything that came before it and [refuse the request](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/fix-bound-to-a-different-conversation) once that changed, which compaction, tool-set changes and extension prompts all do. OMK then sends the request again without the block the provider named and the thinking after it, and keeps those blocks out of later requests. The reply records a `stale_thinking_dropped` diagnostic with the provider's reason. Thinking from before the change is kept.
+
 `/session` reports provider cache-read/cache-write tokens, provider cache-hit rate (`cacheRead / (input + cacheRead + cacheWrite)`), stable-prefix size, key changes, boundary bypasses, and the last local break reason. These diagnostics explain local cache-affinity changes; only provider-returned usage proves an actual cache hit.
 
 This follows the stable-prefix/dynamic-suffix pattern used by OpenClaw's pinned [`system-prompt-cache-boundary.ts`](https://github.com/openclaw/openclaw/blob/78486e27511c945a01c7e719b7e271e437ffb7a2/packages/ai/src/utils/system-prompt-cache-boundary.ts), while carrying the boundary as typed request metadata instead of an in-band marker. OpenClaw's [`prompt-cache-observability.ts`](https://github.com/openclaw/openclaw/blob/78486e27511c945a01c7e719b7e271e437ffb7a2/src/agents/embedded-agent-runner/prompt-cache-observability.ts) and [`live-cache-regression-runner.ts`](https://github.com/openclaw/openclaw/blob/78486e27511c945a01c7e719b7e271e437ffb7a2/src/agents/live-cache-regression-runner.ts) are the reference patterns for digest and live-regression diagnostics. OMK unit tests verify payload shape and key stability; no live cache-hit claim is made without provider evidence.
@@ -75,7 +77,11 @@ If the reserved budget exceeds the context window, the reserve boundary is ignor
 | `rearmRatio` | `0.75 × maxUsageRatio` | Ratio below which a triggered compaction can rearm |
 | `emergencyRatio` | `0.98` | Emergency compaction ratio |
 
+Right after a compaction there is no provider usage yet, so the pre-prompt check estimates the whole request, system prompt and tool schemas included. Such an estimate re-arms only when it is below `rearmRatio` with a 1.5x margin, because real tokenizers can count more tokens than the estimate.
+
 You can also trigger manually with `/compact [instructions]`, where optional instructions focus the summary. If an external prompt is active or in preflight, manual compaction requests cancellation and waits for that prompt's producer to restore its stream/auth budget wrappers before starting its own summary. The wait is bound to that producer, not a later prompt. Waiting for the inner agent alone is insufficient: its outer prompt can still own a wrapper that is about to close. Compaction reserves admission before yielding so a new prompt or competing compaction cannot enter that handoff.
+
+In the terminal UI, `/compact` reports that there is nothing to compact when the whole session is recent enough to keep, unless an extension handles `session_before_compact` or you give new instructions for an existing summary. A repeated compaction with nothing new to summarize keeps the earlier summary without a model call.
 
 A compaction invoked inside the current prompt's preflight shares that budget rather than cancelling itself. Reentrant compaction from the same prompt's actively running agent/tool is rejected instead of waiting on itself. Abort-driven terminal events, including tool results, persist before the transcript is captured.
 
@@ -128,14 +134,14 @@ another over-limit request would otherwise strand the session. Aborts stop the
 ladder in every mode. Branch summarization does not use this rescue ladder.
 
 The deterministic path preserves structured rules, file operations, a bounded
-prior summary and the recent cut-point window, but discards older turns without
-semantic summarization. Its `Deterministic emergency compaction` heading and
+prior summary, the request and steering of a split turn (bounded) and the recent cut-point
+window, but discards older turns without semantic summarization. Its `Deterministic emergency compaction` heading and
 `details.deterministicEmergency` flag distinguish it from a model summary.
 This fallback still must pass the normal compaction transaction checks.
 
 ### How It Works
 
-1. **Find cut point**: Walk backwards from newest message, accumulating token estimates until `keepRecentTokens` (default 20k, configurable in `~/.omk/agent/settings.json` or `<project-dir>/.omk/settings.json`) is reached
+1. **Find cut point**: Walk backwards from newest message, accumulating token estimates until `keepRecentTokens` (default 20k, configurable in `~/.omk/agent/settings.json` or `<project-dir>/.omk/settings.json`) is reached. Estimates count four characters per token and about one token per Hangul, kana or CJK ideograph. Text that is never sent to the model, such as `!!` command output, counts as zero.
 2. **Extract messages**: Collect messages from the previous kept boundary (or session start) up to the cut point
 3. **Generate summary**: Call LLM to summarize with structured format, passing the previous summary as iterative context when present.
 4. **Apply knowledge triage**: Strip any model-generated managed-rule section, then append only explicit user-authored rules carried by the deterministic triage layer.
@@ -180,7 +186,7 @@ On repeated compactions, the summarized span starts at the previous compaction's
 
 ### Split Turns
 
-A "turn" starts with a user message and includes all assistant responses and tool calls until the next user message. Normally, compaction cuts at turn boundaries.
+A "turn" starts with a user message and includes all assistant responses and tool calls until the next user message. Messages added with a prompt, such as auto-loaded skill bodies or extension context, belong to its turn. Normally, compaction cuts at turn boundaries.
 
 When a single turn exceeds `keepRecentTokens`, the cut point lands mid-turn at an assistant message. This is a "split turn":
 
@@ -204,7 +210,7 @@ Split turn (one huge turn exceeds budget):
 
 For split turns, omk generates two summaries and merges them:
 
-1. **History summary**: Previous context (if any)
+1. **History summary**: Previous context (if any). When the split turn has no earlier history to summarize, the previous summary is carried over unchanged.
 2. **Turn prefix summary**: The early part of the split turn
 
 ### Cut Point Rules

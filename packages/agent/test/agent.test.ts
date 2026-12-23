@@ -886,7 +886,7 @@ describe("Agent", () => {
 		expect(providerCallCount).toBe(0);
 		// No failure assistant fabricated over the corrupt transcript.
 		expect(agent.state.messages.filter((message) => message.role === "assistant")).toHaveLength(0);
-		expect(agent.state.errorMessage).toBeUndefined();
+		expect(agent.state.errorMessage).toContain("ghost");
 		// Fail-closed terminal sequence: the prompt message is recorded, then agent_end.
 		expect(events).toEqual(["agent_start", "turn_start", "message_start", "message_end", "agent_end"]);
 	});
@@ -924,7 +924,7 @@ describe("Agent", () => {
 		// No provider request and no fabricated assistant over the corrupt transcript.
 		expect(providerCallCount).toBe(0);
 		expect(agent.state.messages.filter((message) => message.role === "assistant")).toHaveLength(0);
-		expect(agent.state.errorMessage).toBeUndefined();
+		expect(agent.state.errorMessage).toContain("ghost");
 		// Fail-closed terminal sequence: the continuation rejects before agent_start.
 		expect(events).toEqual(["agent_end"]);
 	});

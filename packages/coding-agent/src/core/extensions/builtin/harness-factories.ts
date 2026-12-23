@@ -1,4 +1,5 @@
 import { createPstackWorkflowExtension } from "../../pstack-workflow-extension.ts";
+import { workerSessionEnv } from "../../subagents/worker-env.ts";
 import type { ExtensionFactory } from "../types.ts";
 import deepseekHarness from "./deepseek-harness.ts";
 import deliverableGuard from "./deliverable-guard.ts";
@@ -14,7 +15,20 @@ export interface HarnessFactoryEntry {
 	readonly path: string;
 	/** Environment variable that turns this built-in off when set to a disabling value. */
 	readonly envVar: string;
+	/** A worker session loads what this returns instead (nothing for `undefined`). Omitted: same as the lead. */
+	readonly worker?: (env: NodeJS.ProcessEnv) => ExtensionFactory | undefined;
 }
+
+const leadOnly = (): undefined => undefined;
+
+/** Workers get the verification turn only when `OMK_FINISH_CHECK_WORKERS` asks for it. */
+function workerFinishCheck(env: NodeJS.ProcessEnv): ExtensionFactory | undefined {
+	if (!env.OMK_FINISH_CHECK_WORKERS?.trim()) return undefined;
+	return (omk) => finishCheck(omk, { env: workerSessionEnv(env), readBudget: () => undefined });
+}
+
+const outputGuard: ExtensionFactory = (omk) => deliverableGuard(omk);
+const leadCheck: ExtensionFactory = (omk) => finishCheck(omk);
 
 /** Built-in harness extensions loaded after user extensions, in this order. */
 export const HARNESS_FACTORIES: readonly HarnessFactoryEntry[] = [
@@ -22,10 +36,10 @@ export const HARNESS_FACTORIES: readonly HarnessFactoryEntry[] = [
 	{ factory: toolPairRepair, path: "<builtin:tool-pair-repair>", envVar: "OMK_TOOL_PAIR_REPAIR" },
 	{ factory: deepseekHarness, path: "<builtin:deepseek-harness>", envVar: "OMK_DEEPSEEK_HARNESS" },
 	{ factory: promptPreset, path: "<builtin:prompt-preset>", envVar: "OMK_PROMPT_PRESET" },
-	{ factory: goalController, path: "<builtin:goal-controller>", envVar: "OMK_GOAL_CONTROLLER" },
+	{ factory: goalController, path: "<builtin:goal-controller>", envVar: "OMK_GOAL_CONTROLLER", worker: leadOnly },
 	// Before finish-check, so a file restored at settle is in place for the verification turn (spec 034).
-	{ factory: (omk) => deliverableGuard(omk), path: "<builtin:deliverable-guard>", envVar: "OMK_DELIVERABLE_GUARD" },
-	{ factory: (omk) => finishCheck(omk), path: "<builtin:finish-check>", envVar: "OMK_FINISH_CHECK" },
+	{ factory: outputGuard, path: "<builtin:deliverable-guard>", envVar: "OMK_DELIVERABLE_GUARD", worker: leadOnly },
+	{ factory: leadCheck, path: "<builtin:finish-check>", envVar: "OMK_FINISH_CHECK", worker: workerFinishCheck },
 	{ factory: createPstackWorkflowExtension(), path: "<builtin:pstack-workflow>", envVar: "OMK_PSTACK_WORKFLOW" },
 	{ factory: createMetacogExtension(), path: "<builtin:metacog>", envVar: "OMK_METACOG" },
 ];

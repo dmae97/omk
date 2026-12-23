@@ -10,11 +10,11 @@ const NO_MATCH_TEXTS = new Set(["Command exited with code 1", "(no output)\n\nCo
 /** grep and rg both exit 1 for "no match" and 2 for an error. */
 const SEARCH_PROGRAMS = new Set(["grep", "egrep", "fgrep", "rg"]);
 
-/** The last stage of a shell command: text after the last unquoted `|`, `||`, `&&`, `&`, `;` or newline. */
-export function lastShellStage(command: string): string {
+/** The stages of a shell command: the text between unquoted `|`, `||`, `&&`, `&`, `;` and newlines. */
+export function shellStages(command: string): string[] {
+	const stages: string[] = [];
 	let quote: string | undefined;
 	let start = 0;
-	let last = "";
 	for (let index = 0; index < command.length; index += 1) {
 		const char = command[index];
 		if (char === "\\" && quote !== "'") {
@@ -32,13 +32,17 @@ export function lastShellStage(command: string): string {
 		) {
 			// Redirection (`2>&1`, `&>file`), not a separator.
 		} else if (char === "|" || char === "&" || char === ";" || char === "\n") {
-			const stage = command.slice(start, index).trim();
-			if (stage) last = stage;
+			stages.push(command.slice(start, index).trim());
 			start = index + 1;
 		}
 	}
-	const tail = command.slice(start).trim();
-	return tail || last;
+	stages.push(command.slice(start).trim());
+	return stages.filter(Boolean);
+}
+
+/** The last stage of a shell command, or an empty string. */
+export function lastShellStage(command: string): string {
+	return shellStages(command).at(-1) ?? "";
 }
 
 /** spec 071 rule 3 no-match exception: bash grep/rg with exit 1 and empty output does not count toward same_error. */

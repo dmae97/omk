@@ -101,6 +101,20 @@ afterEach(() => {
 });
 
 describe("/goal acceptance checks", () => {
+	it("runs the command with its own --force, --rerun, --reuse and --auto, taking only the leading ones", async () => {
+		const cwd = gitRepo();
+		const outside = realpathSync(mkdtempSync(join(tmpdir(), "omk-goal-args-")));
+		roots.push(outside);
+		const log = join(outside, "args.log");
+		writeFileSync(join(cwd, "record.sh"), `printf '%s\\n' "$*" >> '${log}'\n`);
+		const h = harness(cwd);
+		await h.goal("Ship the app");
+
+		await h.goal("verify --force sh record.sh run --force --auto && sh record.sh --reuse --rerun");
+
+		expect(readFileSync(log, "utf8")).toBe("run --force --auto\n--reuse --rerun\n");
+	});
+
 	it("attaches a passing check as evidence and completes on it", async () => {
 		const cwd = gitRepo();
 		const h = harness(cwd);

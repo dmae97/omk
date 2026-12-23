@@ -2520,20 +2520,24 @@ describe("agentLoop dag-v2 scheduler", () => {
 			toolScheduler: "dag-v2",
 		};
 
+		let replies = 0;
 		const stream = agentLoop([createUserMessage("go")], context, config, undefined, () => {
+			const calls = replies++ === 0;
 			const mockStream = new MockAssistantStream();
 			queueMicrotask(() => {
 				mockStream.push({
 					type: "done",
-					reason: "toolUse",
-					message: createAssistantMessage(
-						[
-							{ type: "toolCall", id: "slow-1", name: "slow", arguments: { value: "a" } },
-							{ type: "toolCall", id: "ghost", name: "ghost", arguments: { value: "b" } },
-							{ type: "toolCall", id: "slow-2", name: "slow", arguments: { value: "c" } },
-						],
-						"toolUse",
-					),
+					reason: calls ? "toolUse" : "stop",
+					message: calls
+						? createAssistantMessage(
+								[
+									{ type: "toolCall", id: "slow-1", name: "slow", arguments: { value: "a" } },
+									{ type: "toolCall", id: "ghost", name: "ghost", arguments: { value: "b" } },
+									{ type: "toolCall", id: "slow-2", name: "slow", arguments: { value: "c" } },
+								],
+								"toolUse",
+							)
+						: createAssistantMessage([{ type: "text", text: "done" }]),
 				});
 			});
 			return mockStream;
@@ -3335,7 +3339,7 @@ describe("P0 terminal and final-argument DAG guards", () => {
 		expect(executions).toBe(0);
 		expect(providerCalls).toBe(1);
 		expect(messages.filter((message) => message.role === "toolResult")).toHaveLength(0);
-		expect(events.filter((event) => event.type === "turn_end")).toHaveLength(0);
+		expect(events.filter((event) => event.type === "turn_end")).toHaveLength(1);
 		expect(events[events.length - 1]?.type).toBe("agent_end");
 	});
 
@@ -4261,5 +4265,79 @@ describe("tool-result/v2 disposition envelope (ALG001-C / ALG004-D)", () => {
 		});
 		const starts = events.flatMap((event) => (event.type === "tool_execution_start" ? [event.toolCallId] : []));
 		expect(starts).not.toContain("t2");
+	});
+});
+
+describe("agentLoop replies cut at the output limit", () => {
+	const schema = Type.Object({ path: Type.String() });
+
+	function writeTool(executed: string[]): AgentTool<typeof schema, Record<string, never>> {
+		return {
+			name: "write",
+			label: "Write",
+			description: "Write a path",
+			parameters: schema,
+			async execute(toolCallId) {
+				executed.push(toolCallId);
+				return { content: [{ type: "text", text: "written" }], details: {} };
+			},
+		};
+	}
+
+	/** Every reply is cut at the output limit and asks for two writes. */
+	function alwaysCut(requests: Message[][]) {
+		return (_model: unknown, context: { messages: Message[] }) => {
+			requests.push([...context.messages]);
+			const turn = requests.length;
+			// An unbounded loop would starve the test timeout, so the script gives up after six turns.
+			const message =
+				turn > 6
+					? createAssistantMessage([{ type: "text", text: "gave up" }])
+					: createAssistantMessage(
+							[
+								{ type: "toolCall", id: `a${turn}`, name: "write", arguments: { path: "a.txt" } },
+								{ type: "toolCall", id: `b${turn}`, name: "write", arguments: { path: "b.txt" } },
+							],
+							"length",
+						);
+			const response = new MockAssistantStream();
+			const reason = message.stopReason === "length" ? "length" : "stop";
+			queueMicrotask(() => response.push({ type: "done", reason, message }));
+			return response;
+		};
+	}
+
+	it.each([
+		["dag-v2", "parallel"],
+		["dag-v2", "sequential"],
+		["waves-v1", "parallel"],
+		["waves-v1", "sequential"],
+	] as const)("executes nothing under %s %s and stops after three cuts", async (toolScheduler, toolExecution) => {
+		const executed: string[] = [];
+		const requests: Message[][] = [];
+		const stream = agentLoop(
+			[createUserMessage("go")],
+			{ systemPrompt: "", messages: [], tools: [writeTool(executed)] },
+			{ model: createModel(), convertToLlm: identityConverter, toolScheduler, toolExecution },
+			undefined,
+			alwaysCut(requests),
+		);
+		const events: AgentEvent[] = [];
+		for await (const event of stream) events.push(event);
+		const messages = await stream.result();
+
+		expect(executed).toEqual([]);
+		expect(events.some((event) => event.type === "tool_execution_start")).toBe(false);
+		expect(requests).toHaveLength(3);
+		const results = messages.filter((message): message is ToolResultMessage => message.role === "toolResult");
+		expect(results.map((result) => result.toolCallId)).toEqual(["a1", "b1", "a2", "b2", "a3", "b3"]);
+		expect(results.every((result) => result.isError)).toBe(true);
+		// The second request carries the first cut calls' results back to the provider.
+		expect(requests[1]?.filter((message) => message.role === "toolResult")).toHaveLength(2);
+		expect(messages.at(-1)).toMatchObject({
+			role: "assistant",
+			stopReason: "error",
+			errorMessage: expect.stringContaining("3 replies in a row were cut off"),
+		});
 	});
 });

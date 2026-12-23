@@ -7,6 +7,7 @@ import type { Message } from "omk-ai";
 import { createBranchSummaryMessage, createCustomMessage } from "../messages.ts";
 import type { CompactionEntry, SessionEntry } from "../session-manager.ts";
 import { truncateToolResultForSummary } from "./compaction-candidates.ts";
+import { stripGeneratedRulesSection } from "./knowledge-triage-format.ts";
 
 export function getMessageFromEntryForCompaction(entry: SessionEntry): AgentMessage | undefined {
 	if (entry.type === "compaction") return undefined;
@@ -102,6 +103,23 @@ export function computeFileLists(fileOps: FileOperations): { readFiles: string[]
 	const readOnly = [...fileOps.read].filter((f) => !modified.has(f)).sort();
 	const modifiedFiles = [...modified].sort();
 	return { readFiles: readOnly, modifiedFiles };
+}
+
+const TRAILING_FILE_LIST = /<(read-files|modified-files)>\n([^<]*)\n<\/\1>$/;
+
+/**
+ * An earlier summary carried verbatim into a new one, without the parts the new one appends again: the
+ * managed rules block and the trailing file lists whose paths the new lists include.
+ */
+export function carriedSummaryBody(summary: string, fileOps: FileOperations): string {
+	const { readFiles, modifiedFiles } = computeFileLists(fileOps);
+	const relisted = new Set([...readFiles, ...modifiedFiles]);
+	let body = summary.trimEnd();
+	for (let list = TRAILING_FILE_LIST.exec(body); list; list = TRAILING_FILE_LIST.exec(body)) {
+		if (!list[2].split("\n").every((path) => relisted.has(path))) break;
+		body = body.slice(0, list.index).trimEnd();
+	}
+	return stripGeneratedRulesSection(body);
 }
 
 /**

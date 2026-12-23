@@ -53,6 +53,10 @@ is wired. Direct runtime coverage is in
 the source of truth for obligations, predictions, calibration, and policy
 arithmetic.
 
+## Built-in monitor
+
+`<builtin:metacog>` (opt out with `OMK_METACOG=0`) is separate from the library above. After two consecutive tool failures, or in `/metacog strict`, it appends a hidden advisory message to the next prompt, and again only when the advisory text changes. It never edits the system prompt, so the provider's prompt cache stays valid. Cancelled tool calls are not failures.
+
 ## Invariants enforced
 
 - Required approvals and required checks are hard constraints, not optimization

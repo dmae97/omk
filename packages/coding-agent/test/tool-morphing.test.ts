@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createMorphedEditToolDefinition,
-	formatMorphedPromptAppendix,
 	parseSearchReplaceFences,
 	parseStrReplaceCall,
 	parseV4aApplyPatch,
@@ -31,10 +30,6 @@ describe("tool morphing adapter", () => {
 		expect(resolveModelMorphFamily({ provider: "moonshot", id: "kimi-k2.5" })).toBe("claude-glm-kimi");
 		expect(resolveModelMorphFamily({ provider: "ollama", id: "qwen2.5-coder:32b" })).toBe("qwen-deepseek");
 		expect(resolveModelMorphFamily({ provider: "deepseek", id: "deepseek-reasoner" })).toBe("qwen-deepseek");
-
-		const appended = formatMorphedPromptAppendix("codex", "Base prompt");
-		expect(appended).toContain('<tool_morph family="codex">');
-		expect(formatMorphedPromptAppendix("codex", appended)).toBe(appended);
 	});
 
 	it("executes Codex V4A apply_patch for update, create, and delete operations", async () => {

@@ -14,9 +14,8 @@ import { GoalAcceptance } from "../src/core/goal-acceptance.ts";
 import { runGoalTwoStageCheck } from "../src/core/goal-verify/two-stage-runner.ts";
 import { collectHarnessDoctorReport } from "../src/core/harness-doctor.ts";
 import { collectOptInHarnessExtensions } from "../src/core/opt-in-harness-extensions.ts";
-import { applyParetoModelSwitch, morphAndFilterToolsForTurn } from "../src/core/pareto-session-bridge.ts";
+import { applyParetoModelSwitch, morphToolsForTurn } from "../src/core/pareto-session-bridge.ts";
 import { assembleSessionSystemPrompt } from "../src/core/session-system-prompt.ts";
-import { estimateTextTokens } from "../src/core/tool-morphing/index.ts";
 import { mountFilesSidebarOnMode } from "../src/modes/interactive/files-sidebar-setup.ts";
 
 describe("Pareto harness end-to-end runtime integration", () => {
@@ -35,7 +34,7 @@ describe("Pareto harness end-to-end runtime integration", () => {
 		for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 	});
 
-	it("preserves G0 byte parity when off and activates Core-4 + Tool Morphing under OMK_PARETO_HARNESS=1", () => {
+	it("describes edit when off and the model family's edit tool under OMK_PARETO_HARNESS=1", () => {
 		const base = {
 			cwd: "/workspace/demo",
 			toolNames: ["read", "bash", "edit", "write", "diagnostics"],
@@ -56,10 +55,10 @@ describe("Pareto harness end-to-end runtime integration", () => {
 		const offPrompt = assembleSessionSystemPrompt({ ...base, env: {} });
 		const paretoPrompt = assembleSessionSystemPrompt({ ...base, env: { OMK_PARETO_HARNESS: "1" } });
 
-		expect(offPrompt.prompt).not.toContain("<tool_morph");
-		expect(paretoPrompt.prompt).toContain('<tool_morph family="codex">');
-		expect(paretoPrompt.prompt).toContain("apply_patch");
-		expect(estimateTextTokens(paretoPrompt.prompt.slice(0, paretoPrompt.cacheBoundary))).toBeLessThanOrEqual(1_200);
+		expect(offPrompt.prompt).toContain("- edit: Edit files");
+		expect(offPrompt.prompt).not.toContain("apply_patch");
+		expect(paretoPrompt.prompt).toContain("- apply_patch: Edit files with apply_patch");
+		expect(paretoPrompt.prompt).not.toContain("- edit: ");
 	});
 
 	it("wires /goal verify --auto inference and AST Anti-Reward-Hacking rejection inside GoalAcceptance", async () => {
@@ -157,7 +156,7 @@ describe("Pareto harness end-to-end runtime integration", () => {
 		expect(ctrl?.handleCommand("open")).toContain("omk-tui-ide plugin off");
 	});
 
-	it("wires turn-level tool morphing + Core-4 filtering, cross-provider handoff on switch, and 2-stage verify fail-fast", async () => {
+	it("wires turn-level tool morphing, cross-provider handoff on switch, and 2-stage verify fail-fast", async () => {
 		const dummyTools = ["read", "bash", "edit", "write", "mcp_a", "mcp_b"].map(
 			(name) =>
 				({
@@ -168,13 +167,13 @@ describe("Pareto harness end-to-end runtime integration", () => {
 					execute: async () => ({ content: [], details: {} }),
 				}) as unknown as AgentTool,
 		);
-		const morphed = morphAndFilterToolsForTurn({
+		const morphed = morphToolsForTurn({
 			tools: dummyTools,
 			cwd: "/workspace/demo",
 			model: { provider: "openai-codex", id: "gpt-5.3-codex" },
 			env: { OMK_PARETO_HARNESS: "1" },
 		});
-		expect(morphed.map((t) => t.name).sort()).toEqual(["apply_patch", "bash", "read", "write"]);
+		expect(morphed.map((t) => t.name)).toEqual(["read", "bash", "write", "mcp_a", "mcp_b", "apply_patch"]);
 
 		const longText = "context detail ".repeat(1_200);
 		const agent = {

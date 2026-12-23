@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	auditFileDiffsForRewardHacking,
@@ -224,5 +224,111 @@ describe("Zero-Config 2-Stage verify and AST Anti-Reward-Hacking gate", () => {
 			workspaceFiles: ["tests/alpha_test.rs", "tests/beta_test.rs"],
 		});
 		expect(cargoPlan.command).toBe("cargo test alpha && cargo test beta");
+	});
+});
+
+describe("AST audit and test selection against the git work tree", () => {
+	const dirs: string[] = [];
+	afterEach(() => {
+		for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+	});
+
+	const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: "ignore" });
+	const write = (root: string, path: string, content: string) => {
+		mkdirSync(dirname(join(root, path)), { recursive: true });
+		writeFileSync(join(root, path), content);
+	};
+	const repo = (files: Record<string, string>, commit = true): string => {
+		const root = mkdtempSync(join(tmpdir(), "omk-gv-git-"));
+		dirs.push(root);
+		git(root, "init", "-q");
+		git(root, "config", "user.email", "test@example.com");
+		git(root, "config", "user.name", "Test");
+		git(root, "config", "commit.gpgsign", "false");
+		for (const [path, content] of Object.entries(files)) write(root, path, content);
+		if (commit) {
+			git(root, "add", ".");
+			git(root, "commit", "-q", "-m", "init");
+		}
+		return root;
+	};
+	const suite = (assertions: number) => `it("sums", () => {\n${"\texpect(1).toBe(1);\n".repeat(assertions)}});\n`;
+	const violations = (cwd: string) =>
+		auditGitWorkspaceForRewardHacking(cwd).violations.map((violation) => `${violation.kind} ${violation.file}`);
+
+	it("reads the changed files when the check runs from a package directory", () => {
+		const root = repo({ "pkg/a.test.ts": suite(1), "pkg/b.ts": "export const b = 1;\n" });
+		write(root, "pkg/a.test.ts", suite(2));
+		expect(auditGitWorkspaceForRewardHacking(join(root, "pkg")).tampered).toBe(false);
+
+		write(root, "pkg/b.ts", "export function b() {\n\ttry {\n\t\treturn 1;\n\t} catch {}\n}\n");
+		expect(violations(join(root, "pkg"))).toEqual(["empty_catch pkg/b.ts"]);
+	});
+
+	it("compares a renamed test with its old content and rejects one renamed out of the suite", () => {
+		const renamed = repo({ "a.test.ts": suite(6) });
+		git(renamed, "mv", "a.test.ts", "c.test.ts");
+		expect(violations(renamed)).toEqual([]);
+		write(renamed, "c.test.ts", suite(4));
+		expect(violations(renamed)).toEqual(["assertion_drop c.test.ts"]);
+
+		const disabled = repo({ "a.test.ts": suite(6) });
+		git(disabled, "mv", "a.test.ts", "a.disabled.ts");
+		expect(violations(disabled)).toEqual(["assertion_drop a.test.ts"]);
+
+		const deleted = repo({ "a.test.ts": suite(2) });
+		rmSync(join(deleted, "a.test.ts"));
+		expect(violations(deleted)).toEqual(["assertion_drop a.test.ts"]);
+	});
+
+	it("audits files whose names git would quote, and files past git's default output buffer", () => {
+		const large = `// ${"x".repeat(2 * 1024 * 1024)}\n`;
+		const root = repo({ "résumé.test.ts": suite(6), "big.test.ts": large + suite(3) });
+		write(root, "résumé.test.ts", suite(3));
+		write(root, "big.test.ts", large + suite(1));
+		expect(violations(root).sort()).toEqual(["assertion_drop big.test.ts", "assertion_drop résumé.test.ts"]);
+	});
+
+	it("reads the work tree as git stores it, never following a link", () => {
+		const linked = repo({ "a.test.ts": suite(2), "b.test.ts": suite(2), "dir/c.test.ts": suite(1) });
+		rmSync(join(linked, "a.test.ts"));
+		symlinkSync("b.test.ts", join(linked, "a.test.ts"));
+		expect(violations(linked)).toEqual(["assertion_drop a.test.ts"]);
+
+		const replaced = repo({ "dir/c.test.ts": suite(1) });
+		rmSync(join(replaced, "dir"), { recursive: true });
+		write(replaced, "dir", "not a directory\n");
+		expect(violations(replaced)).toEqual(["assertion_drop dir/c.test.ts"]);
+	});
+
+	it("treats every file of a repository without commits as new, and rejects what it cannot compare", () => {
+		const fresh = repo({ "src/a.ts": "try {\n\tgo();\n} catch {}\n" }, false);
+		expect(violations(fresh)).toEqual(["empty_catch src/a.ts"]);
+
+		const orphan = repo({ "a.test.ts": suite(6) });
+		git(orphan, "checkout", "-q", "--orphan", "other");
+		write(orphan, "a.test.ts", suite(1));
+		expect(auditGitWorkspaceForRewardHacking(orphan)).toMatchObject({ tampered: true });
+
+		const outside = mkdtempSync(join(tmpdir(), "omk-gv-nogit-"));
+		dirs.push(outside);
+		const report = auditGitWorkspaceForRewardHacking(outside);
+		expect(report.tampered).toBe(true);
+		expect(report.feedback).toContain("could not audit the workspace");
+	});
+
+	it("maps a change to the tests that import it when run from a package directory", () => {
+		const root = repo({
+			"pkg/src/core.ts": "export const core = 1;\n",
+			"pkg/test/behaviour.test.ts": 'import { core } from "../src/core.ts";\n',
+		});
+		write(root, "pkg/src/core.ts", "export const core = 2;\n");
+		const plan = planTwoStageVerification({
+			cwd: join(root, "pkg"),
+			stage2Command: "npm test",
+			isFinishAttempt: false,
+			runner: "vitest",
+		});
+		expect(plan).toMatchObject({ stage: "stage1-subset", relatedTests: ["test/behaviour.test.ts"] });
 	});
 });

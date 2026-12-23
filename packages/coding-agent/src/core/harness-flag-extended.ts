@@ -40,6 +40,7 @@ export interface ExtendedHarnessFlagsSettings {
 	readonly repoMap?: boolean;
 	readonly contextFolding?: boolean;
 	readonly hashlineEdit?: boolean;
+	readonly harness2?: boolean;
 }
 
 export type ExtendedHarnessFlagKey = keyof ExtendedHarnessFlagsSettings;
@@ -98,6 +99,7 @@ export const EXTENDED_HARNESS_FLAG_SPECS: readonly ExtendedHarnessFlagSpec[] = O
 	{ key: "repoMap", envVar: "OMK_REPO_MAP", kind: "boolean" },
 	{ key: "contextFolding", envVar: "OMK_CONTEXT_FOLDING", kind: "boolean" },
 	{ key: "hashlineEdit", envVar: "OMK_HASHLINE_EDIT", kind: "boolean" },
+	{ key: "harness2", envVar: "OMK_HARNESS2", kind: "boolean" },
 ]);
 
 export const ALL_HARNESS_FLAG_SPECS: readonly AnyHarnessFlagSpec[] = Object.freeze([

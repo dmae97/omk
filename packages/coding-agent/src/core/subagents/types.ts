@@ -9,6 +9,9 @@ import type { LoopGuardCaps, LoopGuardStop } from "../subagent-loop-guard.ts";
 
 export const NATIVE_SUBAGENTS_ENV = "OMK_NATIVE_SUBAGENTS";
 
+/** Lead-session entry for one worker turn's provider spend; `costUsd: null` means unknown. */
+export const SUBAGENT_COST_ENTRY = "subagent_turn_cost";
+
 export type SubagentModelTier = "inherit" | "flash_lite" | "flash" | "pro";
 export type SubagentWorkspaceMode = "inherit" | "share" | "branch";
 export type SubagentLiveState = "running" | "idle" | "failed" | "killed";
@@ -19,10 +22,6 @@ export interface SubagentTypeSpec {
 	readonly systemPrompt: string;
 	/** Grants edit, write, and bash tools; when false, worker is strictly read-only. */
 	readonly enableWriteTools: boolean;
-	/** Grants access to parent MCP tools when available. */
-	readonly enableMcpTools: boolean;
-	/** Allows defining/invoking nested subagents up to `maxDepth`. */
-	readonly enableSubagentTools: boolean;
 	/** Optional default loop-guard caps applied to workers of this type. */
 	readonly defaultCaps?: LoopGuardCaps;
 	/** True for built-in presets that cannot be overwritten via `define_subagent`. */
@@ -34,8 +33,6 @@ export interface DefineSubagentInput {
 	readonly description: string;
 	readonly systemPrompt: string;
 	readonly enableWriteTools?: boolean;
-	readonly enableMcpTools?: boolean;
-	readonly enableSubagentTools?: boolean;
 	readonly defaultCaps?: LoopGuardCaps;
 }
 
@@ -96,6 +93,14 @@ export interface SubagentTurnRequest {
 	readonly workspace: SubagentWorkspaceHandle;
 	readonly depth: number;
 	readonly signal: AbortSignal;
+	/** Report the turn's provider spend, `undefined` if unknown. A turn that never reports counts as unknown. */
+	readonly reportCost: (costUsd: number | undefined) => void;
+}
+
+export interface SubagentTurnCost {
+	readonly subagentId: string;
+	/** `undefined` when the turn's spend is unknown; never 0 for unknown. */
+	readonly costUsd: number | undefined;
 }
 
 export interface SubagentTurnResult {

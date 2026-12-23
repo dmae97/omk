@@ -58,6 +58,20 @@ export function computeFileLists(fileOps: FileOperations): { readFiles: string[]
 	return { readFiles: readOnly, modifiedFiles };
 }
 
+const TRAILING_FILE_LIST = /<(read-files|modified-files)>\n([^<]*)\n<\/\1>$/;
+
+/** An earlier summary carried verbatim into a new one, without the trailing file lists the new one repeats. */
+export function carriedSummaryBody(summary: string, fileOps: FileOperations): string {
+	const { readFiles, modifiedFiles } = computeFileLists(fileOps);
+	const relisted = new Set([...readFiles, ...modifiedFiles]);
+	let body = summary.trimEnd();
+	for (let list = TRAILING_FILE_LIST.exec(body); list; list = TRAILING_FILE_LIST.exec(body)) {
+		if (!list[2].split("\n").every((path) => relisted.has(path))) break;
+		body = body.slice(0, list.index).trimEnd();
+	}
+	return body;
+}
+
 /** Format file lists as summary metadata tags. */
 export function formatFileOperations(readFiles: string[], modifiedFiles: string[]): string {
 	const sections: string[] = [];

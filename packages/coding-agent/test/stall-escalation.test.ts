@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createAutoEscalationExtension,
@@ -32,6 +34,16 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 		);
 		expect(a).toBe(b);
 		expect(a).toMatch(/^[0-9a-f]{16}$/);
+	});
+
+	it("gives the same failure the same signature however long the run took", () => {
+		const output = (file: string, test: string) =>
+			` ❯ test/a.test.ts (2 tests | 1 failed) ${file}\n     × reports an error ${test}\nAssertionError: expected 2 to be 3\n    at test/a.test.ts:5:3`;
+
+		expect(normalizeVerifySignature(output("42ms", "12ms"))).toBe(normalizeVerifySignature(output("1.58s", "3 ms")));
+		expect(normalizeVerifySignature("1 failed: expected 2 to be 3")).not.toBe(
+			normalizeVerifySignature("1 failed: expected 2 to be 4"),
+		);
 	});
 
 	it("returns REJECT_REWARD_HACK when exit 0 has tampered diff audit metrics", () => {
@@ -126,10 +138,12 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 		const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
 		const emit = vi.fn();
 		const appendEntry = vi.fn();
+		const sendMessage = vi.fn();
 		createAutoEscalationExtension({ env: { OMK_AUTO_ESCALATION: "1" } })({
 			on: (name: string, fn: (event: unknown, ctx: unknown) => unknown) => handlers.set(name, fn),
 			events: { emit },
 			appendEntry,
+			sendMessage,
 		} as never);
 
 		const onResult = handlers.get("tool_result");
@@ -146,6 +160,10 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 		}
 		expect(emit).toHaveBeenCalledWith(HARNESS_ESCALATION_EVENT, expect.objectContaining({ kind: "escalate" }));
 		expect(appendEntry).toHaveBeenCalledWith("harness_escalation", expect.objectContaining({ kind: "escalate" }));
+		expect(sendMessage).toHaveBeenCalledWith(
+			expect.objectContaining({ content: expect.stringContaining("2 edits in a row were rejected") }),
+			{ deliverAs: "steer" },
+		);
 	});
 
 	it("resets verify stall streak on exit 0, exits racing cleanly on pass, and extracts hunks across edit dialects", () => {
@@ -180,7 +198,7 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 		).toMatch(/^src\/b\.ts:sig-[0-9a-f]{8}$/);
 
 		const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
-		const sendUserMessage = vi.fn();
+		const sendMessage = vi.fn();
 		const onWorktreeRace = vi.fn();
 		createAutoEscalationExtension({
 			env: { OMK_PARETO_HARNESS: "1" },
@@ -189,18 +207,87 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 			on: (name: string, fn: (event: unknown, ctx: unknown) => unknown) => handlers.set(name, fn),
 			events: { emit: vi.fn() },
 			appendEntry: vi.fn(),
-			sendUserMessage,
+			sendMessage,
 		} as never);
 
 		const onResult = handlers.get("tool_result")!;
 		const onTurnEnd = handlers.get("turn_end")!;
+		const input = { command: "npm test" };
 		for (let i = 0; i < 3; i += 1) {
-			onResult({ toolName: "bash", isError: true, content: [{ type: "text", text: err }] }, {});
+			onResult({ toolName: "bash", input, isError: true, content: [{ type: "text", text: err }] }, {});
 			onTurnEnd({}, { model: { provider: "zai", id: "glm-5.3-flash" } });
 		}
-		expect(sendUserMessage).toHaveBeenCalledTimes(1);
+		expect(sendMessage).toHaveBeenCalledTimes(1);
 		expect(onWorktreeRace).toHaveBeenCalledTimes(1);
-		onResult({ toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }, {});
+		onResult({ toolName: "bash", input, isError: false, content: [{ type: "text", text: "ok" }] }, {});
 		onTurnEnd({}, { model: { provider: "zai", id: "glm-5.3-flash" } });
+	});
+
+	it("retains no turn and lists a repeated failure once in the handoff packet", async () => {
+		setFlagsFromString("--expose-gc");
+		const collect = runInNewContext("gc") as () => void;
+		const controller = new StallEscalationController({
+			workerModel: { provider: "zai", id: "glm-5.3-flash" },
+			escalationModel: { provider: "openai-codex", id: "gpt-5.3-codex" },
+		});
+		const output = `AssertionError: boom\n  at fn (src/x.ts:9:2)\n${"trace ".repeat(2_000)}`;
+		let first: TurnTelemetry | undefined = makeTurn({ verifyExitCode: 1, normalizedStderrTopFrames: output });
+		const retained = new WeakRef(first);
+		controller.recordTurn(first);
+		first = undefined;
+
+		const escalated = controller.recordTurn(
+			makeTurn({ turnId: 2, verifyExitCode: 1, normalizedStderrTopFrames: output }),
+		);
+		await new Promise((resolve) => setImmediate(resolve));
+		collect();
+
+		expect(retained.deref()).toBeUndefined();
+		expect(escalated.kind).toBe("escalate");
+		if (escalated.kind === "escalate") {
+			const signature = normalizeVerifySignature(output);
+			expect(escalated.packet.packetText.split(`- ${signature}:`)).toHaveLength(2);
+		}
+	});
+
+	it("names the check without its wrappers and describes the stall it advises about", () => {
+		const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+		const sendMessage = vi.fn();
+		createAutoEscalationExtension({ env: { OMK_AUTO_ESCALATION: "1" } })({
+			on: (name: string, fn: (event: unknown, ctx: unknown) => unknown) => handlers.set(name, fn),
+			events: { emit: vi.fn() },
+			appendEntry: vi.fn(),
+			sendMessage,
+		} as never);
+		const command = `FOO="a b" timeout 60 pytest -k "x > 1" > out.log 2>&1`;
+		for (let i = 0; i < 2; i += 1) {
+			const content = [{ type: "text", text: "E assert 1 > 2" }];
+			handlers.get("tool_result")?.({ toolName: "bash", input: { command }, isError: true, content }, {});
+			handlers.get("turn_end")?.({}, {});
+		}
+		expect(sendMessage.mock.calls[0]?.[0]).toMatchObject({
+			content: expect.stringContaining('`pytest -k "x > 1"` has failed 2 times'),
+		});
+
+		const controller = new StallEscalationController({
+			workerModel: { provider: "zai", id: "glm-5.3-flash" },
+			escalationModel: { provider: "openai-codex", id: "gpt-5.3-codex" },
+			maxEscalatedTurns: 1,
+		});
+		const failing = (turnId: number, ...names: string[]) => ({
+			turnId,
+			providerFamily: "claude-glm-kimi" as const,
+			touchedHunks: [],
+			parseOrToolError: false,
+			checks: names.map((name) => ({ command: name, passed: false, output: `Error: ${name}` })),
+		});
+		for (let turnId = 1; turnId <= 3; turnId += 1) controller.recordTurn(failing(turnId, "npm test"));
+		controller.recordTurn(failing(4, "npm test", "tsc"));
+		const second = controller.recordTurn(failing(5, "npm test", "tsc"));
+		expect(second).toMatchObject({
+			kind: "escalate",
+			command: "tsc",
+			diagnostics: { stallCount: 2, verifySignature: normalizeVerifySignature("Error: tsc") },
+		});
 	});
 });

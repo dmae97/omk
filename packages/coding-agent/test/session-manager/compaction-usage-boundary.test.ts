@@ -74,6 +74,23 @@ describe("compaction usage boundary in branch order", () => {
 		expect(projected(reopened)).toMatchObject({ tokens: 12_345, usageTokens: 12_345 });
 	});
 
+	it("covers copies of the compacted messages, which context handlers pass on", () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(T);
+		const session = SessionManager.inMemory();
+		seed(session);
+		const usageOfCopies = (): number =>
+			estimateProjectedContextTokens(
+				structuredClone(session.buildSessionContext().messages),
+				[],
+				getCompactionUsageBoundary(session.getBranch()),
+			).usageTokens;
+
+		expect(usageOfCopies()).toBe(0);
+		session.appendMessage(assistantAt(T, 12_345));
+		expect(usageOfCopies()).toBe(12_345);
+	});
+
 	it("uses the active branch and distinguishes repeated compactions with identical timestamps", () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		vi.setSystemTime(T);

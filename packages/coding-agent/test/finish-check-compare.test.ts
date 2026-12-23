@@ -66,6 +66,28 @@ describe("finish-check comparison parser", () => {
 		expect(holds("was 95 > 90 before, now 80 > 90").gaps).toHaveLength(1);
 	});
 
+	it.each([
+		"74/100 = 0.74 >= 0.7",
+		"accuracy 74/100 = 0.74 >= 0.7",
+		"37 * 2 = 74 >= 70",
+		"37 × 2 = 74 >= 70",
+		"37 x 2 = 74 >= 70",
+		"90 - 16 = 74 >= 70",
+		"90 − 16 == 74 >= 70",
+		"(70 + 4) / 100 = 0.74 >= 0.7",
+		"150MB - 10MB = 140MB <= 150MB",
+	])("judges %j by its limit, not by the arithmetic before it", (text) => {
+		expect(holds(text)).toEqual({ evaluated: 1, gaps: [] });
+	});
+
+	it("does not evaluate a computed value, and keeps real equality checks", () => {
+		expect(holds("74/100 = 0.74")).toEqual({ evaluated: 0, gaps: [] });
+		expect(holds("1/3 = 0.33 >= 0.5").gaps).toEqual(["1/3 = 0.33 >= 0.5"]);
+		expect(holds("3 = 4").gaps).toEqual(["3 = 4"]);
+		expect(holds("tokens - 3 = 4").gaps).toEqual(["tokens - 3 = 4"]);
+		expect(holds("74 = 74 >= 70")).toEqual({ evaluated: 2, gaps: [] });
+	});
+
 	it("ignores text without a comparison", () => {
 		expect(holds(undefined)).toEqual({ evaluated: 0, gaps: [] });
 		expect(holds("all opponents beaten")).toEqual({ evaluated: 0, gaps: [] });

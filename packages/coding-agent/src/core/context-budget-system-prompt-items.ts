@@ -1,6 +1,8 @@
 import { pathToFileURL } from "node:url";
 import { type ContextBudgetItemV2, fnv1aHex } from "./context-budget-governor-v2.ts";
+import { heuristicTokenCount } from "./context-budget-headroom.ts";
 import { scoreContextFileRelevance, scoreSkillRelevance } from "./context-budget-relevance.ts";
+import { DEFAULT_TIER_POLICY_V2 } from "./context-budget-v2-types.ts";
 import type { ContextFile } from "./context-file.ts";
 import type { Skill } from "./skills.ts";
 
@@ -17,26 +19,37 @@ interface SystemPromptBudgetItemInput {
 	};
 }
 
-const CONTEXT_EXCERPT_CHARS = 1200;
 const MIN_EXCERPT_CHARS = 400;
-const MAX_EXCERPT_CHARS = 3000;
 const MAX_INACTIVE_SKILLS = 15;
-const CONTEXT_FULL_BUDGET_RATIO = 0.5;
+/** Part of a tier's ceiling that instruction files may fill; the rest covers pointers and the planner's margin. */
+const INSTRUCTION_SHARE = 0.85;
+
+/** One instruction file as it would be sent, priced with the planner's own counter. */
+interface InstructionText {
+	readonly file: ContextFile;
+	readonly text: string;
+	readonly tokens: number;
+}
+
+type TokenCount = (text: string) => number;
 
 export function createSystemPromptBudgetItems(
 	input: SystemPromptBudgetItemInput,
 	resourceBudget: number,
+	countTokens: TokenCount = heuristicTokenCount,
 ): ContextBudgetItemV2[] {
 	const items: ContextBudgetItemV2[] = [];
-	const contextFullCount = input.options.includeFullContextFiles !== false ? input.contextFiles.length : 0;
-	const excerptChars = computeExcerptChars(resourceBudget, contextFullCount);
+	const instructions =
+		input.options.includeFullContextFiles === false
+			? new Map<ContextFile, InstructionText>()
+			: fitInstructions(input.contextFiles, resourceBudget, countTokens);
 
 	for (const contextFile of input.contextFiles) {
 		const queryScore = scoreContextFileRelevance(
 			{ path: contextFile.path, content: contextFile.content, isGlobal: contextFile.isGlobal ?? false },
 			input.options.queryContext,
 		);
-		pushContextItems(items, contextFile, queryScore, excerptChars, input.options.includeFullContextFiles !== false);
+		pushContextItems(items, contextFile, queryScore, instructions.get(contextFile));
 	}
 
 	const activeSkillNames = new Set(input.options.activeSkillNames ?? []);
@@ -53,22 +66,21 @@ function pushContextItems(
 	items: ContextBudgetItemV2[],
 	contextFile: ContextFile,
 	queryScore: number,
-	excerptChars: number,
-	includeFullContextFiles: boolean,
+	instructions: InstructionText | undefined,
 ): void {
 	const scope = contextFile.isGlobal ? "parent" : "project";
-	const tagName = contextFile.isGlobal ? "parent_instructions" : "project_instructions";
 	items.push({
 		id: `context-pointer:${contextFile.path}`,
-		tier: contextFile.isGlobal ? "system" : "current-files",
+		tier: instructionTier(contextFile),
 		priority: contextFile.isGlobal ? "hard" : "high",
 		relevance: (contextFile.isGlobal ? 1 : 0.8) * 0.4 + queryScore * 0.6,
 		text: renderContextPointer(contextFile, scope),
 	});
-	if (!includeFullContextFiles) return;
+	if (instructions === undefined) return;
+	const { text, tokens } = instructions;
 	items.push({
 		id: `context-full:${contextFile.path}`,
-		tier: contextFile.isGlobal ? "system" : "current-files",
+		tier: instructionTier(contextFile),
 		priority: contextFile.isGlobal ? "high" : "medium",
 		relevance: (contextFile.isGlobal ? 0.9 : 0.6) * 0.4 + queryScore * 0.6,
 		redundancyKey: contextFile.path,
@@ -77,8 +89,60 @@ function pushContextItems(
 			contentHash: fnv1aHex(contextFile.content),
 			retrievable: true,
 		},
-		text: renderContextFull(contextFile, tagName, excerptChars),
+		text,
+		tokenEstimate: tokens,
+		// Rules the agent has to follow. A derived summary or pointer would score as a cheaper way to say the
+		// same, so none is offered; a file that cannot be sent leaves the pointer item above in its place.
+		representations: [{ kind: "full", text, estimatedTokens: tokens, fidelity: "exact" }],
 	});
+}
+
+function instructionTier(contextFile: ContextFile): "system" | "current-files" {
+	return contextFile.isGlobal ? "system" : "current-files";
+}
+
+/** Every file in full while its tier has room; otherwise the largest ones shrink to what the others leave. */
+function fitInstructions(
+	contextFiles: readonly ContextFile[],
+	resourceBudget: number,
+	countTokens: TokenCount,
+): ReadonlyMap<ContextFile, InstructionText> {
+	const fitted = new Map<ContextFile, InstructionText>();
+	// The planner reports a budget that is not a number and then plans with none.
+	const budget = Number.isFinite(resourceBudget) ? Math.max(0, resourceBudget) : 0;
+	for (const tier of ["system", "current-files"] as const) {
+		const bySize = contextFiles
+			.filter((file) => instructionTier(file) === tier)
+			.map((file) => renderInstructions(file, file.content, countTokens))
+			.sort((a, b) => a.tokens - b.tokens);
+		let room = budget * DEFAULT_TIER_POLICY_V2[tier].ceilingPct * INSTRUCTION_SHARE;
+		for (const [position, whole] of bySize.entries()) {
+			const share = room / (bySize.length - position);
+			const fit = whole.tokens <= share ? whole : excerptWithin(whole, share, countTokens);
+			fitted.set(whole.file, fit);
+			room -= fit.tokens;
+		}
+	}
+	return fitted;
+}
+
+function excerptWithin(whole: InstructionText, tokens: number, countTokens: TokenCount): InstructionText {
+	const { content } = whole.file;
+	let chars = Math.max(MIN_EXCERPT_CHARS, Math.floor((content.length * tokens) / whole.tokens));
+	while (chars < content.length) {
+		const excerpt = renderInstructions(whole.file, boundedExcerpt(content, chars), countTokens);
+		if (excerpt.tokens <= tokens || chars === MIN_EXCERPT_CHARS) return excerpt;
+		// The start and the end can cost more per character than the file does on average.
+		chars = Math.max(MIN_EXCERPT_CHARS, Math.floor(chars * 0.9));
+	}
+	return whole;
+}
+
+function renderInstructions(file: ContextFile, content: string, countTokens: TokenCount): InstructionText {
+	const tagName = file.isGlobal ? "parent_instructions" : "project_instructions";
+	const truncated = content.length < file.content.length ? " truncated=true" : "";
+	const text = `<${tagName} path="${escapeXml(file.path)}"${truncated}>\n${escapeXmlText(content)}\n</${tagName}>`;
+	return { file, text, tokens: countTokens(text) };
 }
 
 function pushSkillItems(
@@ -125,30 +189,12 @@ function renderSkillBudgetItem(skill: Skill, priority: "hard" | "low", relevance
 	};
 }
 
-function computeExcerptChars(resourceBudget: number, contextFullCount: number): number {
-	if (contextFullCount <= 0) {
-		return CONTEXT_EXCERPT_CHARS;
-	}
-	const allocatedTokens = Math.floor(resourceBudget * CONTEXT_FULL_BUDGET_RATIO) / contextFullCount;
-	const estimatedChars = Math.floor(allocatedTokens * 4);
-	return Math.max(MIN_EXCERPT_CHARS, Math.min(MAX_EXCERPT_CHARS, estimatedChars));
-}
-
 function renderContextPointer(contextFile: ContextFile, scope: string): string {
 	const marker = contextFile.containsJailbreak ? " sanitized=true" : "";
 	return `<context_file_pointer scope="${escapeXml(scope)}" path="${escapeXml(contextFile.path)}"${marker} chars="${contextFile.content.length}" />`;
 }
 
-function renderContextFull(contextFile: ContextFile, tagName: string, excerptChars = CONTEXT_EXCERPT_CHARS): string {
-	const content =
-		contextFile.content.length > excerptChars
-			? boundedExcerpt(contextFile.content, excerptChars)
-			: contextFile.content;
-	const truncated = content.length < contextFile.content.length ? " truncated=true" : "";
-	return `<${tagName} path="${escapeXml(contextFile.path)}"${truncated}>\n${escapeXmlText(content)}\n</${tagName}>`;
-}
-
-function boundedExcerpt(content: string, excerptChars = CONTEXT_EXCERPT_CHARS): string {
+function boundedExcerpt(content: string, excerptChars: number): string {
 	const headChars = Math.floor(excerptChars * 0.7);
 	const tailChars = excerptChars - headChars;
 	let head = content.slice(0, headChars);

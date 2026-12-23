@@ -5,15 +5,15 @@
 
 import {
 	type AssistantMessage,
-	type AssistantMessageEvent,
-	type AssistantMessageEventStream,
 	type Context,
 	EventStream,
 	type Model,
 	type ToolResultMessage,
 	validateToolArguments,
 } from "omk-ai";
+import { consumeAssistantStream } from "./assistant-stream.ts";
 import { bindToolIdentity } from "./builtin-tool-resource-claims.ts";
+import { commitMessage } from "./message-commit.ts";
 import { partitionToolBatchWaves } from "./parallel-tool-batch.ts";
 import { pinProviderConfig, requestAssistantResponse } from "./provider-request.ts";
 
@@ -47,6 +47,7 @@ import {
 import {
 	type AgentContext,
 	type AgentEvent,
+	type AgentEventSink,
 	type AgentLoopConfig,
 	type AgentLoopTurnUpdate,
 	type AgentMessage,
@@ -59,8 +60,6 @@ import {
 	type ToolResultEnvelope,
 } from "./types.ts";
 
-export type AgentEventSink = (event: AgentEvent) => Promise<void> | void;
-
 const EMPTY_USAGE = {
 	input: 0,
 	output: 0,
@@ -69,6 +68,16 @@ const EMPTY_USAGE = {
 	totalTokens: 0,
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
+
+/** A reply cut at the output limit may carry cut arguments, so none of its calls runs. */
+const CUT_CALLS = {
+	reason:
+		"Not executed: the reply hit the model's output limit, so this call's arguments may be cut off. " +
+		"Nothing ran. Send it again as smaller calls.",
+	disposition: "skipped",
+} as const;
+/** Every cut reply is billed in full, so this many in a row end the run. */
+const MAX_CUT_REPLIES = 3;
 
 export interface FailureTerminationPlan {
 	/** Messages to publish as the run result (closure results + optional failure). */
@@ -265,17 +274,14 @@ export async function runAgentLoop(
 	signal?: AbortSignal,
 	streamFn?: StreamFn,
 ): Promise<AgentMessage[]> {
-	const newMessages: AgentMessage[] = [...prompts];
-	const currentContext: AgentContext = { ...context, messages: [...context.messages, ...prompts] };
+	const newMessages: AgentMessage[] = [];
+	const currentContext: AgentContext = { ...context, messages: [...context.messages] };
 	const publish: AgentEventSink = (event) => emit(createImmutableSnapshot(event));
 	const pinnedConfig = await pinProviderConfig(config, publish);
 
 	await publish({ type: "agent_start" });
 	await publish({ type: "turn_start" });
-	for (const prompt of prompts) {
-		await publish({ type: "message_start", message: prompt });
-		await publish({ type: "message_end", message: prompt });
-	}
+	await injectPendingMessages(prompts, currentContext, newMessages, publish);
 
 	await runLoop(currentContext, newMessages, pinnedConfig, signal, publish, streamFn);
 	return newMessages;
@@ -358,10 +364,7 @@ async function injectPendingMessages(
 	emit: AgentEventSink,
 ): Promise<void> {
 	for (const message of pendingMessages) {
-		await emit({ type: "message_start", message });
-		await emit({ type: "message_end", message });
-		currentContext.messages.push(message);
-		newMessages.push(message);
+		newMessages.push(await commitMessage(message, currentContext, emit));
 	}
 }
 
@@ -383,10 +386,9 @@ async function closeRunOnTerminalStop(
 		const result = createImmutableSnapshot(
 			createSyntheticToolResult(toolCall.id, toolCall.name, reason, Date.now(), disposition),
 		);
-		currentContext.messages.push(result);
-		newMessages.push(result);
-		toolResults.push(result);
-		await emitToolResultMessage(result, emit);
+		const kept = await commitMessage(result, currentContext, emit);
+		newMessages.push(kept);
+		toolResults.push(kept);
 	}
 	await emit({ type: "turn_end", message, toolResults });
 	await emit({ type: "agent_end", messages: newMessages });
@@ -465,6 +467,7 @@ function applyNextTurnSnapshot(
 		config: {
 			...config,
 			model: snapshot.model ?? config.model,
+			toolTimeouts: snapshot.toolTimeouts ?? config.toolTimeouts,
 			reasoning:
 				snapshot.thinkingLevel === undefined
 					? config.reasoning
@@ -490,6 +493,7 @@ async function runLoop(
 	let config = initialConfig;
 	let firstTurn = true;
 	let turnsStarted = 0;
+	let cutReplies = 0;
 	const maxTurns = validateMaxTurns(initialConfig.maxTurns);
 	const dagScheduleCache: DagFrontierScheduleCache = new Map();
 	// Check for steering messages at start (user may have typed while waiting)
@@ -514,6 +518,8 @@ async function runLoop(
 
 			// Stream assistant response
 			turnsStarted++;
+			const request = config.prepareRequest?.(currentContext);
+			if (request) ({ context: currentContext, config } = applyNextTurnSnapshot(currentContext, config, request));
 			const message = await streamAssistantResponse(currentContext, config, signal, emit, streamFn);
 			newMessages.push(message);
 
@@ -530,6 +536,7 @@ async function runLoop(
 			const toolResults: ToolResultMessage[] = [];
 			let stopAfterToolBatch = false;
 			hasMoreToolCalls = false;
+			cutReplies = message.stopReason === "length" && toolCalls.length > 0 ? cutReplies + 1 : 0;
 			if (toolCalls.length > 0) {
 				const batchOutcome = await runToolBatchForTurn(
 					currentContext,
@@ -550,6 +557,12 @@ async function runLoop(
 			}
 
 			await emit({ type: "turn_end", message, toolResults });
+			if (cutReplies === MAX_CUT_REPLIES) {
+				throw new Error(
+					`Stopped after ${MAX_CUT_REPLIES} replies in a row were cut off at the model's output limit. ` +
+						"No tool call ran. Ask for smaller steps or raise the model's output limit.",
+				);
+			}
 			if (stopAfterToolBatch) {
 				await emit({ type: "agent_end", messages: newMessages });
 				return;
@@ -653,72 +666,6 @@ async function streamAssistantResponse(
 	});
 }
 
-/** Commit the final assistant message to the transcript and emit its lifecycle. */
-async function commitFinalAssistantMessage(
-	response: AssistantMessageEventStream,
-	context: AgentContext,
-	addedPartial: boolean,
-	emit: AgentEventSink,
-): Promise<AssistantMessage> {
-	const finalMessage = await response.result();
-	if (addedPartial) {
-		context.messages[context.messages.length - 1] = finalMessage;
-	} else {
-		context.messages.push(finalMessage);
-		await emit({ type: "message_start", message: { ...finalMessage } });
-	}
-	await emit({ type: "message_end", message: finalMessage });
-	return finalMessage;
-}
-
-/** Forward a partial assistant update into the transcript and event sink. */
-async function forwardPartialUpdate(
-	event: Extract<AssistantMessageEvent, { partial: AssistantMessage }>,
-	partialMessage: AssistantMessage | null,
-	context: AgentContext,
-	emit: AgentEventSink,
-): Promise<AssistantMessage | null> {
-	if (!partialMessage) {
-		return partialMessage;
-	}
-	const updated = event.partial;
-	context.messages[context.messages.length - 1] = updated;
-	await emit({
-		type: "message_update",
-		assistantMessageEvent: event,
-		message: { ...updated },
-	});
-	return updated;
-}
-
-/** Consume the assistant event stream, maintaining the partial message in the transcript. */
-async function consumeAssistantStream(
-	response: AssistantMessageEventStream,
-	context: AgentContext,
-	emit: AgentEventSink,
-): Promise<AssistantMessage> {
-	let partialMessage: AssistantMessage | null = null;
-	let addedPartial = false;
-
-	for await (const event of response) {
-		switch (event.type) {
-			case "start":
-				partialMessage = event.partial;
-				context.messages.push(partialMessage);
-				addedPartial = true;
-				await emit({ type: "message_start", message: { ...partialMessage } });
-				break;
-			case "done":
-			case "error":
-				return commitFinalAssistantMessage(response, context, addedPartial, emit);
-			default:
-				partialMessage = await forwardPartialUpdate(event, partialMessage, context, emit);
-		}
-	}
-
-	return commitFinalAssistantMessage(response, context, addedPartial, emit);
-}
-
 /**
  * Execute tool calls from an assistant message.
  */
@@ -731,6 +678,10 @@ async function executeToolCalls(
 	dagScheduleCache: DagFrontierScheduleCache,
 ): Promise<ExecutedToolCallBatch> {
 	const toolCalls = assistantMessage.content.filter((c) => c.type === "toolCall");
+	if (assistantMessage.stopReason === "length") {
+		const messages = await closeUnresolvedToolBatch(currentContext, toolCalls, [], emit, CUT_CALLS);
+		return { messages, terminate: false };
+	}
 	// dag-v2 is the safe default; waves-v1 remains an explicit rollback path.
 	if ((config.toolScheduler ?? "dag-v2") === "dag-v2") {
 		return executeToolCallsDagLevels(
@@ -989,10 +940,9 @@ async function executeToolCallsDagLevels(
 	const finalizedById = indexFinalizedToolCalls(finalizedCalls);
 	// Close the full source-ordered batch before result notification; calls not
 	// reached by a candidate level receive no execution lifecycle.
-	for (const message of messages) {
-		currentContext.messages.push(message);
+	for (const [index, message] of messages.entries()) {
 		try {
-			await emitToolResultMessage(message, emit);
+			messages[index] = await commitMessage(message, currentContext, emit);
 		} finally {
 			finalizedById.get(message.toolCallId)?.commitTerminal?.();
 		}
@@ -1299,15 +1249,13 @@ async function executeToolCallsSequential(
 		}
 
 		const toolResultMessage = createToolResultMessage(finalized);
-		currentContext.messages.push(toolResultMessage);
 		if (preparation.kind === "prepared") await emitToolExecutionEnd(finalized, emit);
 		try {
-			await emitToolResultMessage(toolResultMessage, emit);
+			messages.push(await commitMessage(toolResultMessage, currentContext, emit));
 		} finally {
 			finalized.commitTerminal?.();
 		}
 		finalizedCalls.push(finalized);
-		messages.push(toolResultMessage);
 
 		if (await hasUnsettledTimeout([finalized])) {
 			const skipped = await closeUnresolvedToolBatch(currentContext, toolCalls, messages, emit, {
@@ -1377,13 +1325,11 @@ async function executeToolCallsParallel(
 	const messages: ToolResultMessage[] = [];
 	for (const finalized of orderedFinalizedCalls) {
 		const toolResultMessage = createToolResultMessage(finalized);
-		currentContext.messages.push(toolResultMessage);
 		try {
-			await emitToolResultMessage(toolResultMessage, emit);
+			messages.push(await commitMessage(toolResultMessage, currentContext, emit));
 		} finally {
 			finalized.commitTerminal?.();
 		}
-		messages.push(toolResultMessage);
 	}
 
 	const stopRun = await hasUnsettledTimeout(orderedFinalizedCalls);
@@ -1600,11 +1546,6 @@ function createToolResultMessage(finalized: FinalizedToolCallOutcome): ToolResul
 	});
 }
 
-async function emitToolResultMessage(toolResultMessage: ToolResultMessage, emit: AgentEventSink): Promise<void> {
-	await emit({ type: "message_start", message: toolResultMessage });
-	await emit({ type: "message_end", message: toolResultMessage });
-}
-
 /** Commit and notify one synthetic terminal for each unresolved, unstarted call. */
 async function closeUnresolvedToolBatch(
 	currentContext: AgentContext,
@@ -1626,10 +1567,7 @@ async function closeUnresolvedToolBatch(
 				closure?.disposition ?? "aborted",
 			),
 		);
-		currentContext.messages.push(result);
-		await emit({ type: "message_start", message: result });
-		await emit({ type: "message_end", message: result });
-		synthesized.push(result);
+		synthesized.push(await commitMessage(result, currentContext, emit));
 		// Guard against a duplicated call id within the same assistant message.
 		resolvedIds.add(toolCall.id);
 	}

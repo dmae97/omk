@@ -19,21 +19,15 @@ import {
 	COMPACT_MASK_STALE_ENV,
 	ObservationMasker,
 } from "../src/core/compaction/observation-masking.ts";
-import {
-	applyTieredObservationCompaction,
-	TIERED_COMPACTION_ENV,
-} from "../src/core/compaction/tiered-observation-compaction.ts";
-import { buildCore4InitialPromptPrefix, INITIAL_PROMPT_BUDGET_TOKENS } from "../src/core/core4-lazy-schema.ts";
+import { TIERED_COMPACTION_ENV } from "../src/core/compaction/tiered-compaction-flag.ts";
 import { pruneToolResultByCodePoints } from "../src/core/frontier-harness/codepoint-prune.ts";
 import { computePromptTokenBudget } from "../src/core/prompt-budget.ts";
-import { resolveExtendedSystemPromptCache, splitsSurrogatePair } from "../src/core/system-prompt-cache-boundary.ts";
-import { estimateTextTokens } from "../src/core/text-token-estimate.ts";
+import { resolveExtendedSystemPromptCache } from "../src/core/system-prompt-cache-boundary.ts";
 import { enforceToolResultBudget } from "../src/core/tool-result-budget.ts";
 import { toolSchemaBudgetTokens } from "../src/core/tool-schema-budget.ts";
 import { OutputAccumulator } from "../src/core/tools/output-accumulator.ts";
 import { buildHeadTail } from "../src/core/tools/output-head-tail.ts";
 import { ReadDedupCache } from "../src/core/tools/read-dedup.ts";
-import { spillTier3BulkStdout } from "../src/core/tools/tier3-obs-spill.ts";
 import { compactToolOutput } from "../src/core/tools/tool-output-compactor.ts";
 
 const tempDirs: string[] = [];
@@ -131,38 +125,6 @@ describe("token-efficiency hardening regressions", () => {
 		expect(((out[1] as ToolResultMessage).content[0] as { text: string }).text).toBe(keptBody);
 	});
 
-	it("folds superseded reads across canonical paths, apply_patch edits, and partial-to-full reads while deduplicating repeated failure frames", () => {
-		const obsDir = makeTempDir("omk-tok-tiered-");
-		const fileBody = Array.from({ length: 100 }, (_, i) => `export const x${i} = "${"v".repeat(30)}";`).join("\n");
-		const sliceBody = Array.from({ length: 60 }, (_, i) => `const s${i} = "${"s".repeat(25)}";`).join("\n");
-		const errText = [
-			"FAIL test/auth.test.ts",
-			...Array.from({ length: 70 }, () => "  at repeatFrame (src/a.ts:10:2)"),
-			"AssertionError: expected token 42",
-		].join("\n");
-		const msgs: AgentMessage[] = [
-			makeCall("r1", "read", { path: "./src/app.ts" }, 1),
-			makeResult("r1", "read", fileBody, 2),
-			makeCall("p1", "apply_patch", { patch: "*** Update File: src/app.ts\n@@\n-1\n+2" }, 3),
-			makeResult("p1", "apply_patch", "ok", 4),
-			makeCall("r2", "read", { path: "src/u.ts", offset: 1, limit: 60 }, 5),
-			makeResult("r2", "read", sliceBody, 6),
-			makeCall("r3", "read", { path: "./src/u.ts" }, 7),
-			makeResult("r3", "read", fileBody, 8),
-			makeCall("e1", "bash", { command: "npm test" }, 9),
-			makeResult("e1", "bash", errText, 10, true),
-		];
-		const res = applyTieredObservationCompaction(msgs, {
-			obsDir,
-			failureMaxTokens: Number.NaN,
-			bulkThresholdBytes: Number.NaN,
-		});
-		expect(res.stats.foldedSupersededReads).toBe(2);
-		const outErr = ((res.messages[9] as ToolResultMessage).content[0] as { text: string }).text;
-		expect(outErr).toContain("AssertionError: expected token 42");
-		expect(outErr.length).toBeLessThan(1_800);
-	});
-
 	it("prevents token inflation across tool-output-compactor, read-dedup, codepoint-prune, tool-result-budget, and compaction-candidates", () => {
 		const shortCompact = compactToolOutput("ok\nok\nok");
 		expect(shortCompact.compactedBytes).toBeLessThanOrEqual(shortCompact.originalBytes);
@@ -237,32 +199,28 @@ describe("token-efficiency hardening regressions", () => {
 		expect(selectKeptUserMessagesBeforeCut([], 0, "x", Number.NaN)).toEqual([]);
 	});
 
-	it("bounds minified Tier-3 spills, giant OutputAccumulator logs, head-tail empty edges, CJK emergency shedding, Core-4 prefix, and budget math", async () => {
-		const obsDir = makeTempDir("omk-tok-spill-");
+	it("bounds minified and giant OutputAccumulator logs, head-tail empty edges, CJK emergency shedding, and budget math", async () => {
 		const minified = [
 			`{"a":"${"m".repeat(12_000)}"}`,
 			...Array.from({ length: 50 }, (_, i) => `line ${i}`),
 			`{"z":"${"n".repeat(12_000)}"}`,
 		].join("\n");
-		const spilled = spillTier3BulkStdout(minified, { obsDir, thresholdBytes: 3_072 });
-		expect(spilled.spilled).toBe(true);
-		expect(Buffer.byteLength(spilled.content, "utf8")).toBeLessThanOrEqual(4_096);
+		const wide = new OutputAccumulator({ headTail: true });
+		wide.append(Buffer.from(minified, "utf8"));
+		wide.finish();
+		const clipped = wide.snapshot({ maxBytes: 3_072 });
+		expect(clipped.truncation.truncated).toBe(true);
+		expect(Buffer.byteLength(clipped.content, "utf8")).toBeLessThanOrEqual(3_072);
 
-		const acc = new OutputAccumulator({
-			maxBytes: 10_000,
-			maxLines: 500,
-			tier3BulkSpill: true,
-			tier3ObsDir: obsDir,
-			headTail: true,
-		});
+		const acc = new OutputAccumulator({ maxBytes: 10_000, maxLines: 500, headTail: true });
 		acc.append(
 			Buffer.from(Array.from({ length: 1_500 }, (_, i) => `step ${i}: ${"q".repeat(70)}`).join("\n"), "utf8"),
 		);
 		acc.finish();
-		const snap = acc.snapshot();
+		const snap = acc.snapshot({ maxBytes: 3_072 });
 		await acc.closeTempFile();
-		expect(snap.content).toContain("TIER_3_BULK_STDOUT");
-		expect(Buffer.byteLength(snap.content, "utf8")).toBeLessThanOrEqual(4_500);
+		expect(snap.content).toMatch(/omitted \d+ lines .* of 1500 lines/);
+		expect(Buffer.byteLength(snap.content, "utf8")).toBeLessThanOrEqual(3_072);
 
 		const tight = buildHeadTail({
 			headText: "a\nb\n",
@@ -283,18 +241,6 @@ describe("token-efficiency hardening regressions", () => {
 		});
 		expect(shed.shedCount).toBe(1);
 		expect(shed.savedChars).toBeGreaterThan(10_000);
-
-		const c4 = buildCore4InitialPromptPrefix({
-			cwd: `/ws/${"한".repeat(400)}/${"😀".repeat(200)}`,
-			maxPrefixTokens: 256,
-			activeTailSchemas: ["tool A", "tool A", "tool B"],
-		});
-		expect(splitsSurrogatePair(c4.prompt, c4.cacheBoundary)).toBe(false);
-		expect(estimateTextTokens(c4.prompt.slice(0, c4.cacheBoundary)).tokens).toBeLessThanOrEqual(256);
-		expect(c4.prompt.match(/tool A/g)).toHaveLength(1);
-		expect(
-			buildCore4InitialPromptPrefix({ cwd: "/ws", maxPrefixTokens: Number.NaN }).estimatedPrefixTokens,
-		).toBeLessThanOrEqual(INITIAL_PROMPT_BUDGET_TOKENS);
 
 		expect(
 			resolveExtendedSystemPromptCache({ prompt: "prefix😀suffix", cacheBoundary: 7 }, "prefix😀suffix").bypass,

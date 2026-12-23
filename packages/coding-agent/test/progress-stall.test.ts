@@ -79,6 +79,24 @@ describe("detectProgressStall", () => {
 		}
 	});
 
+	it("treats distinct searches, file slices and history reads as exploration", () => {
+		const words = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi".split(" ");
+		const investigations = [
+			words.map((word) => bash(`rg -n "${word}" packages/coding-agent/src`)),
+			words.map((_, i) => bash(`sed -n '${i * 100 + 1},${i * 100 + 100}p' src/core/agent-session.ts`)),
+			words.map((_, i) => bash(`cd /app && git show HEAD~${i} -- src/a.ts 2>/dev/null | head -${40 + i}`)),
+			words.map((word) => bash(`find . -name "*.ts" | xargs grep -ln "${word}" 2>&1 | sort`)),
+			words.map((_, i) => bash(`git -c core.pager=cat log --oneline -n ${i + 1} -- src/a.ts`)),
+		];
+		for (const records of investigations) expect(detectProgressStall(records)).toBeUndefined();
+	});
+
+	it("still steers when similar commands write what they find to files", () => {
+		const redirected = Array.from({ length: 14 }, (_, i) => bash(`grep -n "case ${i}" input.txt > out-${i}.txt`));
+		const inPlace = Array.from({ length: 14 }, (_, i) => bash(`sed -ni "/case ${i}/p" input.txt`));
+		for (const records of [redirected, inPlace]) expect(detectProgressStall(records)?.kind).toBe("steer");
+	});
+
 	it("does not steer a distinct productive edit/write sequence", () => {
 		const records: StallRecord[] = [];
 		for (let index = 0; index < 20; index += 1) {

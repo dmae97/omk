@@ -1,5 +1,6 @@
 import { FINISH_CHECK_MAX_TOOL_CALLS, FINISH_CHECK_MESSAGE } from "./finish-check.ts";
 import { checkComparisons } from "./finish-check-compare.ts";
+import { hasReportLines, readReportLines } from "./finish-check-lines.ts";
 
 /** Most checklist items one finish check asks for; longer prompts keep the first ones. */
 export const FINISH_CHECK_MAX_REQUIREMENTS = 8;
@@ -10,19 +11,21 @@ const MAX_REQUIREMENT_CHARS = 220;
 // Up to this length a numeric sentence is kept whole; longer ones are cut at the last clause boundary (review m4).
 const MAX_NUMERIC_REQUIREMENT_CHARS = 1000;
 
+// Every prompt runs through these, pastes included, so a scan starts only where a token or a number starts.
 // A bound word right before a number: "at least 0.62", "between 15 and 45", "no more than 150MB", "at least a 75%".
 // The number must follow the word; a digit elsewhere (a path, a version) does not make a limit (review M1).
 const BOUND_BEFORE_NUMBER =
 	/\b(?:at least|at most|no (?:more|less|fewer) than|(?:less|more|fewer|greater|smaller|larger|higher|lower) than|between|within|minimum|maximum|exactly|up to|under|below|above|exceeds?)\s+(?:(?:a|an|of|the)\s+)?(?:[\w.]+\s*[=:]\s*)?[`'"]?[-−$£€]?\d/i;
 // "5 or more", "33% or better", "60% of the original time or less".
-const NUMBER_BEFORE_BOUND = /\d[\d.,]*\s*%?(?:\s+[a-z]+){0,5}\s+or (?:more|less|fewer|better|higher|lower)\b/i;
+const NUMBER_BEFORE_BOUND =
+	/(?<![\d.,])[.,]*\d[\d.,]*(?:\s*%)?(?:\s+[a-z]+){0,5}\s+or (?:more|less|fewer|better|higher|lower)\b/i;
 // Paths, file names and version strings carry digits that are not limits.
 const NOT_A_LIMIT =
-	/(?:\S*\/\S*|\S+\.(?:json|csv|txt|py|md|bin|pt|so|c|js|ts|sh|toml|ya?ml|out|log|scm|png|ppm|html|red|img)\b|\bv?\d+(?:\.\d+){2,}\b|\bv\d+(?:\.\d+)*\b|\b(?:python|node|ruby|go|java|gcc|version)\s+\d+(?:\.\d+)+)/gi;
+	/(?:(?<!\S)\S*\/\S*|(?<!\S)\S+\.(?:json|csv|txt|py|md|bin|pt|so|c|js|ts|sh|toml|ya?ml|out|log|scm|png|ppm|html|red|img)\b|\bv?\d+(?:\.\d+){2,}\b|\bv\d+(?:\.\d+)*\b|\b(?:python|node|ruby|go|java|gcc|version)\s+\d+(?:\.\d+)+(?:\/\S*)?)/gi;
 const COMPARATOR = /(?:[<>]=?|[≤≥])\s*-?\d/;
 // A number with a unit or percentage, counted only when the sentence also says it is required.
 const UNIT_NUMBER =
-	/\d(?:[\d.,]*)\s*(?:%|percent\b|[kmg]i?b\b|bytes?\b|ms\b|seconds?\b|minutes?\b|nt\b|bp\b|lines?\b|chars?\b|characters?\b)/i;
+	/(?<![\d.,])[.,]*\d[\d.,]*\s*(?:%|percent\b|[kmg]i?b\b|bytes?\b|ms\b|seconds?\b|minutes?\b|nt\b|bp\b|lines?\b|chars?\b|characters?\b)/i;
 const REQUIRED = /\b(?:must|should|needs? to|required?|has to|have to|ensure|make sure)\b/i;
 // An absolute path with at least two segments, optionally in backticks or quotes.
 const ABSOLUTE_PATH = /(?:^|[\s`'"(])(\/(?:[\w.@+-]+\/)+[\w.@+-]*[\w@+-])/;
@@ -145,24 +148,15 @@ export interface FinishCheckLedgerItem {
 	readonly source: "reported" | "compared";
 }
 
-const LEDGER_LINE = /^[\s>*`-]*REQ\s+(\d+)\s*:\s*(PASS|FAIL)\b[\s`*]*(?:[-–—:]\s*)?(.*)$/gim;
-
 /** Whether `text` has at least one `REQ n: PASS|FAIL` line. */
 export function hasFinishCheckLedgerLines(text: string): boolean {
-	return new RegExp(LEDGER_LINE.source, "im").test(text);
+	return hasReportLines(text, "REQ");
 }
 
 /** Reads the `REQ n: PASS|FAIL - value` lines from the check's reply, one entry per requirement. */
 export function parseFinishCheckLedger(reply: string, requirements: readonly string[]): FinishCheckLedgerItem[] {
 	const reported = new Map<number, { status: "pass" | "fail"; measured: string | undefined }>();
-	for (const match of reply.matchAll(LEDGER_LINE)) {
-		const id = Number(match[1]);
-		const measured = match[3]?.replace(/[`*]+$/g, "").trim();
-		reported.set(id, {
-			status: match[2].toUpperCase() === "PASS" ? "pass" : "fail",
-			measured: measured || undefined,
-		});
-	}
+	for (const { id, status, value } of readReportLines(reply, "REQ")) reported.set(id, { status, measured: value });
 	const count = Math.max(requirements.length, ...reported.keys(), 0);
 	const items: FinishCheckLedgerItem[] = [];
 	for (let id = 1; id <= count; id++) {

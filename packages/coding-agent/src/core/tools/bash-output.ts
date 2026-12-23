@@ -7,7 +7,7 @@ export {
 	type ToolOutputCompactionResult,
 } from "./tool-output-compactor.ts";
 
-import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult } from "./truncate.ts";
+import { formatSize, type TruncationResult } from "./truncate.ts";
 
 /** Keep raw-output links and truncation notices identical across filtered and ordinary results. */
 export function formatBashOutput(
@@ -31,14 +31,14 @@ export function formatBashOutput(
 			const headEnd = truncation.headLines ?? 0;
 			const inside = truncation.omittedLines === 0 && headEnd === truncation.totalLines;
 			const tailStart = inside ? headEnd : headEnd + (truncation.omittedLines ?? 0) + 1;
-			text += `\n\n[Showing lines 1-${headEnd} and ${tailStart}-${truncation.totalLines} of ${truncation.totalLines} (${formatSize(DEFAULT_MAX_BYTES)} limit). Full output: ${snapshot.fullOutputPath}]`;
+			text += `\n\n[Showing lines 1-${headEnd} and ${tailStart}-${truncation.totalLines} of ${truncation.totalLines} (${formatSize(truncation.maxBytes)} limit). Full output: ${snapshot.fullOutputPath}]`;
 		} else if (truncation.lastLinePartial) {
 			const lastLineSize = formatSize(lastLineBytes);
 			text += `\n\n[Showing last ${formatSize(truncation.outputBytes)} of line ${endLine} (line is ${lastLineSize}). Full output: ${snapshot.fullOutputPath}]`;
 		} else if (truncation.truncatedBy === "lines") {
 			text += `\n\n[Showing lines ${startLine}-${endLine} of ${truncation.totalLines}. Full output: ${snapshot.fullOutputPath}]`;
 		} else {
-			text += `\n\n[Showing lines ${startLine}-${endLine} of ${truncation.totalLines} (${formatSize(DEFAULT_MAX_BYTES)} limit). Full output: ${snapshot.fullOutputPath}]`;
+			text += `\n\n[Showing lines ${startLine}-${endLine} of ${truncation.totalLines} (${formatSize(truncation.maxBytes)} limit). Full output: ${snapshot.fullOutputPath}]`;
 		}
 	} else if (snapshot.fullOutputPath) {
 		details = { fullOutputPath: snapshot.fullOutputPath, outputFilter: snapshot.outputFilter };

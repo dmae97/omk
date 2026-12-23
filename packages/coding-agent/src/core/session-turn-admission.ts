@@ -3,7 +3,7 @@ import type { Api, Model } from "omk-ai";
 import type { CompactionSettings } from "./compaction/compaction-headroom.ts";
 import type { CompactionUsageBoundary } from "./compaction-entry-time.ts";
 import { createTokenCounterForMode, type TokenCounterAdapter } from "./context-budget-token-counter.ts";
-import { morphAndFilterToolsForTurn } from "./pareto-session-bridge.ts";
+import { morphToolsForTurn } from "./pareto-session-bridge.ts";
 import { admissionKey } from "./performance-upgrade/admission-key.ts";
 import { PromptInputCapacityError } from "./prompt-budget.ts";
 import { serializePromptToolSchemas } from "./prompt-tool-projection.ts";
@@ -22,7 +22,7 @@ import {
 	type WithheldToolGroup,
 	withoutGroups,
 } from "./tool-schema-budget.ts";
-import { isToolSearchEnabled } from "./tool-search.ts";
+import { isToolSearchEnabled, withoutUnloadedTools } from "./tool-search.ts";
 
 /** Session state read by per-turn admission; every accessor is evaluated at call time. */
 export interface SessionTurnAdmissionHost {
@@ -42,7 +42,7 @@ export interface SessionTurnAdmissionHost {
 	readonly requiredTools?: () => RequiredToolContract | undefined;
 	/** Spec 104: told of every `RequiredCapabilityUnavailable` before it is thrown (flag on only). */
 	readonly onRequiredCapabilityUnavailable?: (error: RequiredCapabilityUnavailable) => void;
-	/** Opt-in (`OMK_TOOL_SEARCH=1`): deferred tool groups promoted via `tool_search`. */
+	/** Tool groups `tool_search` has loaded (`OMK_TOOL_SEARCH=1` or Core-4). */
 	readonly activatedToolGroups?: () => ReadonlySet<string> | undefined;
 	readonly cwd?: () => string;
 	readonly env?: NodeJS.ProcessEnv;
@@ -51,7 +51,8 @@ export interface SessionTurnAdmissionHost {
 /**
  * Per-turn input admission. Tool schemas are fitted to the model's input budget first: whole
  * MCP servers are withheld, largest first, only when a compacted session could not fit
- * otherwise. The hard input ceiling is then enforced with one bounded compaction recovery.
+ * otherwise. Under Core-4 only the servers `tool_search` has loaded take part.
+ * The hard input ceiling is then enforced with one bounded compaction recovery.
  * Admission and the run it admits share one selection, so what was checked is what is sent.
  * The selection is reused only while its content key matches: provider, model id, window,
  * ceiling, settings, full system prompt, serialized schemas, group mapping, counter id and
@@ -71,28 +72,31 @@ export class SessionTurnAdmission {
 	}
 
 	/** Tools a provider request may carry for the current model; the active tool set is untouched. */
-	fitTools(tools: readonly AgentTool[], pending: readonly AgentMessage[]): AgentTool[] {
+	fitTools(activeTools: readonly AgentTool[], pending: readonly AgentMessage[]): AgentTool[] {
 		const model = this.host.model();
 		const sessionWindow = model?.contextWindow ?? 0;
-		if (!model || !Number.isSafeInteger(sessionWindow) || sessionWindow <= 0) return [...tools];
+		if (!model || !Number.isSafeInteger(sessionWindow) || sessionWindow <= 0) return [...activeTools];
 		const contextWindow = this.host.contextWindow(pending, sessionWindow);
 		const ceiling = sessionInputTokenLimit(model, contextWindow);
-		if (ceiling === undefined) return [...tools];
+		if (ceiling === undefined) return [...activeTools];
 		const settings = this.host.compactionSettings();
 		const { systemPrompt } = this.host.state();
 		const modelName = `${model.provider}/${model.id}`;
-		const toolGroups = tools.map((tool) => [tool.name, this.host.toolGroup(tool.name) ?? null] as const);
+		const toolGroups = activeTools.map((tool) => [tool.name, this.host.toolGroup(tool.name) ?? null] as const);
 		const groupMap = new Map(toolGroups);
 		const groupOf = (name: string): string | undefined => groupMap.get(name) ?? undefined;
 		const contract = this.requiredContract();
 		if (contract) {
 			const absent = absentRequiredTools(
 				contract,
-				tools.map((tool) => tool.name),
+				activeTools.map((tool) => tool.name),
 			);
 			if (absent.length > 0)
 				throw this.unavailable(new RequiredCapabilityUnavailable(contract.taskSegmentId, absent, "absent"));
 		}
+		const activated = isToolSearchEnabled(this.host.env) ? this.host.activatedToolGroups?.() : undefined;
+		const pinnedGroups = mergePinnedGroups(contract && pinnedGroupsOf(contract, groupOf), activated);
+		const tools = withoutUnloadedTools(activeTools, groupOf, pinnedGroups, this.host.env);
 		const contentKey = admissionKey({
 			provider: model.provider,
 			modelId: model.id,
@@ -105,8 +109,6 @@ export class SessionTurnAdmission {
 			schemas: serializePromptToolSchemas(tools),
 			toolGroups,
 		});
-		const toolSearchOn = isToolSearchEnabled(this.host.env);
-		const activated = toolSearchOn ? this.host.activatedToolGroups?.() : undefined;
 		const activatedSuffix = activated && activated.size > 0 ? `\0ts:${[...activated].sort().join(",")}` : "";
 		const key =
 			(contract ? `${contentKey}\0${JSON.stringify(requiredToolsKey(contract))}` : contentKey) + activatedSuffix;
@@ -118,8 +120,6 @@ export class SessionTurnAdmission {
 				settings,
 				systemPromptTokens: countTokens(systemPrompt),
 			});
-			const contractPinned = contract ? pinnedGroupsOf(contract, groupOf) : undefined;
-			const pinnedGroups = mergePinnedGroups(contractPinned, activated);
 			const fit = fitToolSchemas({ tools, groupOf, budgetTokens, countTokens, pinnedGroups });
 			const withheld = new Set(fit.withheld.map((group) => group.group));
 			this.fitted = {
@@ -128,22 +128,10 @@ export class SessionTurnAdmission {
 			};
 			this.announce(modelName, budgetTokens, fit.withheld);
 		}
-		const admitted = withoutGroups(tools, groupOf, this.fitted.withheld);
-		const activatedToolNames = activated
-			? new Set(
-					admitted
-						.filter((tool) => {
-							const grp = groupOf(tool.name);
-							return grp !== undefined && activated.has(grp);
-						})
-						.map((tool) => tool.name),
-				)
-			: undefined;
-		return morphAndFilterToolsForTurn({
-			tools: admitted,
+		return morphToolsForTurn({
+			tools: withoutGroups(tools, groupOf, this.fitted.withheld),
 			cwd: this.host.cwd?.() ?? process.cwd(),
 			model,
-			activatedToolNames,
 			env: this.host.env,
 		});
 	}

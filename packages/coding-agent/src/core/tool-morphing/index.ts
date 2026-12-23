@@ -12,7 +12,6 @@ export {
 	shouldCompileHandoff,
 } from "./cross-provider-handoff.ts";
 export {
-	formatMorphedPromptAppendix,
 	MORPH_DIALECT_SPECS,
 	type MorphDialectSpec,
 	type MorphModelRef,

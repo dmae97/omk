@@ -786,6 +786,62 @@ describe("harness compaction", () => {
 		expect(result.firstKeptEntryId).toBeTruthy();
 		expect(result.details).toBeDefined();
 	});
+
+	it("counts Hangul, kana and CJK ideographs at about one token each, and ASCII at four characters", () => {
+		const korean = "압축 뒤에도 요청을 기억한다. ".repeat(100);
+		const ascii = "keep the request after compaction. ".repeat(100);
+
+		expect(estimateTokens(createUserMessage(korean))).toBeGreaterThan(korean.length * 0.6);
+		expect(estimateTokens(createUserMessage("検査".repeat(100)))).toBeGreaterThanOrEqual(200);
+		expect(estimateTokens(createUserMessage(ascii))).toBe(4 + Math.ceil(ascii.length / 4));
+	});
+
+	it("does not spend the recent window on shell output excluded from context", () => {
+		const u1 = createMessageEntry(createUserMessage("a".repeat(4000)));
+		const a1 = createMessageEntry(createAssistantMessage("b".repeat(4000)), u1.id);
+		const hidden = createMessageEntry(
+			{
+				role: "bashExecution",
+				command: "npm test",
+				output: "o".repeat(40_000),
+				exitCode: 0,
+				cancelled: false,
+				truncated: false,
+				excludeFromContext: true,
+				timestamp: 0,
+			},
+			a1.id,
+		);
+
+		expect(findCutPoint([u1, a1, hidden], 0, 3, 500).firstKeptEntryIndex).toBe(1);
+	});
+
+	it("carries the previous summary when a split turn leaves no other history to summarize", async () => {
+		const u1 = createMessageEntry(createUserMessage("first task"));
+		const a1 = createMessageEntry(createAssistantMessage("first done"), u1.id);
+		const previous = {
+			...createCompactionEntry("## Goal\nKEEP-ME\n\n<read-files>\nsrc/old.ts\n</read-files>", "", a1.id),
+			details: { readFiles: ["src/old.ts"], modifiedFiles: [] },
+		};
+		const u2 = createMessageEntry(createUserMessage("large turn"), previous.id);
+		const a2 = createMessageEntry(createAssistantMessage("large assistant message"), u2.id);
+		const preparation = getOrThrow(
+			prepareCompaction([u1, a1, { ...previous, firstKeptEntryId: u2.id }, u2, a2], {
+				enabled: true,
+				reserveTokens: 100,
+				keepRecentTokens: 1,
+			}),
+		);
+		expect(preparation).toMatchObject({ isSplitTurn: true, messagesToSummarize: [] });
+		const { faux, model } = createFauxModel(false);
+		faux.setResponses([fauxAssistantMessage("## Original Request\nprefix")]);
+
+		const result = getOrThrow(await compact(preparation!, model, "test-key"));
+
+		expect(result.summary).toContain("KEEP-ME");
+		expect(result.summary).toContain("**Turn Context (split turn):**\n\n## Original Request\nprefix");
+		expect(result.summary.split("<read-files>")).toHaveLength(2);
+	});
 });
 
 function convertMessages(messages: Message[]): Message[] {

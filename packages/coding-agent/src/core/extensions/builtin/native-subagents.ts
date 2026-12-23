@@ -10,10 +10,18 @@
  * Stays completely unregistered when `OMK_NATIVE_SUBAGENTS` is off (G0 parity).
  */
 
+import { randomUUID } from "node:crypto";
 import { StringEnum, Type } from "omk-ai";
 import { SubagentManager } from "../../subagents/manager.ts";
 import { getDefaultSubagentRunnerFactory } from "../../subagents/runner-hook.ts";
-import { NATIVE_SUBAGENTS_ENV, type SubagentNotification, type SubagentRunner } from "../../subagents/types.ts";
+import {
+	NATIVE_SUBAGENTS_ENV,
+	SUBAGENT_COST_ENTRY,
+	type SubagentNotification,
+	type SubagentRunner,
+} from "../../subagents/types.ts";
+import { selectWorkerExtensions, WORKER_EXTENSIONS_ENV } from "../../subagents/worker-extensions.ts";
+import { readLoadedExtensions } from "../internal-loaded-extensions.ts";
 import type { ExtensionAPI, ExtensionContext } from "../types.ts";
 
 export interface NativeSubagentsExtensionOptions {
@@ -59,9 +67,13 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 				if (!factory) {
 					throw new Error("Native subagent session runner is not registered in this runtime.");
 				}
+				const setting = (options.env ?? process.env)[WORKER_EXTENSIONS_ENV];
+				const choose = (provider?: string) => selectWorkerExtensions(readLoadedExtensions(omk), setting, provider);
+				for (const note of choose(ctx.model?.provider).notes) ctx.ui.notify(note, "warning");
 				runner = factory({
 					getModel: () => ctx.model,
 					modelRegistry: ctx.modelRegistry,
+					extensionPaths: (provider) => choose(provider).paths,
 				});
 			}
 			manager = new SubagentManager({
@@ -69,6 +81,11 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 				runner,
 				maxDepth: options.maxDepth,
 				maxActive: options.maxActive,
+				// Recorded in the lead's log, where a /goal budget reads it with the lead's own spend.
+				onTurnCost: ({ subagentId, costUsd }) => {
+					const settlementId = `subagent:${randomUUID()}`;
+					omk.appendEntry(SUBAGENT_COST_ENTRY, { settlementId, subagentId, costUsd: costUsd ?? null });
+				},
 				onNotification: (note) => {
 					omk.sendMessage(
 						{
@@ -95,14 +112,12 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 			name: "define_subagent",
 			label: "Define subagent",
 			description:
-				"Define a reusable custom subagent type for this session with scoped write, MCP, and nested-subagent capabilities.",
+				"Define a reusable custom subagent type for this session. It is read-only unless write tools are granted.",
 			parameters: Type.Object({
 				name: Type.String({ description: "Unique lowercase slug name for the subagent type." }),
 				description: Type.String({ description: "What this subagent does and when to invoke it." }),
 				systemPrompt: Type.String({ description: "System prompt instructions for workers of this type." }),
 				enableWriteTools: Type.Optional(Type.Boolean({ description: "Grant edit, write, and bash tools." })),
-				enableMcpTools: Type.Optional(Type.Boolean({ description: "Grant access to MCP tools." })),
-				enableSubagentTools: Type.Optional(Type.Boolean({ description: "Grant nested subagent tools." })),
 			}),
 			async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 				const mgr = await getOrCreateManager(ctx);

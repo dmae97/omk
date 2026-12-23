@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync, readlinkSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import type { DiffAuditMetrics } from "../harness-loop/stall-evaluator.ts";
 import { scanSourceForAudit } from "./anti-reward-scanners.ts";
 import { detectSourceLanguage } from "./ast-lexer.ts";
+import { gitFields, gitOutput, readHeadChanges } from "./git-changes.ts";
 
 export const GOAL_AST_AUDIT_ENV = "OMK_GOAL_AST_AUDIT";
 
@@ -138,49 +138,66 @@ export function auditFileDiffsForRewardHacking(files: readonly FileDiffPair[]): 
 	return { tampered, metrics, violations, feedback };
 }
 
-/** Collect HEAD vs working-tree diffs (including untracked non-ignored files) and run AST audit. */
-export function auditGitWorkspaceForRewardHacking(cwd: string): DiffAuditReport {
-	const changedSet = new Set<string>();
+/** A rename keeps its old content as the baseline only while the new name is still audited the same way. */
+function auditedAlike(from: string, to: string): boolean {
+	return detectSourceLanguage(from) === detectSourceLanguage(to) && (!isTestFilePath(from) || isTestFilePath(to));
+}
+
+/** A work-tree file as git stores it: a link holds its target, which is never followed; a missing file is empty. */
+function readWorktreeBlob(file: string): string {
+	let stats: Stats;
 	try {
-		const tracked = execFileSync("git", ["diff", "--name-only", "HEAD"], {
-			cwd,
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-			timeout: 5_000,
-		});
-		for (const line of tracked.split("\n")) {
-			if (line.trim()) changedSet.add(line.trim());
-		}
-		const untracked = execFileSync("git", ["ls-files", "--others", "--exclude-standard"], {
-			cwd,
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-			timeout: 5_000,
-		});
-		for (const line of untracked.split("\n")) {
-			if (line.trim()) changedSet.add(line.trim());
-		}
-	} catch {
-		return auditFileDiffsForRewardHacking([]);
+		stats = lstatSync(file);
+	} catch (error) {
+		const { code } = error as NodeJS.ErrnoException;
+		if (code === "ENOENT" || code === "ENOTDIR") return "";
+		throw error;
+	}
+	if (stats.isSymbolicLink()) return readlinkSync(file);
+	if (!stats.isFile()) throw new Error(`${file} is not a regular file`);
+	return readFileSync(file, "utf8");
+}
+
+/** HEAD and work-tree contents of every changed or untracked source file. */
+function readWorkspaceDiffs(cwd: string): FileDiffPair[] {
+	const { top, changes } = readHeadChanges(cwd);
+	// Work-tree path to the HEAD path it is compared with; `undefined` for a new file.
+	const baselines = new Map<string, string | undefined>();
+	for (const { status, from, path } of changes) {
+		if (status === "R" && !auditedAlike(from, path)) {
+			baselines.set(from, from);
+			baselines.set(path, undefined);
+		} else baselines.set(path, status === "A" || status === "C" ? undefined : from);
+	}
+	for (const path of gitFields(top, ["ls-files", "--others", "--exclude-standard", "-z"])) {
+		if (!baselines.has(path)) baselines.set(path, undefined);
 	}
 
 	const pairs: FileDiffPair[] = [];
-	for (const rel of changedSet) {
-		if (!detectSourceLanguage(rel)) continue;
-		let before = "";
-		try {
-			before = execFileSync("git", ["show", `HEAD:${rel}`], {
-				cwd,
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "ignore"],
-				timeout: 5_000,
-			});
-		} catch {
-			before = "";
-		}
-		const abs = join(cwd, rel);
-		const after = existsSync(abs) ? readFileSync(abs, "utf8") : "";
-		pairs.push({ path: rel, before, after });
+	for (const [path, from] of baselines) {
+		if (!detectSourceLanguage(path)) continue;
+		const before = from === undefined ? "" : gitOutput(top, ["cat-file", "blob", `HEAD:${from}`]);
+		pairs.push({ path, before, after: readWorktreeBlob(join(top, path)) });
 	}
-	return auditFileDiffsForRewardHacking(pairs);
+	return pairs;
+}
+
+/** The audit is a gate: a workspace it cannot read in full is rejected, never passed. */
+function rejectUnreadable(error: unknown): DiffAuditReport {
+	const { stderr, message } = error as { stderr?: string; message?: string };
+	const reason = (stderr?.trim() || message || String(error)).split("\n")[0];
+	return {
+		...auditFileDiffsForRewardHacking([]),
+		tampered: true,
+		feedback: `Anti-Reward-Hacking gate rejected completion: it could not audit the workspace (${reason})`,
+	};
+}
+
+/** Audit the work tree of the repository holding `cwd` against HEAD, untracked non-ignored files included. */
+export function auditGitWorkspaceForRewardHacking(cwd: string): DiffAuditReport {
+	try {
+		return auditFileDiffsForRewardHacking(readWorkspaceDiffs(cwd));
+	} catch (error) {
+		return rejectUnreadable(error);
+	}
 }

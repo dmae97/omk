@@ -138,7 +138,7 @@ Additional paths via `settings.json`:
 
 To share extensions via npm or git as omk packages, see [packages.md](packages.md).
 
-Subagent workers start with `--no-extensions`, so these extensions do not load in them unless `OMK_WORKER_EXTENSIONS` names them; the extension that registered the worker's model provider is loaded automatically (see [environment variables](environment-variables.md)).
+Subagent workers, native ones included, start with `--no-extensions`, so these extensions do not load in them unless `OMK_WORKER_EXTENSIONS` names them; the extension that registered the worker's model provider is loaded automatically (see [environment variables](environment-variables.md)).
 
 ## Available Imports
 
@@ -572,7 +572,7 @@ Fired for message lifecycle updates.
 
 - `message_start` and `message_end` fire for user, assistant, and toolResult messages.
 - `message_update` fires for assistant streaming updates.
-- `message_end` handlers can return `{ message }` to replace the finalized message. The replacement must keep the same `role`.
+- `message_end` handlers can return `{ message }` to replace the finalized message. The replacement must keep the same `role`. The running prompt executes, sends and saves the replacement, so a tool call removed from an assistant message does not run.
 
 ```typescript
 omk.on("message_start", async (event, ctx) => {
@@ -1594,6 +1594,8 @@ const builtinTools = all.filter((t) => t.sourceInfo.source === "builtin");
 const extensionTools = all.filter((t) => t.sourceInfo.source !== "builtin" && t.sourceInfo.source !== "sdk");
 omk.setActiveTools(["read", "bash"]); // Switch to read-only
 ```
+
+A change made while a prompt is running applies to its next request to the model, as do `omk.setModel()`, `omk.setThinkingLevel()` and newly registered tools. A tool disabled while the model is replying does not run. A run under a [model contract](model-contract.md) keeps its model and thinking level.
 
 `omk.getAllTools()` returns `name`, `description`, `parameters`, `promptGuidelines`, and `sourceInfo`.
 

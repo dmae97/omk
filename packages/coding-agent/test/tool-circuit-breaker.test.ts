@@ -35,6 +35,11 @@ function createExtensionHarness() {
 	return { handlers, omk, fire };
 }
 
+function ended(toolCallId: string, toolName: string, text: string, isError: boolean) {
+	const result = { content: [{ type: "text", text }], details: {} };
+	return { type: "tool_execution_end", toolCallId, toolName, result, isError };
+}
+
 describe("ToolCircuitBreaker env helpers", () => {
 	it("enables only when OMK_TOOL_CIRCUIT_BREAKER=1", () => {
 		expect(isToolCircuitBreakerEnabled({})).toBe(false);
@@ -218,7 +223,7 @@ describe("createToolCircuitBreakerExtension", () => {
 			"<test:circuit-on>",
 		);
 		expect(onExt.handlers.get("tool_call")?.length).toBe(1);
-		expect(onExt.handlers.get("tool_result")?.length).toBe(1);
+		expect(onExt.handlers.get("tool_execution_end")?.length).toBe(1);
 		expect(onExt.handlers.get("turn_end")?.length).toBe(1);
 	});
 
@@ -238,15 +243,7 @@ describe("createToolCircuitBreakerExtension", () => {
 		for (let i = 1; i <= 3; i += 1) {
 			const call = { type: "tool_call", toolCallId: `c-${i}`, toolName: "mcp_search__query", input: { q: `v${i}` } };
 			expect(harness.fire("tool_call", call)).toEqual([undefined]);
-			harness.fire("tool_result", {
-				type: "tool_result",
-				toolCallId: `c-${i}`,
-				toolName: "mcp_search__query",
-				input: call.input,
-				content: [{ type: "text", text: `HTTP 503 attempt ${i}` }],
-				isError: true,
-				details: undefined,
-			});
+			harness.fire("tool_execution_end", ended(`c-${i}`, "mcp_search__query", `HTTP 503 attempt ${i}`, true));
 		}
 
 		const blockedResult = harness.fire("tool_call", {
@@ -256,30 +253,13 @@ describe("createToolCircuitBreakerExtension", () => {
 			input: { q: "v4" },
 		})[0];
 		expect(blockedResult).toMatchObject({ block: true });
-
-		harness.fire("tool_result", {
-			type: "tool_result",
-			toolCallId: "c-4",
-			toolName: "mcp_search__query",
-			input: { q: "v4" },
-			content: [{ type: "text", text: "blocked" }],
-			isError: true,
-			details: undefined,
-		});
+		// A blocked call never executes, so it reaches no end event and is not counted.
 		expect(breaker.snapshot("mcp_search__query")?.consecutiveFailures).toBe(3);
 
 		for (let i = 0; i < 4; i += 1) {
 			const bashCall = { type: "tool_call", toolCallId: `b-${i}`, toolName: "bash", input: { command: `cmd ${i}` } };
 			expect(harness.fire("tool_call", bashCall)).toEqual([undefined]);
-			harness.fire("tool_result", {
-				type: "tool_result",
-				toolCallId: `b-${i}`,
-				toolName: "bash",
-				input: bashCall.input,
-				content: [{ type: "text", text: "exit 1" }],
-				isError: true,
-				details: undefined,
-			});
+			harness.fire("tool_execution_end", ended(`b-${i}`, "bash", "exit 1", true));
 		}
 
 		harness.fire("input", { type: "input", text: "auto steer", source: "extension" });
@@ -312,15 +292,7 @@ describe("createToolCircuitBreakerExtension", () => {
 			})[0],
 		).toMatchObject({ block: true });
 
-		harness.fire("tool_result", {
-			type: "tool_result",
-			toolCallId: "c-probe",
-			toolName: "mcp_search__query",
-			input: { q: "probe" },
-			content: [{ type: "text", text: "still 503" }],
-			isError: true,
-			details: undefined,
-		});
+		harness.fire("tool_execution_end", ended("c-probe", "mcp_search__query", "still 503", true));
 		expect(breaker.snapshot("mcp_search__query")?.state).toBe("open");
 
 		harness.fire("input", { type: "input", text: "try again now", source: "interactive" });

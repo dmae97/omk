@@ -59,10 +59,3 @@ export function resolveModelMorphFamily(model: MorphModelRef | undefined): Model
 export function resolveMorphDialectSpec(model: MorphModelRef | undefined): MorphDialectSpec {
 	return MORPH_DIALECT_SPECS[resolveModelMorphFamily(model)];
 }
-
-export function formatMorphedPromptAppendix(family: ModelMorphFamily, systemPrompt: string): string {
-	const tag = `<tool_morph family="${family}">`;
-	if (systemPrompt.includes(tag)) return systemPrompt;
-	const spec = MORPH_DIALECT_SPECS[family];
-	return `${systemPrompt}\n\n${tag}\n- Dialect: ${spec.dialect} (${spec.toolName})\n- ${spec.promptDirective}\n</tool_morph>`;
-}

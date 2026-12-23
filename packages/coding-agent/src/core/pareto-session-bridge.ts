@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import type { AgentMessage, AgentTool } from "omk-agent-core";
 import type { ToolResultMessage } from "omk-ai";
-import { filterToolsForCore4Turn, isCore4LazySchemaEnabled } from "./core4-lazy-schema.ts";
 import { normalizeVerifySignature } from "./harness-loop/stall-evaluator.ts";
 import {
 	buildHandoffContextMessages,
@@ -12,43 +11,23 @@ import {
 	isCrossProviderHandoffEnabled,
 	shouldCompileHandoff,
 } from "./tool-morphing/cross-provider-handoff.ts";
-import { type MorphModelRef, resolveModelMorphFamily, resolveMorphDialectSpec } from "./tool-morphing/model-family.ts";
+import { type MorphModelRef, resolveModelMorphFamily } from "./tool-morphing/model-family.ts";
 import { createMorphedEditToolDefinition, isToolMorphingEnabled } from "./tool-morphing/tool-morph-adapter.ts";
 import { wrapToolDefinition } from "./tools/tool-definition-wrapper.ts";
 
-/**
- * Runtime turn-level tool morphing and Core-4 lazy tool filtering.
- * Returns `tools` unchanged when both opt-in flags are off (G0 parity).
- */
-export function morphAndFilterToolsForTurn(options: {
+/** Swap `edit` for the model family's own edit tool. Without the flag `tools` stay as they are (G0 parity). */
+export function morphToolsForTurn(options: {
 	readonly tools: readonly AgentTool[];
 	readonly cwd: string;
 	readonly model: MorphModelRef | undefined;
-	readonly activatedToolNames?: ReadonlySet<string>;
 	readonly env?: NodeJS.ProcessEnv;
 }): AgentTool[] {
-	const env = options.env ?? process.env;
-	const morphOn = isToolMorphingEnabled(env);
-	const core4On = isCore4LazySchemaEnabled(env);
-	if (!morphOn && !core4On) return [...options.tools];
-
+	if (!isToolMorphingEnabled(options.env) || !options.tools.some((tool) => tool.name === "edit")) {
+		return [...options.tools];
+	}
 	const family = resolveModelMorphFamily(options.model);
-	const dialect = resolveMorphDialectSpec(options.model);
-	let current = [...options.tools];
-
-	if (morphOn) {
-		const morphed = wrapToolDefinition(createMorphedEditToolDefinition(options.cwd, family));
-		const hasEdit = current.some((tool) => tool.name === "edit");
-		if (hasEdit) {
-			current = current.filter((tool) => tool.name !== "edit" && tool.name !== morphed.name);
-			current.push(morphed);
-		}
-	}
-
-	if (core4On) {
-		current = filterToolsForCore4Turn(current, options.activatedToolNames, morphOn ? dialect.toolName : "edit");
-	}
-	return current;
+	const morphed = wrapToolDefinition(createMorphedEditToolDefinition(options.cwd, family));
+	return [...options.tools.filter((tool) => tool.name !== "edit" && tool.name !== morphed.name), morphed];
 }
 
 function estimateMessagesTokens(messages: readonly AgentMessage[]): number {

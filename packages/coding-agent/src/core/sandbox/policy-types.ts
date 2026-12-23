@@ -1,7 +1,8 @@
 export type SandboxMode = "off" | "audit" | "enforce";
 export type SandboxProfile = "readonly" | "workspace-write" | "dev-server" | "networked";
 export type NetworkMode = "none" | "loopback" | "domain-allowlist" | "all-explicit";
-export type PathAccessKind = "read" | "write";
+/** `cwd` is the directory a process starts in: checked like a read, without the secret-file names. */
+export type PathAccessKind = "read" | "write" | "cwd";
 export type SandboxPlatform = "linux" | "macos" | "unsupported";
 
 export interface SandboxPolicy {

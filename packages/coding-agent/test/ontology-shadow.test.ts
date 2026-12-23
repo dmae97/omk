@@ -94,9 +94,7 @@ describe("ontology shadow observation", () => {
 			const beforeMessages = JSON.stringify(harness.session.messages);
 			harness.session.setActiveToolsByName(harness.session.getActiveToolNames());
 
-			expect(harness.session.systemPrompt.replaceAll(/\s*<cache_decision[^/]*\/>/g, "")).toBe(
-				before.replaceAll(/\s*<cache_decision[^/]*\/>/g, ""),
-			);
+			expect(harness.session.systemPrompt).toBe(before);
 			expect(JSON.stringify(harness.session.messages)).toBe(beforeMessages);
 			await harness.session.prompt("please audit my repository cache");
 			expect(harness.session.messages.map((message) => message.role)).toEqual(["user", "assistant"]);

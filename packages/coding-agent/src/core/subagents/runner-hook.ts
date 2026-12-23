@@ -13,6 +13,8 @@ export interface DefaultSubagentRunnerHost {
 	readonly getModel: () => Model<Api> | undefined;
 	readonly modelRegistry: ModelRegistry;
 	readonly agentDir?: string;
+	/** User extensions a worker on `provider` loads; none without it. */
+	readonly extensionPaths?: (provider: string | undefined) => readonly string[];
 }
 
 export type DefaultSubagentRunnerFactory = (host: DefaultSubagentRunnerHost) => SubagentRunner;

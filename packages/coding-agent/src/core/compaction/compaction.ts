@@ -5,7 +5,7 @@
  * and after compaction the session is reloaded.
  */
 
-import type { AgentMessage, StreamFn, ThinkingLevel } from "omk-agent-core";
+import { type AgentMessage, type StreamFn, type ThinkingLevel, tokenEstimateLength } from "omk-agent-core";
 import type { AssistantMessage, Model, RetryCallbacks, RetryPolicy, SimpleStreamOptions, Usage } from "omk-ai";
 import { summarizeConversationChunked } from "./chunked-summarization.ts";
 import { applyCompactionStateSections } from "./compaction-candidates.ts";
@@ -25,7 +25,7 @@ export type { CompactFailoverOptions } from "./model-failover.ts";
 export { completeSummarization } from "./summary-completion.ts";
 
 import type { CompactionUsageBoundary } from "../compaction-entry-time.ts";
-import { convertToLlm } from "../messages.ts";
+import { convertToLlm, isSentToModel } from "../messages.ts";
 import { buildSessionContext, type CompactionEntry, type SessionEntry } from "../session-manager.ts";
 import {
 	applyCompactionKnowledgeTriage,
@@ -34,6 +34,7 @@ import {
 	type PreservedRuleRecord,
 } from "./knowledge-triage.ts";
 import {
+	carriedSummaryBody,
 	computeFileLists,
 	extractCompactionFileOperations,
 	extractFileOpsFromMessage,
@@ -127,7 +128,7 @@ function getLastAssistantUsageInfo(
 		// Prefer branch order. The numeric boundary remains for callers without session entries.
 		const stale =
 			typeof usageBoundary === "object"
-				? usageBoundary.compactedMessages.has(message)
+				? usageBoundary.covers(message)
 				: usageBoundary !== undefined &&
 					message.role === "assistant" &&
 					(message as AssistantMessage).timestamp <= usageBoundary;
@@ -193,13 +194,13 @@ const ESTIMATED_IMAGE_CHARS = 4800;
 
 function estimateTextAndImageContentChars(content: string | Array<{ type: string; text?: string }>): number {
 	if (typeof content === "string") {
-		return content.length;
+		return tokenEstimateLength(content);
 	}
 
 	let chars = 0;
 	for (const block of content) {
 		if (block.type === "text" && block.text) {
-			chars += block.text.length;
+			chars += tokenEstimateLength(block.text);
 		} else if (block.type === "image") {
 			chars += ESTIMATED_IMAGE_CHARS;
 		}
@@ -208,10 +209,11 @@ function estimateTextAndImageContentChars(content: string | Array<{ type: string
 }
 
 /**
- * Estimate token count for a message using chars/4 heuristic.
+ * Estimate token count for a message using chars/4, with Hangul, kana and CJK ideographs as one token each.
  * This is conservative (overestimates tokens).
  */
 export function estimateTokens(message: AgentMessage): number {
+	if (!isSentToModel(message)) return 0;
 	let chars = 0;
 
 	switch (message.role) {
@@ -225,11 +227,11 @@ export function estimateTokens(message: AgentMessage): number {
 			const assistant = message as AssistantMessage;
 			for (const block of assistant.content) {
 				if (block.type === "text") {
-					chars += block.text.length;
+					chars += tokenEstimateLength(block.text);
 				} else if (block.type === "thinking") {
-					chars += block.thinking.length;
+					chars += tokenEstimateLength(block.thinking);
 				} else if (block.type === "toolCall") {
-					chars += block.name.length + JSON.stringify(block.arguments).length;
+					chars += tokenEstimateLength(block.name) + tokenEstimateLength(JSON.stringify(block.arguments));
 				}
 			}
 			return Math.ceil(chars / 4);
@@ -240,12 +242,12 @@ export function estimateTokens(message: AgentMessage): number {
 			return Math.ceil(chars / 4);
 		}
 		case "bashExecution": {
-			chars = message.command.length + message.output.length;
+			chars = tokenEstimateLength(message.command) + tokenEstimateLength(message.output);
 			return Math.ceil(chars / 4);
 		}
 		case "branchSummary":
 		case "compactionSummary": {
-			chars = message.summary.length;
+			chars = tokenEstimateLength(message.summary);
 			return Math.ceil(chars / 4);
 		}
 	}
@@ -308,10 +310,8 @@ function findValidCutPoints(entries: SessionEntry[], startIndex: number, endInde
 export function findTurnStartIndex(entries: SessionEntry[], entryIndex: number, startIndex: number): number {
 	for (let i = entryIndex; i >= startIndex; i--) {
 		const entry = entries[i];
-		// branch_summary and custom_message are user-role messages, can start a turn
-		if (entry.type === "branch_summary" || entry.type === "custom_message") {
-			return i;
-		}
+		if (entry.type === "branch_summary") return i;
+		if (entry.type === "custom_message") return promptStartIndex(entries, i, startIndex);
 		if (entry.type === "message") {
 			const role = entry.message.role;
 			if (role === "user" || role === "bashExecution") {
@@ -320,6 +320,16 @@ export function findTurnStartIndex(entries: SessionEntry[], entryIndex: number, 
 		}
 	}
 	return -1;
+}
+
+/** Messages injected with a prompt (skill bodies, next-turn context) follow its user message, which starts the turn. */
+function promptStartIndex(entries: SessionEntry[], index: number, startIndex: number): number {
+	for (let i = index - 1; i >= startIndex; i--) {
+		const entry = entries[i];
+		if (entry.type === "branch_summary" || entry.type === "compaction") break;
+		if (entry.type === "message") return entry.message.role === "user" ? i : index;
+	}
+	return index;
 }
 
 export interface CutPointResult {
@@ -364,18 +374,9 @@ export function findCutPoint(
 	let cutIndex = cutPoints[0]; // Default: keep from first message (not header)
 
 	for (let i = endIndex - 1; i >= startIndex; i--) {
-		const entry = entries[i];
-		let messageTokens = 0;
-		if (entry.type === "message") {
-			messageTokens = estimateTokens(entry.message);
-		} else if (entry.type === "custom_message") {
-			messageTokens = Math.ceil(estimateTextAndImageContentChars(entry.content) / 4);
-		} else if (entry.type === "branch_summary") {
-			messageTokens = Math.ceil(entry.summary.length / 4);
-		} else {
-			continue;
-		}
-		accumulatedTokens += messageTokens;
+		const message = getMessageFromEntryForCompaction(entries[i]);
+		if (!message) continue;
+		accumulatedTokens += estimateTokens(message);
 
 		// Check if we've exceeded the budget
 		if (accumulatedTokens >= keepRecentTokens) {
@@ -405,6 +406,9 @@ export function findCutPoint(
 		}
 	}
 
+	// The turn of the cut message, found before the scan below adds the entries that precede it.
+	const turnStart = findTurnStartIndex(entries, cutIndex, startIndex);
+
 	// Scan backwards from cutIndex to include preceding non-message entries (bash, settings, initiating custom_message).
 	while (cutIndex > startIndex) {
 		const prevEntry = entries[cutIndex - 1];
@@ -414,18 +418,11 @@ export function findCutPoint(
 		cutIndex--;
 	}
 
-	// Determine if this is a split turn (custom_message and branch_summary are user-role turn starts).
-	const cutEntry = entries[cutIndex];
-	const isTurnStart =
-		(cutEntry.type === "message" && cutEntry.message.role === "user") ||
-		cutEntry.type === "custom_message" ||
-		cutEntry.type === "branch_summary";
-	const turnStartIndex = isTurnStart ? -1 : findTurnStartIndex(entries, cutIndex, startIndex);
-
+	const isSplitTurn = turnStart !== -1 && turnStart < cutIndex;
 	return {
 		firstKeptEntryIndex: cutIndex,
-		turnStartIndex,
-		isSplitTurn: !isTurnStart && turnStartIndex !== -1,
+		turnStartIndex: isSplitTurn ? turnStart : -1,
+		isSplitTurn,
 	};
 }
 
@@ -674,6 +671,13 @@ export function prepareCompaction(
 	};
 }
 
+/** True when compacting would summarize no message and has no new instruction for the old summary. */
+export function hasNothingToSummarize(preparation: CompactionPreparation, customInstructions?: string): boolean {
+	const { messagesToSummarize, turnPrefixMessages, previousSummary } = preparation;
+	if (messagesToSummarize.length + turnPrefixMessages.length > 0) return false;
+	return previousSummary === undefined || !customInstructions;
+}
+
 // ============================================================================
 // Main compaction function
 // ============================================================================
@@ -790,7 +794,9 @@ async function compactWithModel(
 						retry,
 						callbacks,
 					)
-				: Promise.resolve("No prior history."),
+				: Promise.resolve(
+						previousSummary === undefined ? "No prior history." : carriedSummaryBody(previousSummary, fileOps),
+					),
 			generateTurnPrefixSummary(
 				turnPrefixMessages,
 				model,
@@ -806,6 +812,9 @@ async function compactWithModel(
 		]);
 		// Merge into single summary
 		summary = `${historyResult}\n\n---\n\n**Turn Context (split turn):**\n\n${turnPrefixResult}`;
+	} else if (previousSummary !== undefined && hasNothingToSummarize(preparation, customInstructions)) {
+		// Rewriting the old summary with nothing new to read could only drop detail.
+		summary = carriedSummaryBody(previousSummary, fileOps);
 	} else {
 		// Just generate history summary
 		summary = await generateSummary(

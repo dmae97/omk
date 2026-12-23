@@ -281,6 +281,13 @@ describe("Real createAgentSession harness upgrades E2E", () => {
 					isError: true,
 					details: undefined,
 				});
+				await session.extensionRunner.emit({
+					type: "tool_execution_end",
+					toolCallId: `mcp-${i}`,
+					toolName: "mcp_flaky_fetch",
+					result: { content: [{ type: "text", text: "502 upstream timeout" }], details: {} },
+					isError: true,
+				});
 			}
 			const blocked = await session.extensionRunner.emitToolCall({
 				type: "tool_call",

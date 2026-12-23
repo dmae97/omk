@@ -765,10 +765,12 @@ Evidence:
 - `packages/coding-agent/test/context-budget-representation-promotion.test.ts`
 - `packages/coding-agent/test/context-budget-quality-policy-semantics.test.ts`
 
-When enabled, representation and negative-result entries persist under
-`.omk/cache/context-budget-v2`; plan entries remain session-memory-only.
-`OMK_CONTEXT_GOVERNOR_CACHE=memory` keeps every cache entry in session memory,
-and `OMK_CONTEXT_GOVERNOR_CACHE_DIR` relocates the representation snapshot.
+Every cache entry stays in session memory. `OMK_CONTEXT_GOVERNOR_CACHE_DIR`
+persists representations and negative results in the folder it names; plans are
+session-scoped and never persist. Persistence is not the default because it does
+not pay: a grown snapshot (2,048 entries, 2.4 MiB) takes 43 ms to load, while
+rendering from nothing takes 7 ms with 900 skills. It would also copy the user's
+global instruction files into every project.
 
 Cache keys are bound to the counter that produced the prices. Two of the three
 layers bind it implicitly — a plan key hashes each planned item's token counts,

@@ -28,6 +28,17 @@ export interface LoopPolicy {
 	readonly parseFailStreakK?: number;
 }
 
+/** The policy with every unset threshold taken from the canonical defaults. */
+export function resolveLoopPolicy(policy: LoopPolicy = {}): Required<LoopPolicy> {
+	return {
+		editThrashWindow: policy.editThrashWindow ?? HARNESS_PARETO_DEFAULTS.EDIT_THRASH_WINDOW_TURNS,
+		editThrashThreshold: policy.editThrashThreshold ?? HARNESS_PARETO_DEFAULTS.EDIT_THRASH_THRESHOLD,
+		verifyStallEscalateK: policy.verifyStallEscalateK ?? HARNESS_PARETO_DEFAULTS.VERIFY_STALL_ESCALATE_K,
+		verifyStallRaceK: policy.verifyStallRaceK ?? HARNESS_PARETO_DEFAULTS.VERIFY_STALL_RACE_K,
+		parseFailStreakK: policy.parseFailStreakK ?? HARNESS_PARETO_DEFAULTS.PATCH_PARSE_FAIL_STREAK_K,
+	};
+}
+
 export interface StallDiagnostics {
 	readonly action: LoopAction;
 	readonly stallCount: number;
@@ -39,11 +50,13 @@ export interface StallDiagnostics {
 
 const HEX_ADDR_RE = /\b0x[0-9a-f]+\b/gi;
 const TIMESTAMP_RE = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?Z?/g;
+/** Test runners print run times on the very lines that report the failure. */
+const DURATION_RE = /\b\d+(\.\d+)?\s?m?s\b/g;
 const ERROR_LINE_RE = /(error|fail|assert|panic|exception|at\s+)/i;
 
 /** Normalize volatile stderr details and hash the top diagnostic stack frames. */
 export function normalizeVerifySignature(stderr: string): string {
-	const cleaned = stderr.replace(HEX_ADDR_RE, "ADDR").replace(TIMESTAMP_RE, "TS");
+	const cleaned = stderr.replace(HEX_ADDR_RE, "ADDR").replace(TIMESTAMP_RE, "TS").replace(DURATION_RE, "DUR");
 	const lines = cleaned
 		.split("\n")
 		.map((l) => l.trim())
@@ -55,7 +68,7 @@ export function normalizeVerifySignature(stderr: string): string {
 
 /** Duplicate hunk modification ratio over the last `windowTurns` turns (`>= 0.50` indicates thrash). */
 export function computeEditThrashIndex(
-	history: readonly TurnTelemetry[],
+	history: readonly Pick<TurnTelemetry, "touchedHunks">[],
 	windowTurns: number = HARNESS_PARETO_DEFAULTS.EDIT_THRASH_WINDOW_TURNS,
 ): number {
 	const recent = history.slice(-Math.max(1, Math.trunc(windowTurns)));
@@ -132,11 +145,13 @@ export function evaluateLoopDiagnostics(
 		};
 	}
 
-	const editThrashWindow = policy.editThrashWindow ?? HARNESS_PARETO_DEFAULTS.EDIT_THRASH_WINDOW_TURNS;
-	const editThrashThreshold = policy.editThrashThreshold ?? HARNESS_PARETO_DEFAULTS.EDIT_THRASH_THRESHOLD;
-	const stallEscalateK = policy.verifyStallEscalateK ?? HARNESS_PARETO_DEFAULTS.VERIFY_STALL_ESCALATE_K;
-	const stallRaceK = policy.verifyStallRaceK ?? HARNESS_PARETO_DEFAULTS.VERIFY_STALL_RACE_K;
-	const parseFailK = policy.parseFailStreakK ?? HARNESS_PARETO_DEFAULTS.PATCH_PARSE_FAIL_STREAK_K;
+	const {
+		editThrashWindow,
+		editThrashThreshold,
+		verifyStallEscalateK: stallEscalateK,
+		verifyStallRaceK: stallRaceK,
+		parseFailStreakK: parseFailK,
+	} = resolveLoopPolicy(policy);
 
 	const { stallCount, latestSignature } = computeVerifyStallCount(history);
 	const editThrashIndex = computeEditThrashIndex(history, editThrashWindow);

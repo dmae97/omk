@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +7,8 @@ import {
 	createWorkspaceSandboxPolicy,
 	resolveBashSandboxMode,
 } from "../src/core/sandbox/default-policy.ts";
-import type { SandboxBackendStatus } from "../src/core/sandbox/policy.ts";
+import { resolveSandboxPath } from "../src/core/sandbox/path-resolver.ts";
+import { decidePathAccess, type SandboxBackendStatus } from "../src/core/sandbox/policy.ts";
 import { buildSandboxedSpawnRequest } from "../src/core/sandbox/spawn.ts";
 import { type BashSandboxPreflight, createLocalBashOperations } from "../src/core/tools/bash.ts";
 
@@ -65,7 +66,7 @@ describe("createWorkspaceSandboxPolicy + spawn request", () => {
 	let root: string;
 
 	beforeEach(() => {
-		root = mkdtempSync(join(tmpdir(), "omk-sandbox-policy-"));
+		root = realpathSync(mkdtempSync(join(tmpdir(), "omk-sandbox-policy-")));
 	});
 
 	afterEach(() => {
@@ -155,6 +156,70 @@ describe("createWorkspaceSandboxPolicy + spawn request", () => {
 		expect(request.rule).toBe("sandbox.backend_missing");
 	});
 
+	// The secret rule names files; a directory called after tokens or secrets is an ordinary project.
+	it.each([
+		"token-service",
+		"oauth-token-service",
+		"secret-santa",
+		"credential-helper",
+		"private_key-tools",
+		"tokenizer",
+		"credentials",
+		".env",
+	])("starts a shell in a project folder named %s", (name) => {
+		const project = join(root, name);
+		const nested = join(project, "packages", "tokenizer");
+		mkdirSync(nested, { recursive: true });
+		for (const mode of ["enforce", "audit"] as const) {
+			const policy = createWorkspaceSandboxPolicy(project, mode);
+			for (const cwd of [project, nested]) {
+				const request = buildSandboxedSpawnRequest({
+					argv: ["/bin/sh", "-c", "true"],
+					cwd,
+					env: {},
+					policy,
+					backend: linuxBackend,
+				});
+				expect(request.allowed, `${mode} ${cwd}`).toBe(true);
+			}
+		}
+	});
+
+	it("still denies secret files by name", () => {
+		const policy = createWorkspaceSandboxPolicy(root, "enforce");
+		const resolver = (path: string) => resolveSandboxPath(root, path);
+		const secretFiles = [
+			".env",
+			".env.local",
+			"auth.json",
+			".npmrc",
+			"id_ed25519",
+			"credentials",
+			"api-token.txt",
+			"client_secret.json",
+			"token-service/.env",
+		];
+		for (const file of secretFiles) {
+			for (const kind of ["read", "write"] as const) {
+				expect(decidePathAccess(policy, { kind, path: join(root, file) }, resolver).rule, `${kind} ${file}`).toBe(
+					"path.secret",
+				);
+			}
+		}
+	});
+
+	it("still refuses a cwd that is a symlink or lies in a read-denied directory", () => {
+		const base = createWorkspaceSandboxPolicy(root, "enforce");
+		const hidden = join(root, "private-dir");
+		mkdirSync(hidden);
+		symlinkSync(hidden, join(root, "token-link"));
+		const policy = { ...base, filesystem: { ...base.filesystem, readDeny: [hidden] } };
+		const spawn = (cwd: string) =>
+			buildSandboxedSpawnRequest({ argv: ["/bin/true"], cwd, env: {}, policy, backend: linuxBackend });
+		expect(spawn(hidden).rule).toBe("path.read_deny");
+		expect(spawn(join(root, "token-link")).rule).toBe("path.symlink");
+	});
+
 	it("denies a cwd outside the sandbox root", () => {
 		const policy = createWorkspaceSandboxPolicy(root, "audit");
 		const request = buildSandboxedSpawnRequest({
@@ -195,6 +260,18 @@ describe("createLocalBashOperations sandbox observer", () => {
 		expect(result.exitCode).toBe(0);
 		expect(Buffer.concat(chunks).toString("utf8")).toBe("sandbox-ok");
 		expect(decisions).toEqual(["sandbox.audit_fallback"]);
+	});
+
+	it("runs a command in a folder whose name mentions tokens", async () => {
+		const project = join(root, "token-service");
+		mkdirSync(project);
+		const operations = createLocalBashOperations({
+			sandboxPolicy: { policy: createWorkspaceSandboxPolicy(project, "audit"), backend: linuxNoBackend },
+		});
+		const chunks: Buffer[] = [];
+		const result = await operations.exec("printf ran", project, { onData: (data) => chunks.push(data) });
+		expect(result.exitCode).toBe(0);
+		expect(Buffer.concat(chunks).toString("utf8")).toBe("ran");
 	});
 
 	it("fails before spawn when enforce mode has no backend", async () => {

@@ -104,7 +104,7 @@ export interface RunToolCallWithTimeoutOptions<TDetails = any> {
 	/** Start the real tool, passing the child (best-effort) signal and update sink. */
 	start: (childSignal: AbortSignal, onUpdate: AgentToolUpdateCallback<TDetails>) => Promise<AgentToolResult<TDetails>>;
 	/** Emit a `tool_execution_update` for a partial result observed before terminality. */
-	emitUpdate: (partialResult: AgentToolResult<TDetails>) => Promise<void> | void;
+	emitUpdate: (partialResult: AgentToolResult<TDetails>) => unknown;
 	/** Emit the audit-only late-settlement event exactly once, after the terminal cause won. */
 	emitLateSettlement: (settlement: ToolLateSettlement) => Promise<void> | void;
 	/** Map a thrown/rejected tool error to a normal error result (real completion path). */

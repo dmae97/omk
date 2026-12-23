@@ -34,6 +34,10 @@ function user(content: string): AgentMessage {
 	return { role: "user", content, timestamp: 0 } as unknown as AgentMessage;
 }
 
+function reply(text: string, stopReason: "stop" | "toolUse" | "error"): AgentMessage {
+	return fauxAssistantMessage(text, { stopReason });
+}
+
 function userEntry(id: string, content: string): SessionEntry {
 	return {
 		type: "message",
@@ -120,6 +124,84 @@ describe("compactDeterministic", () => {
 		expect(details(result).readFiles).toEqual(["src/read-only.ts"]);
 		expect(details(result).modifiedFiles).toEqual(["src/changed.ts"]);
 		expect(result.summary).toContain("src/changed.ts");
+	});
+
+	it("copies the running turn's request, including a later steering message", () => {
+		const wake = { role: "custom", customType: "task-done", content: "WAKE-PROMPT", display: true, timestamp: 0 };
+		const result = compactDeterministic(
+			makePreparation({
+				messagesToSummarize: [user("an older request"), reply("done", "stop")],
+				turnPrefixMessages: [wake as unknown as AgentMessage, user("STEER: use the v2 client")],
+				isSplitTurn: true,
+			}),
+			QUOTA_REASON,
+		);
+
+		expect(result.summary).toContain("WAKE-PROMPT");
+		expect(result.summary).toContain("STEER: use the v2 client");
+		expect(result.summary).not.toContain("an older request");
+	});
+
+	it("keeps the request that started the run when a later message steered it", () => {
+		const result = compactDeterministic(
+			makePreparation({
+				messagesToSummarize: [
+					user("an earlier run's request"),
+					reply("done", "stop"),
+					user("ORIGINAL-REQUEST"),
+					reply("working", "toolUse"),
+				],
+				turnPrefixMessages: [user("STEER: use the v2 client"), reply("adjusting", "toolUse")],
+				isSplitTurn: true,
+			}),
+			QUOTA_REASON,
+		);
+
+		expect(result.summary).toContain("ORIGINAL-REQUEST");
+		expect(result.summary).toContain("STEER: use the v2 client");
+		expect(result.summary).not.toContain("an earlier run's request");
+	});
+
+	it("does not treat a failed reply that was retried as the end of the run", () => {
+		const result = compactDeterministic(
+			makePreparation({
+				messagesToSummarize: [user("ORIGINAL-REQUEST"), reply("", "error"), reply("working", "toolUse")],
+				turnPrefixMessages: [user("STEER: keep the old API"), reply("adjusting", "toolUse")],
+				isSplitTurn: true,
+			}),
+			QUOTA_REASON,
+		);
+
+		expect(result.summary).toContain("ORIGINAL-REQUEST");
+		expect(result.summary).toContain("STEER: keep the old API");
+	});
+
+	it("takes the request before an empty continuation", () => {
+		const result = compactDeterministic(
+			makePreparation({
+				messagesToSummarize: [
+					user("superseded"),
+					reply("done", "stop"),
+					user("REAL-REQUEST"),
+					reply("partly done", "stop"),
+				],
+				turnPrefixMessages: [user("")],
+				isSplitTurn: true,
+			}),
+			QUOTA_REASON,
+		);
+
+		expect(result.summary).toContain("REAL-REQUEST");
+		expect(result.summary).not.toContain("superseded");
+	});
+
+	it("keeps the end of a long previous summary, where a split turn records its request", () => {
+		const previousSummary = `## Goal\nGOAL-AT-START\n${"progress line\n".repeat(2000)}## Original Request\nREQUEST-AT-END`;
+
+		const result = compactDeterministic(makePreparation({ previousSummary }), QUOTA_REASON);
+
+		expect(result.summary).toContain("GOAL-AT-START");
+		expect(result.summary).toContain("REQUEST-AT-END");
 	});
 
 	it("bounds an unreasonably long reason", () => {

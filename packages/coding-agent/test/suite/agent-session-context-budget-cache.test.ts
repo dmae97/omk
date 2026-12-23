@@ -1,16 +1,24 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fauxAssistantMessage } from "omk-ai";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ContextBudgetCacheProviderV2 } from "../../src/core/context-budget-governor-v2.ts";
 import type { ResourceLoader } from "../../src/index.ts";
 import { createTestResourceLoader } from "../utilities.ts";
 import { createHarness, type Harness } from "./harness.ts";
 
 const CONTEXT_GOVERNOR_ENV = "OMK_CONTEXT_GOVERNOR";
 const MAX_PROMPT_TOKENS_ENV = "OMK_CONTEXT_GOVERNOR_MAX_PROMPT_TOKENS";
-let previousContextGovernor: string | undefined;
-let previousMaxPromptTokens: string | undefined;
+const CACHE_DIR_ENV = "OMK_CONTEXT_GOVERNOR_CACHE_DIR";
 
-function expectPlanCacheHit(prompt: string, expected: boolean): void {
-	expect(prompt).toContain(`<cache_decision plan_hit="${expected}"`);
+/** Plans this session has computed instead of taking them from its cache. */
+function countPlansWritten(harness: Harness): () => number {
+	const { _contextBudgetCacheProvider: provider } = harness.session as unknown as {
+		_contextBudgetCacheProvider: ContextBudgetCacheProviderV2;
+	};
+	const write = vi.spyOn(provider, "writePlan");
+	return () => write.mock.calls.length;
 }
 
 function rebuildSystemPrompt(harness: Harness): string {
@@ -20,33 +28,76 @@ function rebuildSystemPrompt(harness: Harness): string {
 
 describe("AgentSession context-budget cache", () => {
 	beforeEach(() => {
-		previousContextGovernor = process.env[CONTEXT_GOVERNOR_ENV];
-		previousMaxPromptTokens = process.env[MAX_PROMPT_TOKENS_ENV];
-		process.env[CONTEXT_GOVERNOR_ENV] = "1";
+		vi.stubEnv(CONTEXT_GOVERNOR_ENV, "1");
+		vi.stubEnv(MAX_PROMPT_TOKENS_ENV, undefined);
+		vi.stubEnv(CACHE_DIR_ENV, undefined);
 	});
 
 	afterEach(() => {
-		if (previousContextGovernor === undefined) delete process.env[CONTEXT_GOVERNOR_ENV];
-		else process.env[CONTEXT_GOVERNOR_ENV] = previousContextGovernor;
-		if (previousMaxPromptTokens === undefined) delete process.env[MAX_PROMPT_TOKENS_ENV];
-		else process.env[MAX_PROMPT_TOKENS_ENV] = previousMaxPromptTokens;
+		vi.unstubAllEnvs();
 	});
 
 	it("reuses the plan cache when rebuilding a system prompt in one session", async () => {
 		const harness = await createHarness();
-		const freshHarness = await createHarness();
 		try {
-			expectPlanCacheHit(harness.session.systemPrompt, false);
-			expectPlanCacheHit(rebuildSystemPrompt(harness), true);
-			expectPlanCacheHit(freshHarness.session.systemPrompt, false);
+			const plansWritten = countPlansWritten(harness);
+			rebuildSystemPrompt(harness);
+			expect(plansWritten()).toBe(0);
+			harness.session.setActiveToolsByName(["read"]);
+			expect(plansWritten()).toBe(1);
 		} finally {
 			harness.cleanup();
-			freshHarness.cleanup();
 		}
 	});
 
+	it("keeps the system prompt byte-identical when cached plans expire", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const harness = await createHarness();
+		try {
+			const first = harness.session.systemPrompt;
+			for (const minutes of [1, 5, 6, 11]) {
+				vi.setSystemTime(Date.now() + minutes * 60_000);
+				expect(rebuildSystemPrompt(harness), `after ${minutes} more minutes`).toBe(first);
+			}
+		} finally {
+			vi.useRealTimers();
+			harness.cleanup();
+		}
+	});
+
+	describe("instruction files on disk", () => {
+		const resourceLoader = (): ResourceLoader => ({
+			...createTestResourceLoader(),
+			getAgentsFiles: () => ({ agentsFiles: [{ path: "/agent-home/AGENTS.md", content: "PRIVATE GLOBAL RULE" }] }),
+		});
+
+		it("leaves no copy of global instructions in the project", async () => {
+			const harness = await createHarness({ resourceLoader: resourceLoader() });
+			try {
+				expect(harness.session.systemPrompt).toContain("PRIVATE GLOBAL RULE");
+				harness.session.dispose();
+				expect(existsSync(join(harness.tempDir, ".omk"))).toBe(false);
+			} finally {
+				harness.cleanup();
+			}
+		});
+
+		it("persists only into a folder the user names", async () => {
+			const dir = mkdtempSync(join(tmpdir(), "omk-budget-cache-"));
+			vi.stubEnv(CACHE_DIR_ENV, dir);
+			const harness = await createHarness({ resourceLoader: resourceLoader() });
+			try {
+				harness.session.dispose();
+				expect(readFileSync(join(dir, "representations.json"), "utf8")).toContain("PRIVATE GLOBAL RULE");
+			} finally {
+				harness.cleanup();
+				rmSync(dir, { recursive: true, force: true });
+			}
+		});
+	});
+
 	it("rebuilds query-aware context for the current user turn", async () => {
-		process.env[MAX_PROMPT_TOKENS_ENV] = "100000";
+		vi.stubEnv(MAX_PROMPT_TOKENS_ENV, "100000");
 		const baseLoader = createTestResourceLoader();
 		const skills = Array.from({ length: 40 }, (_, index) => ({
 			name: `skill-${index}`,
@@ -86,7 +137,7 @@ describe("AgentSession context-budget cache", () => {
 	});
 
 	it("enables the context budget from global settings without an environment variable", async () => {
-		delete process.env[CONTEXT_GOVERNOR_ENV];
+		vi.stubEnv(CONTEXT_GOVERNOR_ENV, undefined);
 		const harness = await createHarness({ settings: { contextBudget: { enabled: true } } });
 		try {
 			expect(harness.session.systemPrompt).toContain("<context_budget>");
@@ -96,7 +147,7 @@ describe("AgentSession context-budget cache", () => {
 	});
 
 	it("lets an environment opt-out disable the global context budget", async () => {
-		process.env[CONTEXT_GOVERNOR_ENV] = "0";
+		vi.stubEnv(CONTEXT_GOVERNOR_ENV, "0");
 		const harness = await createHarness({ settings: { contextBudget: { enabled: true } } });
 		try {
 			expect(harness.session.systemPrompt).not.toContain("<context_budget>");

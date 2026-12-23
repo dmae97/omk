@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseVerifyCommandText } from "../src/core/extensions/builtin/goal-controller-verify-args.ts";
 import { lockedPathViolation, snapshotLockedPaths } from "../src/core/goal-locks.ts";
 
@@ -21,6 +21,32 @@ describe("/goal verify lock flags", () => {
 		});
 		expect(parseVerifyCommandText("verify npm test")).toMatchObject({ locks: [], lockTests: false });
 		expect(() => parseVerifyCommandText("verify --lock-tests")).toThrow("need the acceptance command");
+	});
+
+	it("reads its flags in any order before the command and leaves the rest to it", () => {
+		expect(parseVerifyCommandText("verify --rerun --auto --reuse tsc -b --force")).toMatchObject({
+			command: "tsc -b --force",
+			force: true,
+			auto: true,
+			reuse: true,
+		});
+		expect(parseVerifyCommandText("verify pytest --auto && npm run lint -- --rerun")).toMatchObject({
+			command: "pytest --auto && npm run lint -- --rerun",
+			force: false,
+			auto: false,
+		});
+		vi.stubEnv("OMK_REQUIRED_TOOLS", "1");
+		try {
+			expect(parseVerifyCommandText("verify --requires a__b --force npm test --reuse")).toMatchObject({
+				command: "npm test --reuse",
+				tools: ["a__b"],
+				force: true,
+				reuse: false,
+			});
+			expect(() => parseVerifyCommandText("verify --requires a__b --force")).toThrow("--requires needs");
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("refuses lock paths outside the workspace and reports deletions", () => {
