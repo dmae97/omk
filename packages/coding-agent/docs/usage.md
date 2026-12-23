@@ -257,6 +257,8 @@ On Windows Terminal, Alt+Enter is fullscreen by default. Remap it as described i
 
 Configure delivery in [Settings](settings.md) with `steeringMode` and `followUpMode`.
 
+Switching the model or thinking level while the agent works applies to its next request.
+
 ## Sessions
 
 Sessions are saved automatically to `~/.omk/agent/sessions/`, organized by working directory.

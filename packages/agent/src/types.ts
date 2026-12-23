@@ -144,6 +144,8 @@ export interface AgentLoopTurnUpdate {
 	model?: Model<any>;
 	/** Thinking level for the next provider request. */
 	thinkingLevel?: ThinkingLevel;
+	/** Per-tool-name execution timeouts from the next provider request on. */
+	toolTimeouts?: Record<string, number>;
 }
 
 export interface PrepareNextTurnContext extends ShouldStopAfterTurnContext {}
@@ -244,6 +246,12 @@ export interface AgentLoopConfig extends SimpleStreamOptions {
 	prepareNextTurn?: (
 		context: PrepareNextTurnContext,
 	) => AgentLoopTurnUpdate | undefined | Promise<AgentLoopTurnUpdate | undefined>;
+
+	/**
+	 * Called right before every provider request, including the first, with the context it is built from.
+	 * Returned values replace the loop's for that request and later ones. A throw ends the run.
+	 */
+	prepareRequest?: (context: AgentContext) => AgentLoopTurnUpdate | undefined;
 
 	/**
 	 * Returns steering messages to inject into the conversation mid-run.

@@ -764,6 +764,8 @@ export class AgentSession {
 
 	/** What the system prompt is rendered from, without extension appends, so each turn can apply fresh ones. */
 	private _baseSystemPromptOptions!: BuildSystemPromptOptions;
+	/** The prompt last rendered from those options. */
+	private _baseSystemPrompt = "";
 	private _promptCacheKey: string | undefined;
 	private _promptCacheKeyChanges = 0;
 	private _promptCacheBoundaryBypasses = 0;
@@ -1425,19 +1427,11 @@ export class AgentSession {
 
 	private _replaceFinalizedMessage(target: AgentMessage, replacement: AgentMessage): AgentMessage {
 		const messages = this.agent.state.messages;
-		const matchingIndexes = messages.flatMap((message, index) => (isDeepStrictEqual(message, target) ? [index] : []));
-		if (matchingIndexes.length !== 1) {
-			throw new Error(
-				matchingIndexes.length === 0
-					? "Finalized message was not found in agent state"
-					: "Finalized message is ambiguous in agent state",
-			);
-		}
-
-		const matchingIndex = matchingIndexes[0];
-		if (matchingIndex === undefined) {
-			throw new Error("Finalized message was not found in agent state");
-		}
+		const [matchingIndex, ...others] = messages.flatMap((message, i) =>
+			isDeepStrictEqual(message, target) ? [i] : [],
+		);
+		if (matchingIndex === undefined) throw new Error("Finalized message was not found in agent state");
+		if (others.length > 0) throw new Error("Finalized message is ambiguous in agent state");
 		const finalizedReplacement = createImmutableMessageSnapshot(replacement);
 		const nextMessages = [...messages];
 		nextMessages[matchingIndex] = finalizedReplacement;
@@ -2035,7 +2029,8 @@ export class AgentSession {
 
 	/**
 	 * Rebuild the system prompt for these tools and this model. MCP republishing its tools or a model failover can
-	 * land here during a run, and its follow-up runs skip before_agent_start, so what the hook appended stays.
+	 * land here during a run. An unchanged base keeps the running prompt, and so the provider's cached prefix.
+	 * Follow-up runs skip before_agent_start, so what the hook appended stays on a changed one.
 	 */
 	private _rebuildSystemPrompt(toolNames: string[], model: Model<any> | undefined = this.model): void {
 		this._promptSkillFreeze.skillSearch.syncActiveTools(toolNames);
@@ -2058,6 +2053,8 @@ export class AgentSession {
 			skillSearch: this._promptSkillFreeze.skillSearch.active,
 		});
 		this._baseSystemPromptOptions = assembled.options;
+		if (assembled.prompt === this._baseSystemPrompt) return;
+		this._baseSystemPrompt = assembled.prompt;
 		this.agent.state.systemPrompt = assembled.prompt + this._extensionSystemPromptSuffix;
 		this.agent.state.systemPromptCacheBoundary = assembled.cacheBoundary;
 		this.agent.state.systemPromptCacheBoundaryBypass = false;

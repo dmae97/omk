@@ -467,6 +467,7 @@ function applyNextTurnSnapshot(
 		config: {
 			...config,
 			model: snapshot.model ?? config.model,
+			toolTimeouts: snapshot.toolTimeouts ?? config.toolTimeouts,
 			reasoning:
 				snapshot.thinkingLevel === undefined
 					? config.reasoning
@@ -517,6 +518,8 @@ async function runLoop(
 
 			// Stream assistant response
 			turnsStarted++;
+			const request = config.prepareRequest?.(currentContext);
+			if (request) ({ context: currentContext, config } = applyNextTurnSnapshot(currentContext, config, request));
 			const message = await streamAssistantResponse(currentContext, config, signal, emit, streamFn);
 			newMessages.push(message);
 

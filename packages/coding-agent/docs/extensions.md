@@ -1595,6 +1595,8 @@ const extensionTools = all.filter((t) => t.sourceInfo.source !== "builtin" && t.
 omk.setActiveTools(["read", "bash"]); // Switch to read-only
 ```
 
+A change made while a prompt is running applies to its next request to the model, as do `omk.setModel()`, `omk.setThinkingLevel()` and newly registered tools. A tool disabled while the model is replying does not run. A run under a [model contract](model-contract.md) keeps its model and thinking level.
+
 `omk.getAllTools()` returns `name`, `description`, `parameters`, `promptGuidelines`, and `sourceInfo`.
 
 Typical `sourceInfo.source` values:

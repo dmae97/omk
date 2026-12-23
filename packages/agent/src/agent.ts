@@ -10,6 +10,7 @@ import {
 import { runAgentLoop, runAgentLoopContinue } from "./agent-loop.ts";
 import { createMutableAgentState, type MutableAgentState } from "./agent-state.ts";
 import { deliverToListeners } from "./listener-delivery.ts";
+import { createLiveRequestHooks, selectRequestTools } from "./live-request.ts";
 import { PendingMessageQueue } from "./pending-message-queue.ts";
 import { endFailedRun, prepareRun } from "./run-failure.ts";
 import { type ModelContract, snapshotModelContract } from "./run-model-contract.ts";
@@ -400,7 +401,7 @@ export class Agent {
 			systemPromptCacheBoundary: this._state.systemPromptCacheBoundary,
 			systemPromptCacheBoundaryBypass: this._state.systemPromptCacheBoundaryBypass,
 			messages: this._state.messages.slice(),
-			tools: (this.prepareTools?.(this._state.tools.slice(), pending) ?? this._state.tools).slice(),
+			tools: selectRequestTools(this, pending),
 		};
 	}
 
@@ -428,7 +429,7 @@ export class Agent {
 			cwd: this.cwd,
 			resourceKeyResolver: this.resourceKeyResolver,
 			toolExecutionPolicy: this.toolExecutionPolicy,
-			beforeToolCall: this.beforeToolCall,
+			...createLiveRequestHooks(this),
 			afterToolCall: this.afterToolCall,
 			prepareNextTurn: this.prepareNextTurn ? async () => await this.prepareNextTurn?.(this.signal) : undefined,
 			convertToLlm: this.convertToLlm,
