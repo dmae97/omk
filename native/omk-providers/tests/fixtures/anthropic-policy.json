@@ -4,7 +4,7 @@
     "scripts/fixtures/anthropic-policy-recorder.ts": "ec5f988bf32b225511f6d4a54138ba6261fc3360f58d9e9ea4b4dc64ad95376d",
     "scripts/fixtures/anthropic-provider-cases.ts": "c73097643a997be405d583bbdeb09e4fc7d9dc0bfa037f59f5965949c23d638f",
     "packages/ai/src/providers/anthropic.ts": "582bd2153f164fb431f56d429d322878e4c583e1615f55303ac6bb965a7b784f",
-    "packages/ai/src/providers/anthropic-compat.ts": "c74ab6455c67d8066c9fe59610cf7343e0dd82c05ea8dfcc682ef08aad23dd00",
+    "packages/ai/src/providers/anthropic-compat.ts": "1fd62f96b888f9d07a623d63b7c4cad76164b009e3a81ed294cc0cb8fec6a20e",
     "packages/coding-agent/src/core/model-registry.ts": "6d415e392e1dd74ef33e681cbfeaa53709852e2b0fb6e9dbb71f97f08aa658e7"
   },
   "cases": [

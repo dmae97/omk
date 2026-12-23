@@ -5,6 +5,7 @@ import type { Context, Model } from "../src/types.ts";
 import { hasBedrockCredentials } from "./bedrock-utils.ts";
 
 interface BedrockThinkingPayload {
+	inferenceConfig?: { maxTokens?: number; temperature?: number };
 	additionalModelRequestFields?: {
 		thinking?: { type: string; budget_tokens?: number; display?: string };
 		output_config?: { effort?: string };
@@ -53,26 +54,29 @@ async function capturePayload(
 }
 
 describe("Bedrock thinking payload", () => {
-	it.each(["4-8", "5"])("uses adaptive thinking for Claude Opus %s when reasoning is enabled", async (version) => {
-		const baseModel = getModel("amazon-bedrock", "global.anthropic.claude-opus-4-6-v1");
-		const model: Model<"bedrock-converse-stream"> = {
-			...baseModel,
-			id: "global.anthropic.claude-opus-4-8-v1",
-			name: "Claude Opus 4.8 (Global)",
-		};
+	it.each(["4-8", "5", "5-6"])(
+		"uses adaptive thinking for Claude Opus %s when reasoning is enabled",
+		async (version) => {
+			const baseModel = getModel("amazon-bedrock", "global.anthropic.claude-opus-4-6-v1");
+			const model: Model<"bedrock-converse-stream"> = {
+				...baseModel,
+				id: "global.anthropic.claude-opus-4-8-v1",
+				name: "Claude Opus 4.8 (Global)",
+			};
 
-		const payload = await capturePayload({
-			...model,
-			id: `global.anthropic.claude-opus-${version}-v1`,
-			name: `Claude Opus ${version}`,
-		});
+			const payload = await capturePayload({
+				...model,
+				id: `global.anthropic.claude-opus-${version}-v1`,
+				name: `Claude Opus ${version}`,
+			});
 
-		expect(payload.additionalModelRequestFields?.thinking).toEqual({ type: "adaptive", display: "summarized" });
-		expect(payload.additionalModelRequestFields?.output_config).toEqual({ effort: "high" });
-		expect(payload.additionalModelRequestFields?.anthropic_beta).toBeUndefined();
-	});
+			expect(payload.additionalModelRequestFields?.thinking).toEqual({ type: "adaptive", display: "summarized" });
+			expect(payload.additionalModelRequestFields?.output_config).toEqual({ effort: "high" });
+			expect(payload.additionalModelRequestFields?.anthropic_beta).toBeUndefined();
+		},
+	);
 
-	it.each(["4-8", "5"])("maps xhigh reasoning to effort=xhigh for Claude Opus %s", async (version) => {
+	it.each(["4-8", "5", "5-6"])("maps xhigh reasoning to effort=xhigh for Claude Opus %s", async (version) => {
 		const baseModel = getModel("amazon-bedrock", "global.anthropic.claude-opus-4-6-v1");
 		const model: Model<"bedrock-converse-stream"> = {
 			...baseModel,
@@ -88,6 +92,37 @@ describe("Bedrock thinking payload", () => {
 		expect(payload.additionalModelRequestFields?.thinking).toEqual({ type: "adaptive", display: "summarized" });
 		expect(payload.additionalModelRequestFields?.output_config).toEqual({ effort: "xhigh" });
 		expect(payload.additionalModelRequestFields?.anthropic_beta).toBeUndefined();
+	});
+
+	it.each([
+		["global.anthropic.claude-opus-5-6", "Claude Opus 5.6"],
+		["global.anthropic.claude-sonnet-5-6", "Claude Sonnet 5.6"],
+	] as const)("uses adaptive xhigh and omits temperature for Bedrock %s", async (id, name) => {
+		const baseModel = getModel("amazon-bedrock", "global.anthropic.claude-opus-4-6-v1");
+		const payload = await capturePayload({ ...baseModel, id, name }, { reasoning: "xhigh", temperature: 0.2 });
+
+		expect(payload.additionalModelRequestFields?.thinking).toEqual({ type: "adaptive", display: "summarized" });
+		expect(payload.additionalModelRequestFields?.output_config).toEqual({ effort: "xhigh" });
+		expect(payload.inferenceConfig?.temperature).toBeUndefined();
+	});
+
+	it.each([
+		["global.anthropic.claude-opus-5-6", "Claude Opus 5.6"],
+		["global.anthropic.claude-sonnet-5-6", "Claude Sonnet 5.6"],
+	] as const)("omits temperature even when reasoning is unset for Bedrock %s", async (id, name) => {
+		const baseModel = getModel("amazon-bedrock", "global.anthropic.claude-opus-4-6-v1");
+		let capturedPayload: BedrockThinkingPayload | undefined;
+		const s = streamBedrock({ ...baseModel, id, name }, makeContext(), {
+			temperature: 0.2,
+			onPayload: (payload) => {
+				capturedPayload = payload as BedrockThinkingPayload;
+				throw new PayloadCaptured();
+			},
+		});
+		for await (const event of s) {
+			if (event.type === "error") break;
+		}
+		expect(capturedPayload?.inferenceConfig?.temperature).toBeUndefined();
 	});
 
 	it("omits display for GovCloud model ids on non-adaptive Claude thinking", async () => {

@@ -5,12 +5,14 @@ import type { Api, Model } from "../src/types.ts";
 const EXPECTED_CURRENT_ADAPTIVE_THINKING_MODELS = [
 	"anthropic/claude-opus-4-8",
 	"anthropic/claude-opus-5",
+	"anthropic/claude-opus-5-6",
 	"opencode/claude-opus-4-8",
 	// OpenCode Go fronts the same Anthropic Messages contract and declares adaptive effort itself.
 	"opencode-go/claude-haiku-5-5",
 	"vercel-ai-gateway/anthropic/claude-opus-4.8",
 	// Claude Sonnet 5 ships with adaptive thinking forced on (see packages/ai/CHANGELOG.md [Unreleased]).
 	"anthropic/claude-sonnet-5",
+	"anthropic/claude-sonnet-5-6",
 	// The Fable family has no budget-based mode at all: `budget_tokens` is a 400.
 	"anthropic/claude-fable-5",
 	"anthropic/claude-fable-5-1",

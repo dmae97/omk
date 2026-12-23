@@ -2,7 +2,7 @@
   "schema": "omk.model-catalog.v1",
   "source": {
     "scripts/fixtures/catalog-recorder.ts": "9f4bdd03305282699b57fefaef9811eea8a7dfdf639d91552dbd54131e74b1ee",
-    "packages/ai/src/models.generated.ts": "533e74fe70b6322baefc0b06c38010319506c9171818ccfa7fcadacf339a1365",
+    "packages/ai/src/models.generated.ts": "99a9572961a748745e886af468c3caaba80d359fce9cf0e94b724169ce2d9536",
     "packages/ai/src/models.ts": "b2d35e51db3b117f796fe04a8e814d355e69ea2963bb1f51bf09fa1ed570778f",
     "packages/ai/src/providers/grok-thinking.ts": "f4bc6166052f27deca753c134074125d36b183af0b66bd8b77fc6990fdd1fca2",
     "packages/coding-agent/src/core/model-registry.ts": "6d415e392e1dd74ef33e681cbfeaa53709852e2b0fb6e9dbb71f97f08aa658e7",
@@ -4674,7 +4674,8 @@
       "baseUrl": "https://api.anthropic.com",
       "compat": {
         "forceAdaptiveThinking": true,
-        "supportsDisabledThinking": false
+        "supportsDisabledThinking": false,
+        "supportsTemperature": false
       },
       "reasoning": true,
       "thinkingLevelMap": {
@@ -4691,10 +4692,10 @@
         "image"
       ],
       "cost": {
-        "input": 0,
-        "output": 0,
-        "cacheRead": 0,
-        "cacheWrite": 0
+        "input": 4,
+        "output": 20,
+        "cacheRead": 0.2,
+        "cacheWrite": 5
       },
       "contextWindow": 1000000,
       "maxTokens": 128000
@@ -4784,6 +4785,40 @@
         "input": 2,
         "output": 10,
         "cacheRead": 0.2,
+        "cacheWrite": 2.5
+      },
+      "contextWindow": 1000000,
+      "maxTokens": 128000
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6",
+      "api": "anthropic-messages",
+      "provider": "anthropic",
+      "baseUrl": "https://api.anthropic.com",
+      "compat": {
+        "forceAdaptiveThinking": true,
+        "supportsDisabledThinking": false,
+        "supportsTemperature": false
+      },
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 2,
+        "output": 10,
+        "cacheRead": 0.1,
         "cacheWrite": 2.5
       },
       "contextWindow": 1000000,

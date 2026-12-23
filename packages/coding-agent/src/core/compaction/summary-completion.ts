@@ -46,9 +46,10 @@ function summaryFallbackOptions(model: Model<any>, options: SimpleStreamOptions)
 	if (canDisableThinking) {
 		delete fallback.reasoning;
 	} else {
-		const lower = THINKING_LEVELS.find((level) => typeof model.thinkingLevelMap?.[level] === "string");
-		if (!lower) return undefined;
-		fallback.reasoning = lower;
+		const lower =
+			THINKING_LEVELS.find((level) => typeof model.thinkingLevelMap?.[level] === "string") ??
+			(options.reasoning !== "low" ? "low" : undefined);
+		if (lower) fallback.reasoning = lower;
 	}
 
 	if (options.maxTokens !== undefined) {

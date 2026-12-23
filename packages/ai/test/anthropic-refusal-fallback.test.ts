@@ -62,7 +62,7 @@ describe("Anthropic server-side refusal fallback", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it.each(["claude-fable-5-2", "claude-opus-5-5", "claude-opus-5"] as const)(
+	it.each(["claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5"] as const)(
 		"enables the official default fallback for %s",
 		async (id) => {
 			const request = await captureOfficialRequest(getModel("anthropic", id));

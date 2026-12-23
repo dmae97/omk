@@ -431,6 +431,7 @@ function isAnthropicAdaptiveThinkingModel(modelId: string): boolean {
 		modelId.includes("opus-4.7") ||
 		modelId.includes("opus-4-8") ||
 		modelId.includes("opus-4.8") ||
+		modelId.includes("opus-5") ||
 		modelId.includes("sonnet-4-6") ||
 		modelId.includes("sonnet-4.6") ||
 		modelId.includes("sonnet-5")
@@ -445,6 +446,7 @@ function isAnthropicTemperatureUnsupportedModel(modelId: string): boolean {
 		id.includes("opus-4.7") ||
 		id.includes("opus-4-8") ||
 		id.includes("opus-4.8") ||
+		id.includes("opus-5") ||
 		id.includes("sonnet-5")
 	);
 }
@@ -2040,7 +2042,7 @@ async function generateModels() {
 		});
 	}
 
-	// Add Claude Opus 5.6 (unreleased placeholder; zero cost until Anthropic publishes official pricing).
+	// Add Claude Opus 5.6 with confirmed Anthropic pricing ($4/$20, cache $0.20/$5 per 1M tokens).
 	if (!allModels.some(m => m.provider === "anthropic" && m.id === "claude-opus-5-6")) {
 		allModels.push({
 			id: "claude-opus-5-6",
@@ -2051,10 +2053,10 @@ async function generateModels() {
 			reasoning: true,
 			input: ["text", "image"],
 			cost: {
-				input: 0,
-				output: 0,
-				cacheRead: 0,
-				cacheWrite: 0,
+				input: 4,
+				output: 20,
+				cacheRead: 0.2,
+				cacheWrite: 5,
 			},
 			contextWindow: 1000000,
 			maxTokens: 128000,
@@ -2097,6 +2099,27 @@ async function generateModels() {
 				output: 15,
 				cacheRead: 0.3,
 				cacheWrite: 3.75,
+			},
+			contextWindow: 1000000,
+			maxTokens: 128000,
+		});
+	}
+
+	// Add Claude Sonnet 5.6 with confirmed Anthropic pricing ($2/$10, cache $0.10/$2.50 per 1M tokens).
+	if (!allModels.some(m => m.provider === "anthropic" && m.id === "claude-sonnet-5-6")) {
+		allModels.push({
+			id: "claude-sonnet-5-6",
+			name: "Claude Sonnet 5.6",
+			api: "anthropic-messages",
+			baseUrl: "https://api.anthropic.com",
+			provider: "anthropic",
+			reasoning: true,
+			input: ["text", "image"],
+			cost: {
+				input: 2,
+				output: 10,
+				cacheRead: 0.1,
+				cacheWrite: 2.5,
 			},
 			contextWindow: 1000000,
 			maxTokens: 128000,
