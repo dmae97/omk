@@ -1,6 +1,7 @@
 /** Reading the finish-check turns' replies from the messages of a settled run. */
 import { hasVerifyReplyLines } from "../../finish-check-lines.ts";
 import { hasFinishCheckLedgerLines } from "../../finish-check-requirements.ts";
+import { parseVerifyReply, type VerifyReply } from "../../finish-check-reverify.ts";
 import { GOAL_SETTLED_OUTCOME_EVENT } from "./goal-controller-text.ts";
 
 export function assistantText(message: unknown): string {
@@ -27,6 +28,11 @@ export function ledgerReply(messages: readonly unknown[], hasLines = hasFinishCh
 		fallback ??= text;
 	}
 	return fallback ?? "";
+}
+
+/** The verify turn's findings and verdict, read from the latest message of this run that reports any. */
+export function verifyReply(messages: readonly unknown[]): VerifyReply {
+	return parseVerifyReply(ledgerReply(messages, hasVerifyReplyLines));
 }
 
 /** Whether a verifier reply has `VERIFY n:`/`VERDICT:` lines or the `REQ` lines it may measure (spec 032). */
