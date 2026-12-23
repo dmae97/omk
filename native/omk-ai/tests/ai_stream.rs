@@ -514,3 +514,78 @@ fn local_compact_recovers_fence_trailing_commas_and_aliases() -> TestResult {
     ));
     Ok(())
 }
+
+#[test]
+fn endpoint_config_and_auth_debug_redacts_secrets_and_url_credentials() {
+    let cases = [
+        (
+            ProviderAuth::AnthropicApiKey("dummy-api-key-123".into()),
+            "dummy-api-key-123",
+            None,
+        ),
+        (
+            ProviderAuth::AnthropicOAuth {
+                access_token: "dummy-oauth-token-456".into(),
+                extra_betas: vec!["beta-flag".into()],
+            },
+            "dummy-oauth-token-456",
+            Some("beta-flag"),
+        ),
+        (
+            ProviderAuth::Bearer("dummy-bearer-token-789".into()),
+            "dummy-bearer-token-789",
+            None,
+        ),
+    ];
+    for (auth, secret, expected_meta) in cases {
+        let rendered = format!("{auth:?}");
+        assert!(
+            !rendered.contains(secret),
+            "ProviderAuth Debug leaked secret: {rendered}"
+        );
+        assert!(rendered.contains("REDACTED"), "{rendered}");
+        if let Some(meta) = expected_meta {
+            assert!(rendered.contains(meta), "{rendered}");
+        }
+    }
+    assert_eq!(format!("{:?}", ProviderAuth::NoAuth), "NoAuth");
+
+    let cfg = AiEndpointConfig::anthropic_default(
+        "https://alice:url-pass-secret@example.com:8443/v1/messages?api_key=query-secret-xyz#frag-secret",
+        ProviderAuth::AnthropicApiKey("dummy-api-key-123".into()),
+        "claude-test-model",
+    );
+    let rendered = format!("{cfg:?}");
+    for leaked in [
+        "dummy-api-key-123",
+        "alice",
+        "url-pass-secret",
+        "query-secret-xyz",
+        "frag-secret",
+    ] {
+        assert!(
+            !rendered.contains(leaked),
+            "AiEndpointConfig Debug leaked {leaked}: {rendered}"
+        );
+    }
+    for kept in [
+        "example.com",
+        "/v1/messages",
+        "claude-test-model",
+        "REDACTED",
+    ] {
+        assert!(rendered.contains(kept), "missing {kept} in {rendered}");
+    }
+
+    let invalid = AiEndpointConfig::anthropic_default(
+        "not a url with secret-token-raw",
+        ProviderAuth::NoAuth,
+        "claude-test-model",
+    );
+    let invalid_rendered = format!("{invalid:?}");
+    assert!(
+        !invalid_rendered.contains("secret-token-raw"),
+        "AiEndpointConfig Debug leaked invalid URL: {invalid_rendered}"
+    );
+    assert!(invalid_rendered.contains("REDACTED"), "{invalid_rendered}");
+}
