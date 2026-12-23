@@ -88,7 +88,7 @@ export function buildSandboxedSpawnRequest(input: SandboxedSpawnRequestInput): S
 
 	const resolver =
 		input.resolver ?? ((requestPath: string) => resolveSandboxPath(input.policy.filesystem.root, requestPath));
-	const cwdDecision = decidePathAccess(input.policy, { kind: "read", path: input.cwd }, resolver);
+	const cwdDecision = decidePathAccess(input.policy, { kind: "cwd", path: input.cwd }, resolver);
 	if (!cwdDecision.allowed) {
 		return denyFrom(cwdDecision);
 	}

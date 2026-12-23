@@ -54,7 +54,9 @@ export function decidePathAccess(
 		return decision(false, "path.invalid", "Path contains a NUL byte.");
 	}
 
-	if (isSensitivePath(request.path)) {
+	// The names mark secret files; a directory to start a process in may be named after tokens or secrets.
+	const namesSecrets = request.kind !== "cwd";
+	if (namesSecrets && isSensitivePath(request.path)) {
 		return decision(false, "path.secret", "Sensitive credential-like paths are denied.");
 	}
 
@@ -70,10 +72,10 @@ export function decidePathAccess(
 	}
 
 	const candidate = resolvedDecisionPath(resolved) ?? request.path;
-	if (isSensitivePath(candidate)) {
+	if (namesSecrets && isSensitivePath(candidate)) {
 		return decision(false, "path.secret", "Resolved path targets a sensitive credential-like location.");
 	}
-	if (request.kind === "read") {
+	if (request.kind !== "write") {
 		if (matchesAny(policy.filesystem.readDeny, candidate) || matchesAny(policy.filesystem.readDeny, request.path)) {
 			return decision(false, "path.read_deny", "Read path matches a deny rule.");
 		}
