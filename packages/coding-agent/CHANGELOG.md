@@ -51,6 +51,7 @@
 - Cancelling a turn no longer lets auto-escalation queue a message that starts a new run.
 - The progress-stall guard no longer treats different searches and file reads as the same failed attempt.
 - Metacog no longer counts tool calls you cancelled as failures.
+- Auto-escalation recognizes the same test failure when only the run time differs.
 
 ### Removed
 

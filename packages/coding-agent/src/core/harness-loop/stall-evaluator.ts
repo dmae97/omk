@@ -50,11 +50,13 @@ export interface StallDiagnostics {
 
 const HEX_ADDR_RE = /\b0x[0-9a-f]+\b/gi;
 const TIMESTAMP_RE = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?Z?/g;
+/** Test runners print run times on the very lines that report the failure. */
+const DURATION_RE = /\b\d+(\.\d+)?\s?m?s\b/g;
 const ERROR_LINE_RE = /(error|fail|assert|panic|exception|at\s+)/i;
 
 /** Normalize volatile stderr details and hash the top diagnostic stack frames. */
 export function normalizeVerifySignature(stderr: string): string {
-	const cleaned = stderr.replace(HEX_ADDR_RE, "ADDR").replace(TIMESTAMP_RE, "TS");
+	const cleaned = stderr.replace(HEX_ADDR_RE, "ADDR").replace(TIMESTAMP_RE, "TS").replace(DURATION_RE, "DUR");
 	const lines = cleaned
 		.split("\n")
 		.map((l) => l.trim())

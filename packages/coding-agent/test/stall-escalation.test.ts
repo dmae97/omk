@@ -36,6 +36,16 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 		expect(a).toMatch(/^[0-9a-f]{16}$/);
 	});
 
+	it("gives the same failure the same signature however long the run took", () => {
+		const output = (file: string, test: string) =>
+			` ❯ test/a.test.ts (2 tests | 1 failed) ${file}\n     × reports an error ${test}\nAssertionError: expected 2 to be 3\n    at test/a.test.ts:5:3`;
+
+		expect(normalizeVerifySignature(output("42ms", "12ms"))).toBe(normalizeVerifySignature(output("1.58s", "3 ms")));
+		expect(normalizeVerifySignature("1 failed: expected 2 to be 3")).not.toBe(
+			normalizeVerifySignature("1 failed: expected 2 to be 4"),
+		);
+	});
+
 	it("returns REJECT_REWARD_HACK when exit 0 has tampered diff audit metrics", () => {
 		const history = [makeTurn({ turnId: 1, verifyExitCode: 0 })];
 		expect(
