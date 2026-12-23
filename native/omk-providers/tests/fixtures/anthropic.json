@@ -6,7 +6,7 @@
     "scripts/fixtures/anthropic-provider-recorder.ts": "abec21802d543f49b2a0fd579736af5cc9743c257a9705e1515fea0fdd5e8188",
     "packages/ai/src/providers/anthropic.ts": "582bd2153f164fb431f56d429d322878e4c583e1615f55303ac6bb965a7b784f",
     "packages/ai/src/providers/anthropic-client.ts": "6e6555d8d11e649c571060b5ee1042d6cc68c44d9f9250f99dc803fe725efd82",
-    "packages/ai/src/utils/json-parse.ts": "828440b19a64773f696ced9461166913ddaddd8479697fbde32d3f298872b153",
+    "packages/ai/src/utils/json-parse.ts": "966525e173aaec2d34e844b81e7ceb69f1befd8cb3134e5304061dc1bc76b5c4",
     "packages/ai/src/providers/provider-stop-reasons.ts": "7670ea8bfb99531d712ebd134866f7a0d2806af7d49c1d224bc5099853c8e86e"
   },
   "projection": {

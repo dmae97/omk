@@ -29,6 +29,7 @@
 - With `OMK_FINISH_CHECK_REVERIFY`, a task that names a device or a pipe such as `/dev/urandom` no longer hangs the run past every abort.
 - `bash` works in a project folder whose name contains `token`, `secret` or `credential`. Every command there was refused with `path.secret`.
 - Korean requests find skills whatever particle or ending a word carries: `커밋해줘` finds a skill about `커밋`. Before, skill search and the relevance ranking compared Korean words only as written.
+- Receiving a long tool argument, such as a large file write, uses far less CPU. A 64KB argument that arrived in 24-character pieces took 2.7 seconds of CPU and now takes 0.13.
 
 ### Removed
 

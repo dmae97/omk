@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { parse as partialParse } from "partial-json";
 import { describe, expect, it } from "vitest";
 import { parseJsonWithRepair, parseStreamingJson, repairJson } from "../src/utils/json-parse.ts";
 
@@ -108,5 +110,146 @@ describe("parseStreamingJson", () => {
 
 	it.each(["garbage", "}", "\\q"])("returns an empty object instead of throwing for %j", (json) => {
 		expect(parseStreamingJson(json)).toEqual({});
+	});
+});
+
+/** The general path on its own: every input parseStreamingJson sees must give this result. */
+function generalParse(json: string): unknown {
+	if (json.trim() === "") return {};
+	try {
+		return parseJsonWithRepair(json);
+	} catch {
+		try {
+			return partialParse(json) ?? {};
+		} catch {
+			try {
+				return partialParse(repairJson(json)) ?? {};
+			} catch {
+				return {};
+			}
+		}
+	}
+}
+
+const differences = (inputs: Iterable<string>) => {
+	const found: string[] = [];
+	for (const input of inputs) {
+		if (!isDeepStrictEqual(parseStreamingJson(input), generalParse(input)) && found.length < 5) found.push(input);
+	}
+	return found;
+};
+
+const TEXT = 'one\n\t"quoted" \\back\\ /slash/ é 한글 😀 \u0001\u2028 \ud800 {[,:]} \\u00e9';
+const DOCUMENTS: unknown[] = [
+	{ path: "src/a.ts", content: TEXT },
+	{
+		path: "p",
+		edits: [
+			{ oldText: "a", newText: TEXT },
+			{ oldText: "", newText: "x" },
+		],
+	},
+	{ list: [1, -2.5e3, 0.5, true, false, null, "s", [], {}], nested: { deep: { er: ["a", ["b"]] } } },
+	[TEXT, { a: TEXT }],
+	TEXT,
+	{ "": "", " k ": " v ", 'q"k': "escaped key", 한글: "값" },
+];
+const serialized = (document: unknown) => {
+	const compact = JSON.stringify(document);
+	return [
+		compact,
+		JSON.stringify(document, null, 2),
+		// Non-ASCII written as \u escapes, so cuts land inside them.
+		compact.replace(/[\u0080-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`),
+		// What some models send: raw control characters and invalid escapes inside strings.
+		compact
+			.replace(/\\n/g, "\n")
+			.replace(/\\t/g, "\t"),
+		compact.replace(/\\\\/g, "\\q"),
+	];
+};
+const HANDWRITTEN = [
+	'{"a":"C:\\dir\\new","b":"x',
+	'{"a":1,"b":"x",}',
+	'{"a":1 "b":"x',
+	'[1 "x',
+	'{"__proto__":{"x":1},"b":"y',
+	'{"\\u005f_proto__":"x","c":"d',
+	'{"a":"x","a":"y',
+	'{"a":-,"b":"c',
+	'{"a":1.e5,"b":"c',
+	'{"a":Infinity,"b":"c',
+	'  {"a":"trailing spaces   ',
+	'\ufeff{"a":"b',
+	'"\\u12',
+	'"\\u12\\',
+	'{"a":"x\\u00\\',
+	'{"a":"\\\\u12',
+	'{"a":"\\\\\\u12',
+	'{"a":"line\nbreak\\',
+	'garbage"abc',
+	'{a:"x',
+	'[[[["deep',
+];
+
+describe("parseStreamingJson on a cut string", () => {
+	it("gives the general result for every prefix of varied JSON", () => {
+		const inputs = [...DOCUMENTS.flatMap(serialized), ...HANDWRITTEN];
+		const prefixes = inputs.flatMap((json) =>
+			Array.from({ length: json.length }, (_, end) => json.slice(0, end + 1)),
+		);
+		expect(differences(prefixes)).toEqual([]);
+	});
+
+	it("reads on after an empty array that holds a space, where the partial parser stops", () => {
+		expect(parseStreamingJson('{"edits":[ ],"path":"src/a')).toEqual({ edits: [], path: "src/a" });
+	});
+
+	it("gives the general result for random fragments", () => {
+		const alphabet = [
+			"{",
+			"}",
+			"[",
+			"]",
+			":",
+			",",
+			'"',
+			"\\",
+			"u",
+			"0",
+			"1",
+			"a",
+			"n",
+			"t",
+			"\n",
+			" ",
+			'"a":',
+			'\\"',
+		];
+		let seed = 7;
+		const next = (size: number) => {
+			seed = (seed * 48271) % 2147483647;
+			return seed % size;
+		};
+		const fragments = Array.from({ length: 30_000 }, () =>
+			Array.from({ length: 1 + next(16) }, () => alphabet[next(alphabet.length)]).join(""),
+		);
+		expect(differences(fragments.map((fragment) => (next(2) ? `{"k":"${fragment}` : fragment)))).toEqual([]);
+	});
+
+	// Providers parse the growing arguments on every delta, so the cut-string case must stay near native cost.
+	it("costs a few native parses when cut inside a long string", () => {
+		const complete = JSON.stringify({ path: "a.ts", content: 'const s = "x";\n'.repeat(70_000) });
+		const cut = complete.slice(0, -2);
+		const fastest = (run: () => unknown) => {
+			let best = Number.POSITIVE_INFINITY;
+			for (let attempt = 0; attempt < 7; attempt++) {
+				const started = performance.now();
+				run();
+				best = Math.min(best, performance.now() - started);
+			}
+			return best;
+		};
+		expect(fastest(() => parseStreamingJson(cut))).toBeLessThan(fastest(() => JSON.parse(complete)) * 5 + 5);
 	});
 });
