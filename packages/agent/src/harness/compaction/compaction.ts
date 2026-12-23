@@ -26,6 +26,7 @@ import {
 } from "./summarization-prompts.ts";
 import { requestSummaryWithFallback } from "./summary-fallback.ts";
 import {
+	carriedSummaryBody,
 	computeFileLists,
 	createFileOps,
 	extractFileOpsFromMessage,
@@ -719,7 +720,11 @@ export async function compact(
 						thinkingLevel,
 						retryOptions,
 					)
-				: Promise.resolve(ok<string, CompactionError>("No prior history.")),
+				: Promise.resolve(
+						ok<string, CompactionError>(
+							previousSummary === undefined ? "No prior history." : carriedSummaryBody(previousSummary, fileOps),
+						),
+					),
 			generateTurnPrefixSummary(
 				turnPrefixMessages,
 				model,

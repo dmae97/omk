@@ -34,6 +34,7 @@ import {
 	type PreservedRuleRecord,
 } from "./knowledge-triage.ts";
 import {
+	carriedSummaryBody,
 	computeFileLists,
 	extractCompactionFileOperations,
 	extractFileOpsFromMessage,
@@ -790,7 +791,9 @@ async function compactWithModel(
 						retry,
 						callbacks,
 					)
-				: Promise.resolve("No prior history."),
+				: Promise.resolve(
+						previousSummary === undefined ? "No prior history." : carriedSummaryBody(previousSummary, fileOps),
+					),
 			generateTurnPrefixSummary(
 				turnPrefixMessages,
 				model,

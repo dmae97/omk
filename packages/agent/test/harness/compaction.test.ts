@@ -786,6 +786,33 @@ describe("harness compaction", () => {
 		expect(result.firstKeptEntryId).toBeTruthy();
 		expect(result.details).toBeDefined();
 	});
+
+	it("carries the previous summary when a split turn leaves no other history to summarize", async () => {
+		const u1 = createMessageEntry(createUserMessage("first task"));
+		const a1 = createMessageEntry(createAssistantMessage("first done"), u1.id);
+		const previous = {
+			...createCompactionEntry("## Goal\nKEEP-ME\n\n<read-files>\nsrc/old.ts\n</read-files>", "", a1.id),
+			details: { readFiles: ["src/old.ts"], modifiedFiles: [] },
+		};
+		const u2 = createMessageEntry(createUserMessage("large turn"), previous.id);
+		const a2 = createMessageEntry(createAssistantMessage("large assistant message"), u2.id);
+		const preparation = getOrThrow(
+			prepareCompaction([u1, a1, { ...previous, firstKeptEntryId: u2.id }, u2, a2], {
+				enabled: true,
+				reserveTokens: 100,
+				keepRecentTokens: 1,
+			}),
+		);
+		expect(preparation).toMatchObject({ isSplitTurn: true, messagesToSummarize: [] });
+		const { faux, model } = createFauxModel(false);
+		faux.setResponses([fauxAssistantMessage("## Original Request\nprefix")]);
+
+		const result = getOrThrow(await compact(preparation!, model, "test-key"));
+
+		expect(result.summary).toContain("KEEP-ME");
+		expect(result.summary).toContain("**Turn Context (split turn):**\n\n## Original Request\nprefix");
+		expect(result.summary.split("<read-files>")).toHaveLength(2);
+	});
 });
 
 function convertMessages(messages: Message[]): Message[] {

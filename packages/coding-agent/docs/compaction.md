@@ -206,7 +206,7 @@ Split turn (one huge turn exceeds budget):
 
 For split turns, omk generates two summaries and merges them:
 
-1. **History summary**: Previous context (if any)
+1. **History summary**: Previous context (if any). When the split turn has no earlier history to summarize, the previous summary is carried over unchanged.
 2. **Turn prefix summary**: The early part of the split turn
 
 ### Cut Point Rules
