@@ -5,14 +5,13 @@
 
 import {
 	type AssistantMessage,
-	type AssistantMessageEvent,
-	type AssistantMessageEventStream,
 	type Context,
 	EventStream,
 	type Model,
 	type ToolResultMessage,
 	validateToolArguments,
 } from "omk-ai";
+import { consumeAssistantStream } from "./assistant-stream.ts";
 import { bindToolIdentity } from "./builtin-tool-resource-claims.ts";
 import { partitionToolBatchWaves } from "./parallel-tool-batch.ts";
 import { pinProviderConfig, requestAssistantResponse } from "./provider-request.ts";
@@ -47,6 +46,7 @@ import {
 import {
 	type AgentContext,
 	type AgentEvent,
+	type AgentEventSink,
 	type AgentLoopConfig,
 	type AgentLoopTurnUpdate,
 	type AgentMessage,
@@ -58,8 +58,6 @@ import {
 	type ToolCallDisposition,
 	type ToolResultEnvelope,
 } from "./types.ts";
-
-export type AgentEventSink = (event: AgentEvent) => Promise<void> | void;
 
 const EMPTY_USAGE = {
 	input: 0,
@@ -651,72 +649,6 @@ async function streamAssistantResponse(
 		streamFn,
 		consume: (response) => consumeAssistantStream(response, context, emit),
 	});
-}
-
-/** Commit the final assistant message to the transcript and emit its lifecycle. */
-async function commitFinalAssistantMessage(
-	response: AssistantMessageEventStream,
-	context: AgentContext,
-	addedPartial: boolean,
-	emit: AgentEventSink,
-): Promise<AssistantMessage> {
-	const finalMessage = await response.result();
-	if (addedPartial) {
-		context.messages[context.messages.length - 1] = finalMessage;
-	} else {
-		context.messages.push(finalMessage);
-		await emit({ type: "message_start", message: { ...finalMessage } });
-	}
-	await emit({ type: "message_end", message: finalMessage });
-	return finalMessage;
-}
-
-/** Forward a partial assistant update into the transcript and event sink. */
-async function forwardPartialUpdate(
-	event: Extract<AssistantMessageEvent, { partial: AssistantMessage }>,
-	partialMessage: AssistantMessage | null,
-	context: AgentContext,
-	emit: AgentEventSink,
-): Promise<AssistantMessage | null> {
-	if (!partialMessage) {
-		return partialMessage;
-	}
-	const updated = event.partial;
-	context.messages[context.messages.length - 1] = updated;
-	await emit({
-		type: "message_update",
-		assistantMessageEvent: event,
-		message: { ...updated },
-	});
-	return updated;
-}
-
-/** Consume the assistant event stream, maintaining the partial message in the transcript. */
-async function consumeAssistantStream(
-	response: AssistantMessageEventStream,
-	context: AgentContext,
-	emit: AgentEventSink,
-): Promise<AssistantMessage> {
-	let partialMessage: AssistantMessage | null = null;
-	let addedPartial = false;
-
-	for await (const event of response) {
-		switch (event.type) {
-			case "start":
-				partialMessage = event.partial;
-				context.messages.push(partialMessage);
-				addedPartial = true;
-				await emit({ type: "message_start", message: { ...partialMessage } });
-				break;
-			case "done":
-			case "error":
-				return commitFinalAssistantMessage(response, context, addedPartial, emit);
-			default:
-				partialMessage = await forwardPartialUpdate(event, partialMessage, context, emit);
-		}
-	}
-
-	return commitFinalAssistantMessage(response, context, addedPartial, emit);
 }
 
 /**

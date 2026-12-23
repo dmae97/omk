@@ -703,6 +703,9 @@ export interface AgentContext {
 	tools?: AgentTool<any>[];
 }
 
+/** Receives loop events, awaited one at a time. */
+export type AgentEventSink = (event: AgentEvent) => Promise<void> | void;
+
 /**
  * Events emitted by the Agent for UI updates.
  *
