@@ -411,6 +411,9 @@ review and never promotes `adaptive`.
 | `--export <in> [out]` | Export a session to HTML |
 
 If the final assistant response reaches the model's output-token limit (`stopReason: "length"`), print mode preserves the partial response, warns on stderr, and exits with status `1` rather than claiming success. JSON mode also returns status `1` for this incomplete result.
+
+A tool call in a reply that reached the output-token limit never runs, because its arguments may be cut off. Each call gets an error result that asks the model to send smaller calls. After three such replies in a row the run ends with an error.
+
 In print mode, omk also reads piped stdin and merges it into the initial prompt:
 
 ```bash

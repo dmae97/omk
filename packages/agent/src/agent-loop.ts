@@ -68,6 +68,16 @@ const EMPTY_USAGE = {
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
+/** A reply cut at the output limit may carry cut arguments, so none of its calls runs. */
+const CUT_CALLS = {
+	reason:
+		"Not executed: the reply hit the model's output limit, so this call's arguments may be cut off. " +
+		"Nothing ran. Send it again as smaller calls.",
+	disposition: "skipped",
+} as const;
+/** Every cut reply is billed in full, so this many in a row end the run. */
+const MAX_CUT_REPLIES = 3;
+
 export interface FailureTerminationPlan {
 	/** Messages to publish as the run result (closure results + optional failure). */
 	messages: AgentMessage[];
@@ -488,6 +498,7 @@ async function runLoop(
 	let config = initialConfig;
 	let firstTurn = true;
 	let turnsStarted = 0;
+	let cutReplies = 0;
 	const maxTurns = validateMaxTurns(initialConfig.maxTurns);
 	const dagScheduleCache: DagFrontierScheduleCache = new Map();
 	// Check for steering messages at start (user may have typed while waiting)
@@ -528,6 +539,7 @@ async function runLoop(
 			const toolResults: ToolResultMessage[] = [];
 			let stopAfterToolBatch = false;
 			hasMoreToolCalls = false;
+			cutReplies = message.stopReason === "length" && toolCalls.length > 0 ? cutReplies + 1 : 0;
 			if (toolCalls.length > 0) {
 				const batchOutcome = await runToolBatchForTurn(
 					currentContext,
@@ -548,6 +560,12 @@ async function runLoop(
 			}
 
 			await emit({ type: "turn_end", message, toolResults });
+			if (cutReplies === MAX_CUT_REPLIES) {
+				throw new Error(
+					`Stopped after ${MAX_CUT_REPLIES} replies in a row were cut off at the model's output limit. ` +
+						"No tool call ran. Ask for smaller steps or raise the model's output limit.",
+				);
+			}
 			if (stopAfterToolBatch) {
 				await emit({ type: "agent_end", messages: newMessages });
 				return;
@@ -663,6 +681,10 @@ async function executeToolCalls(
 	dagScheduleCache: DagFrontierScheduleCache,
 ): Promise<ExecutedToolCallBatch> {
 	const toolCalls = assistantMessage.content.filter((c) => c.type === "toolCall");
+	if (assistantMessage.stopReason === "length") {
+		const messages = await closeUnresolvedToolBatch(currentContext, toolCalls, [], emit, CUT_CALLS);
+		return { messages, terminate: false };
+	}
 	// dag-v2 is the safe default; waves-v1 remains an explicit rollback path.
 	if ((config.toolScheduler ?? "dag-v2") === "dag-v2") {
 		return executeToolCallsDagLevels(

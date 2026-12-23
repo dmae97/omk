@@ -32,6 +32,7 @@ import {
 	ExpandableText,
 	isExpandable,
 	normalizeToolExecutionResult,
+	settlePendingTool,
 } from "./interactive-tool-result.ts";
 
 export {
@@ -3257,6 +3258,7 @@ export class InteractiveMode {
 
 			case "message_end":
 				if (event.message.role === "user") break;
+				if (event.message.role === "toolResult") settlePendingTool(this.pendingTools, event.message);
 				if (this.streamingComponent && event.message.role === "assistant") {
 					this.streamingMessage = { ...event.message };
 					let errorMessage: string | undefined;

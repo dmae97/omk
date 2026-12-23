@@ -1,3 +1,4 @@
+import type { ToolResultMessage } from "omk-ai";
 import { Text } from "omk-tui";
 
 /** Interface for components that can be expanded/collapsed */
@@ -23,6 +24,15 @@ export function disposeComponent(component: unknown): void {
 export function disposePendingTools(pending: Map<string, unknown>): void {
 	for (const component of pending.values()) disposeComponent(component);
 	pending.clear();
+}
+
+/** A call that never ran (refused, invalid or cut off) gets no `tool_execution_end`; its result settles it. */
+export function settlePendingTool(
+	pending: Map<string, { updateResult(result: ToolResultMessage): void }>,
+	message: ToolResultMessage,
+): void {
+	pending.get(message.toolCallId)?.updateResult(message);
+	pending.delete(message.toolCallId);
 }
 
 type ToolExecutionContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
