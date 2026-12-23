@@ -16,3 +16,9 @@ OMK bundles the Herdr agent skill (packages/coding-agent/resources/skills/herdr/
 from Herdr (https://github.com/herdrdev/herdr, commit e8d7d9705a7a2c89cef4dd42079379f05685af87),
 licensed under the Apache License, Version 2.0. The full Apache License 2.0 text is
 included in packages/coding-agent/resources/skills/herdr/LICENSE.
+
+OMK selectively adapts Rust provider modules (native/omk-providers/src/retry.rs and
+native/omk-providers/src/cost.rs) from jcode (https://github.com/1jehuang/jcode,
+commit 8bbcecc41f737e137d658e95a40678bb45be529e), released under the MIT License:
+
+    Copyright (c) 2025 Jeremy Huang
