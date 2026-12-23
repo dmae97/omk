@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -113,6 +113,22 @@ describe("tool morphing adapter", () => {
 		);
 	});
 
+	it("keeps the line endings it does not replace and refuses a file that is not UTF-8", async () => {
+		const dir = makeDir();
+		const tool = createMorphedEditToolDefinition(dir, "claude-glm-kimi");
+		const replace = (old_string: string, new_string: string) =>
+			tool.execute("tc-eol", { path: "f.txt", old_string, new_string }, undefined, undefined, {} as never);
+
+		writeFileSync(join(dir, "f.txt"), "a\r\nb\nc = 'p\rq'\n");
+		await replace("b", "B\nB2");
+		expect(readFileSync(join(dir, "f.txt"), "utf8")).toBe("a\r\nB\nB2\nc = 'p\rq'\n");
+
+		const legacy = Buffer.from([0x62, 0x20, 0xc7, 0xd1, 0x0a]);
+		writeFileSync(join(dir, "f.txt"), legacy);
+		await expect(replace("b", "B")).rejects.toThrow(/not UTF-8/);
+		expect(readFileSync(join(dir, "f.txt")).equals(legacy)).toBe(true);
+	});
+
 	it("translates CanonicalPatchIR cleanly across all three dialects", () => {
 		const ir = parseStrReplaceCall({ path: "src/x.ts", old_string: "a()", new_string: "b()", start_line: 4 });
 		const v4a = renderCanonicalPatchToDialect(ir, "v4a-apply-patch");
@@ -172,4 +188,51 @@ describe("tool morphing adapter", () => {
 		).rejects.toThrow();
 		expect(readFileSync(join(dir, "keep.ts"), "utf8")).toBe("export const keep = 1;\n");
 	});
+
+	it("moves a file byte for byte and restores it byte for byte", async () => {
+		const dir = makeDir();
+		// Not UTF-8, and executable.
+		const bytes = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0xff, 0xfe, 0x00, 0xc7]);
+		const mode = 0o755;
+		writeFileSync(join(dir, "tool"), bytes);
+		chmodSync(join(dir, "tool"), mode);
+		const patch = (operations: string[]) =>
+			createMorphedEditToolDefinition(dir, "codex").execute(
+				"tc-bytes",
+				{ patch: ["*** Begin Patch", ...operations, "*** End Patch"].join("\n") },
+				undefined,
+				undefined,
+				{} as never,
+			);
+		const missing = ["*** Update File: missing.ts", "@@ -1 @@", "-nope", "+yes"];
+		const isIntact = (name: string) =>
+			readFileSync(join(dir, name)).equals(bytes) &&
+			(process.platform === "win32" || (statSync(join(dir, name)).mode & 0o777) === mode);
+
+		await expect(patch(["*** Delete File: tool", ...missing])).rejects.toThrow();
+		expect(isIntact("tool")).toBe(true);
+		await expect(patch(["*** Update File: tool", "*** Move to: moved", ...missing])).rejects.toThrow();
+		expect(isIntact("tool")).toBe(true);
+		expect(() => statSync(join(dir, "moved"))).toThrow();
+		await patch(["*** Update File: tool", "*** Move to: moved"]);
+		expect(isIntact("moved")).toBe(true);
+	});
+
+	// Root can read everything, and Windows has no such mode.
+	it.skipIf(process.getuid === undefined || process.getuid() === 0)(
+		"never removes a file it cannot read",
+		async () => {
+			const dir = makeDir();
+			const secret = join(dir, "secret");
+			writeFileSync(secret, "keep me");
+			chmodSync(secret, 0o000);
+			const patch = ["*** Begin Patch", "*** Add File: secret", "+text", "*** End Patch"].join("\n");
+			const tool = createMorphedEditToolDefinition(dir, "codex");
+			await expect(tool.execute("tc-secret", { patch }, undefined, undefined, {} as never)).rejects.toThrow(
+				/EACCES/,
+			);
+			chmodSync(secret, 0o600);
+			expect(readFileSync(secret, "utf8")).toBe("keep me");
+		},
+	);
 });

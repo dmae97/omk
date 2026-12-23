@@ -13,16 +13,15 @@ import {
 } from "./edit-diagnostics.ts";
 import {
 	applyEditsToNormalizedContent,
-	detectLineEnding,
 	type Edit,
 	generateDiffString,
 	generateUnifiedPatch,
 	normalizeToLF,
-	restoreLineEndings,
 	stripBom,
 } from "./edit-diff.ts";
 import { addEditFailureFeedback } from "./edit-failure-feedback.ts";
 import { editMatchObserver } from "./edit-match-observe.ts";
+import { decodeForEdit, replaceInOriginal } from "./edit-original.ts";
 import { isEditFuzzyMatchEnabled, StagedEditMatchError } from "./edit-stage-match.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
 import { type FileReadLedger, resolveWriteStaleGuardMode } from "./file-read-ledger.ts";
@@ -194,12 +193,11 @@ export function createEditToolDefinition(
 
 				// Read the file.
 				const buffer = await ops.readFile(absolutePath);
-				const rawContent = buffer.toString("utf-8");
 				throwIfAborted();
+				const rawContent = decodeForEdit(buffer, path);
 
 				// Strip BOM before matching. The model will not include an invisible BOM in oldText.
 				const { bom, text: content } = stripBom(rawContent);
-				const originalEnding = detectLineEnding(content);
 				const normalizedContent = normalizeToLF(content);
 				const fuzzyStages = isEditFuzzyMatchEnabled();
 				let applied: ReturnType<typeof applyEditsToNormalizedContent>;
@@ -227,10 +225,10 @@ export function createEditToolDefinition(
 					if (!(error instanceof Error)) throw error;
 					throw addEditFailureFeedback(error, normalizedContent, edits);
 				}
-				const { baseContent, newContent } = applied;
+				const { baseContent, newContent, replacements } = applied;
 				throwIfAborted();
 
-				const finalContent = bom + restoreLineEndings(newContent, originalEnding);
+				const finalContent = bom + replaceInOriginal(content, replacements);
 				await diag?.baseline();
 				throwIfAborted();
 				await ops.writeFile(absolutePath, finalContent);

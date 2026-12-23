@@ -5,6 +5,9 @@
 ### Fixed
 
 - The tmux status rail writes its once-per-second frame under `XDG_RUNTIME_DIR` when that directory is usable, so a busy disk under `TMPDIR` no longer stalls the UI. It falls back to the temporary directory otherwise.
+- The opt-in patch tools (`OMK_TOOL_MORPHING`) move and restore files byte for byte, with their mode. A move or a failed patch used to go through text, which damaged binary files and dropped the executable bit, and a rollback removed a file that had existed but could not be read.
+- `edit` refuses a file that is not UTF-8. It used to report success and replace every character it could not decode with U+FFFD, for example all Korean text of an EUC-KR source file.
+- `edit` changes no line endings outside the text it replaces. One edit in a file with mixed endings rewrote every line, and a carriage return inside a string became a line break. The displayed diff showed neither. New lines take the ending of the line they replace.
 
 ## [3.1.6] - 2026-12-22
 

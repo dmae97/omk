@@ -4,6 +4,14 @@ The built-in `edit` tool still requires unique, non-overlapping `oldText` region
 entries in `edits[]` are checked against the original file before anything is written.
 Overlapping matches within one string, such as `aaa` in `aaaa`, are ambiguous too.
 
+A file that is not valid UTF-8 is refused before matching, because writing its decoded text
+back would destroy the characters that cannot be read. Convert it first, for example with
+`iconv`, or change it with a command that keeps its encoding.
+
+Every line ending matches as LF, but only the replaced text changes. Mixed endings and lone
+carriage returns elsewhere in the file stay, and new lines take the ending of the line they
+replace.
+
 When matching fails, the error keeps its original diagnostic and adds a bounded recovery
 hint for the first failing `edits[]` entry:
 

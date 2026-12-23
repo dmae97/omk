@@ -1,9 +1,10 @@
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { type CanonicalPatchIR, canonicalPatchTouchedHunks, type ModelMorphFamily } from "omk-protocol";
 import { Type } from "typebox";
 import type { ToolDefinition } from "../extensions/types.ts";
-import { detectLineEnding, normalizeToLF, restoreLineEndings, stripBom } from "../tools/edit-diff.ts";
+import { normalizeToLF, stripBom } from "../tools/edit-diff.ts";
+import { decodeForEdit, replaceInOriginal, replacementBetween } from "../tools/edit-original.ts";
 import { withFileMutationQueue } from "../tools/file-mutation-queue.ts";
 import { resolveToCwd } from "../tools/path-utils.ts";
 import { assertWorkspaceWrite } from "../tools/workspace-write-guard.ts";
@@ -33,6 +34,25 @@ export interface PatchExecutionOptions {
 	readonly canWritePath?: (absolutePath: string) => boolean;
 }
 
+/** A file before the patch, or null when there was none. */
+type Snapshot = { readonly bytes: Buffer; readonly mode: number } | null;
+
+/** Any failure but a missing file ends the patch: what cannot be read cannot be restored. */
+async function takeSnapshot(absolutePath: string): Promise<Snapshot> {
+	try {
+		return { bytes: await readFile(absolutePath), mode: (await stat(absolutePath)).mode };
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+		throw error;
+	}
+}
+
+async function restoreSnapshot(absolutePath: string, snapshot: Snapshot): Promise<void> {
+	if (snapshot === null) return unlink(absolutePath);
+	await writeFile(absolutePath, snapshot.bytes);
+	await chmod(absolutePath, snapshot.mode);
+}
+
 /**
  * Execute a validated CanonicalPatchIR atomically across all operations.
  * Always enforces workspace boundary (`workspaceRoots ?? [cwd]`) and rolls back
@@ -46,7 +66,7 @@ export async function applyCanonicalPatchIR(
 	const effectiveRoots = options?.workspaceRoots ?? [cwd];
 	const touchedPaths: string[] = [];
 	const stages: string[] = [];
-	const snapshots = new Map<string, string | null>();
+	const snapshots = new Map<string, Snapshot>();
 
 	try {
 		for (const op of ir.operations) {
@@ -56,13 +76,7 @@ export async function applyCanonicalPatchIR(
 				throw new Error(`Patch blocked by active loadout policy: ${op.path}`);
 			}
 			await withFileMutationQueue(absolutePath, async () => {
-				if (!snapshots.has(absolutePath)) {
-					try {
-						snapshots.set(absolutePath, await readFile(absolutePath, "utf8"));
-					} catch {
-						snapshots.set(absolutePath, null);
-					}
-				}
+				if (!snapshots.has(absolutePath)) snapshots.set(absolutePath, await takeSnapshot(absolutePath));
 				if (op.kind === "create") {
 					await mkdir(dirname(absolutePath), { recursive: true });
 					await writeFile(absolutePath, op.content, "utf8");
@@ -76,29 +90,21 @@ export async function applyCanonicalPatchIR(
 					if (options?.canWritePath && !options.canWritePath(destAbs)) {
 						throw new Error(`Patch blocked by active loadout policy: ${op.toPath}`);
 					}
-					if (!snapshots.has(destAbs)) {
-						try {
-							snapshots.set(destAbs, await readFile(destAbs, "utf8"));
-						} catch {
-							snapshots.set(destAbs, null);
-						}
-					}
-					const content = await readFile(absolutePath, "utf8");
+					if (!snapshots.has(destAbs)) snapshots.set(destAbs, await takeSnapshot(destAbs));
 					await mkdir(dirname(destAbs), { recursive: true });
-					await writeFile(destAbs, content, "utf8");
+					await copyFile(absolutePath, destAbs);
 					await unlink(absolutePath);
 					if (!touchedPaths.includes(op.toPath)) touchedPaths.push(op.toPath);
 					stages.push("rename");
 				} else {
-					const raw = await readFile(absolutePath, "utf8");
-					const { bom, text } = stripBom(raw);
-					const ending = detectLineEnding(text);
+					const { bom, text } = stripBom(decodeForEdit(await readFile(absolutePath), op.path));
 					const normalized = normalizeToLF(text);
 					const applied = applyCanonicalReplaceToText(normalized, op.oldText, op.newText, {
 						anchorLine: op.anchorLine,
 						fuzzyIndent: op.fuzzyIndent,
 					});
-					await writeFile(absolutePath, bom + restoreLineEndings(applied.nextContent, ending), "utf8");
+					const replacement = replacementBetween(normalized, applied.nextContent);
+					await writeFile(absolutePath, bom + replaceInOriginal(text, [replacement]), "utf8");
 					stages.push(applied.stage);
 				}
 			});
@@ -107,8 +113,7 @@ export async function applyCanonicalPatchIR(
 	} catch (error) {
 		for (const [absPath, previous] of [...snapshots.entries()].reverse()) {
 			try {
-				if (previous === null) await unlink(absPath);
-				else await writeFile(absPath, previous, "utf8");
+				await restoreSnapshot(absPath, previous);
 			} catch {
 				// Best-effort rollback of already-mutated files.
 			}
