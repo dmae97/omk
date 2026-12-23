@@ -62,4 +62,41 @@ describe("metacog monitor in a session", () => {
 
 		expect(JSON.stringify(request)).not.toContain("Metacog Monitor");
 	});
+
+	it("appends its advisory as a message when it changes and leaves the system prompt alone", async () => {
+		const flaky: AgentTool = {
+			name: "flaky",
+			label: "flaky",
+			description: "Always fails",
+			parameters: Type.Object({}),
+			async execute() {
+				throw new Error("boom");
+			},
+		};
+		const harness = await metacogSession([flaky]);
+		const requests: { system: string; advisories: number }[] = [];
+		const answer = (context: Context) => {
+			const advisories = JSON.stringify(context.messages).split("Metacog Monitor").length - 1;
+			requests.push({ system: context.systemPrompt ?? "", advisories });
+			return fauxAssistantMessage("ok");
+		};
+		const callFlaky = (context: Context) => {
+			answer(context);
+			return fauxAssistantMessage([fauxToolCall("flaky", {})], { stopReason: "toolUse" });
+		};
+		const prompt = async (text: string, ...turns: ((context: Context) => ReturnType<typeof answer>)[]) => {
+			harness.setResponses([...turns, answer]);
+			await harness.session.prompt(text);
+			return requests.at(-1)?.advisories;
+		};
+
+		await prompt("one", callFlaky, callFlaky);
+		const afterTwoFailures = await prompt("two");
+		const unchanged = await prompt("three");
+		await prompt("four", callFlaky);
+		const afterAThirdFailure = await prompt("five");
+
+		expect([afterTwoFailures, unchanged, afterAThirdFailure]).toEqual([1, 1, 2]);
+		expect(new Set(requests.map((request) => request.system)).size).toBe(1);
+	});
 });

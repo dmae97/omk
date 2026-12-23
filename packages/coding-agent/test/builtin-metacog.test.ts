@@ -31,8 +31,18 @@ describe("<builtin:metacog> native extension", () => {
 		handlers.get("tool_execution_end")?.({ toolName: "bash", isError: true });
 		handlers.get("tool_execution_end")?.({ toolName: "bash", isError: true });
 		const injected = handlers.get("before_agent_start")?.({ systemPrompt: "BASE" });
-		expect(injected?.systemPrompt).toContain("Metacog Monitor");
-		expect(injected?.systemPrompt).toContain("consecutive tool failures");
+		expect(injected?.systemPrompt).toBeUndefined();
+		expect(injected?.message.content).toContain("Metacog Monitor");
+		expect(injected?.message.content).toContain("consecutive tool failures");
+		expect(handlers.get("before_agent_start")?.({ systemPrompt: "BASE" })).toBeUndefined();
+
+		// A compaction or a move to another branch drops the message, so it is sent again.
+		void commands.get("metacog")?.handler("strict", { hasUI: false, ui: { notify: () => {} } });
+		for (const lost of ["session_compact", "session_tree"]) {
+			handlers.get("before_agent_start")?.({ systemPrompt: "BASE" });
+			handlers.get(lost)?.({}, undefined);
+			expect(handlers.get("before_agent_start")?.({ systemPrompt: "BASE" })?.message).toBeDefined();
+		}
 
 		// Unreinforced overconfident response lowers calibrated confidence.
 		const sig = scanResponseMetacogSignals("이 알고리즘은 항상 45% 성능을 반드시 개선합니다.");
