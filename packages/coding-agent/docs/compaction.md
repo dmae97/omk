@@ -182,7 +182,7 @@ On repeated compactions, the summarized span starts at the previous compaction's
 
 ### Split Turns
 
-A "turn" starts with a user message and includes all assistant responses and tool calls until the next user message. Normally, compaction cuts at turn boundaries.
+A "turn" starts with a user message and includes all assistant responses and tool calls until the next user message. Messages added with a prompt, such as auto-loaded skill bodies or extension context, belong to its turn. Normally, compaction cuts at turn boundaries.
 
 When a single turn exceeds `keepRecentTokens`, the cut point lands mid-turn at an assistant message. This is a "split turn":
 

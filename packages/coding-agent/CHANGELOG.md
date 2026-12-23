@@ -31,6 +31,7 @@
 - Korean requests find skills whatever particle or ending a word carries: `커밋해줘` finds a skill about `커밋`. Before, skill search and the relevance ranking compared Korean words only as written.
 - Receiving a long tool argument, such as a large file write, uses far less CPU. A 64KB argument that arrived in 24-character pieces took 2.7 seconds of CPU and now takes 0.13.
 - Running `/compact` twice, or recovering twice from a context overflow, keeps the goal and constraints of the earlier summary. The second summary used to start from "No prior history." when the cut fell inside a turn.
+- Compaction no longer treats text that OMK adds to a prompt, such as an auto-loaded skill, as the start of a turn. A cut at that point moved the current request into the old history, and recovery without a model lost it.
 
 ### Removed
 

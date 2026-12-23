@@ -309,10 +309,8 @@ function findValidCutPoints(entries: SessionEntry[], startIndex: number, endInde
 export function findTurnStartIndex(entries: SessionEntry[], entryIndex: number, startIndex: number): number {
 	for (let i = entryIndex; i >= startIndex; i--) {
 		const entry = entries[i];
-		// branch_summary and custom_message are user-role messages, can start a turn
-		if (entry.type === "branch_summary" || entry.type === "custom_message") {
-			return i;
-		}
+		if (entry.type === "branch_summary") return i;
+		if (entry.type === "custom_message") return promptStartIndex(entries, i, startIndex);
 		if (entry.type === "message") {
 			const role = entry.message.role;
 			if (role === "user" || role === "bashExecution") {
@@ -321,6 +319,16 @@ export function findTurnStartIndex(entries: SessionEntry[], entryIndex: number, 
 		}
 	}
 	return -1;
+}
+
+/** Messages injected with a prompt (skill bodies, next-turn context) follow its user message, which starts the turn. */
+function promptStartIndex(entries: SessionEntry[], index: number, startIndex: number): number {
+	for (let i = index - 1; i >= startIndex; i--) {
+		const entry = entries[i];
+		if (entry.type === "branch_summary" || entry.type === "compaction") break;
+		if (entry.type === "message") return entry.message.role === "user" ? i : index;
+	}
+	return index;
 }
 
 export interface CutPointResult {
@@ -406,6 +414,9 @@ export function findCutPoint(
 		}
 	}
 
+	// The turn of the cut message, found before the scan below adds the entries that precede it.
+	const turnStart = findTurnStartIndex(entries, cutIndex, startIndex);
+
 	// Scan backwards from cutIndex to include preceding non-message entries (bash, settings, initiating custom_message).
 	while (cutIndex > startIndex) {
 		const prevEntry = entries[cutIndex - 1];
@@ -415,18 +426,11 @@ export function findCutPoint(
 		cutIndex--;
 	}
 
-	// Determine if this is a split turn (custom_message and branch_summary are user-role turn starts).
-	const cutEntry = entries[cutIndex];
-	const isTurnStart =
-		(cutEntry.type === "message" && cutEntry.message.role === "user") ||
-		cutEntry.type === "custom_message" ||
-		cutEntry.type === "branch_summary";
-	const turnStartIndex = isTurnStart ? -1 : findTurnStartIndex(entries, cutIndex, startIndex);
-
+	const isSplitTurn = turnStart !== -1 && turnStart < cutIndex;
 	return {
 		firstKeptEntryIndex: cutIndex,
-		turnStartIndex,
-		isSplitTurn: !isTurnStart && turnStartIndex !== -1,
+		turnStartIndex: isSplitTurn ? turnStart : -1,
+		isSplitTurn,
 	};
 }
 
