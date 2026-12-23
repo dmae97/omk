@@ -41,7 +41,15 @@ function setup(env: NodeJS.ProcessEnv = ON, options: { hasUI?: boolean; budget?:
 	const entries: { type: string; data: Record<string, unknown> }[] = [];
 	const events: Record<string, unknown>[] = [];
 	let pending = false;
-	const ctx = { hasUI: options.hasUI ?? false, hasPendingMessages: () => pending, cwd };
+	let signal: AbortSignal | undefined;
+	const ctx = {
+		hasUI: options.hasUI ?? false,
+		hasPendingMessages: () => pending,
+		cwd,
+		get signal() {
+			return signal;
+		},
+	};
 	const omk = {
 		on: (name: string, handler: Handler) => handlers.set(name, [...(handlers.get(name) ?? []), handler]),
 		sendUserMessage: (text: string, opts?: { deliverAs?: string }) => sent.push({ text, deliverAs: opts?.deliverAs }),
@@ -77,7 +85,10 @@ function setup(env: NodeJS.ProcessEnv = ON, options: { hasUI?: boolean; budget?:
 	const setPending = (value: boolean) => {
 		pending = value;
 	};
-	return { cwd, fire, at, work, sent, entries, events, followUps, verifiers, handlers, setPending };
+	const setSignal = (value: AbortSignal) => {
+		signal = value;
+	};
+	return { cwd, fire, at, work, sent, entries, events, followUps, verifiers, handlers, setPending, setSignal };
 }
 
 describe("finish-check reverify flow: trigger", () => {
@@ -127,6 +138,43 @@ describe("finish-check reverify flow: trigger", () => {
 		await aborted.work();
 		await aborted.fire("agent_settled", settled("", "aborted"));
 		expect(aborted.verifiers()).toHaveLength(0);
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"still verifies when the task names a device, which is never read",
+		async () => {
+			const run = setup();
+			await run.work("Write 4096 bytes read from /dev/zero to out.txt.");
+			await run.fire("agent_settled", settled("checked"));
+			expect(run.verifiers()).toHaveLength(1);
+			expect(run.verifiers()[0]).toContain("- /dev/zero");
+		},
+		5_000,
+	);
+
+	it("sends no verifier when aborted while the deliverables are hashed", async () => {
+		const run = setup();
+		await run.work();
+		const controller = new AbortController();
+		run.setSignal(controller.signal);
+		const settling = run.fire("agent_settled", settled("checked"));
+		controller.abort();
+		await settling;
+		expect(run.verifiers()).toHaveLength(0);
+		expect(run.events.at(-1)).toMatchObject({ active: false });
+	});
+
+	it("voids the verifier and sends no fix turn when aborted during the final hash", async () => {
+		const run = setup();
+		await run.work();
+		await run.fire("agent_settled", settled("checked"));
+		const controller = new AbortController();
+		run.setSignal(controller.signal);
+		const settling = run.fire("agent_settled", settled(`${ELF}\nVERDICT: FAIL`));
+		controller.abort();
+		await settling;
+		expect(run.followUps()).toHaveLength(2);
+		expect(run.entries.at(-1)).toMatchObject({ type: FINISH_CHECK_VERIFY_ENTRY, data: { verdict: "void" } });
 	});
 
 	it("fires on the shared run clock: loaded late, 0.30 is measured from run start", async () => {

@@ -38,6 +38,8 @@ export interface ReverifyStartInput {
 	readonly requirements: readonly string[];
 	readonly unmeasured: readonly FinishCheckLedgerItem[];
 	readonly cwd: string;
+	/** The settlement's abort signal. */
+	readonly signal?: AbortSignal;
 }
 
 export interface ReverifyOutcome {
@@ -64,8 +66,9 @@ export interface ReverifyStage {
 	/** The verifier ran (or is running) for the current user task. */
 	readonly started: boolean;
 	reset(): void;
-	start(input: ReverifyStartInput): Promise<void>;
-	finish(messages: readonly unknown[], reply: string): Promise<ReverifyOutcome>;
+	/** Sends the verifier turn; `false` when aborted before it could. */
+	start(input: ReverifyStartInput): Promise<boolean>;
+	finish(messages: readonly unknown[], reply: string, signal?: AbortSignal): Promise<ReverifyOutcome>;
 }
 
 const isFileWrite = (toolName: string) => toolName === "write" || toolName === "edit";
@@ -134,7 +137,12 @@ export function createReverifyStage(omk: ExtensionAPI, readBudget: FinishCheckBu
 			cwd = input.cwd;
 			requirements = input.requirements;
 			paths = reverifyDeliverables(written, input.requirements);
-			before = await hashDeliverables(paths, cwd);
+			try {
+				before = await hashDeliverables(paths, cwd, undefined, input.signal);
+			} catch (error) {
+				if (!input.signal?.aborted) throw error;
+				return false;
+			}
 			toolCalls = 0;
 			wrappedUp = false;
 			const budget = readBudget();
@@ -142,13 +150,22 @@ export function createReverifyStage(omk: ExtensionAPI, readBudget: FinishCheckBu
 			startFraction = budget?.elapsedFraction;
 			active = true;
 			omk.sendUserMessage(buildReverifyMessage({ ...input, deliverables: paths }), { deliverAs: "followUp" });
+			return true;
 		},
-		async finish(messages, reply) {
+		async finish(messages, reply, signal) {
 			active = false;
-			const changed = changedDeliverables(before, await hashDeliverables(paths, cwd));
+			let after: Record<string, string> | undefined;
+			try {
+				after = await hashDeliverables(paths, cwd, undefined, signal);
+			} catch (error) {
+				if (!signal?.aborted) throw error;
+			}
+			const changed = after ? changedDeliverables(before, after) : [];
 			const mutated = changed.length > 0;
+			// Without the second snapshot nobody can say the deliverables are unchanged.
+			const unusable = mutated || after === undefined;
 			const parsed = parseVerifyReply(reply);
-			const verdict: VerifyVerdict = mutated ? "void" : parsed.verdict;
+			const verdict: VerifyVerdict = unusable ? "void" : parsed.verdict;
 			const usage = verifyUsage(messages);
 			const end = readBudget();
 			omk.appendEntry(FINISH_CHECK_VERIFY_ENTRY, {
@@ -164,8 +181,8 @@ export function createReverifyStage(omk: ExtensionAPI, readBudget: FinishCheckBu
 			return {
 				verdict,
 				findings: parsed.findings,
-				failing: mutated ? [] : parsed.failing,
-				ledger: mutated || requirements.length === 0 ? [] : parseFinishCheckLedger(reply, requirements),
+				failing: unusable ? [] : parsed.failing,
+				ledger: unusable || requirements.length === 0 ? [] : parseFinishCheckLedger(reply, requirements),
 				mutated,
 				changed,
 				deliverables: paths.length,

@@ -1,4 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -48,6 +50,42 @@ describe("finish-check reverify: deliverable hashes", () => {
 		const cwd = workspace();
 		writeFileSync(join(cwd, "big.bin"), "0123456789");
 		expect(await hashDeliverables(["big.bin"], cwd, 4)).toEqual({ "big.bin": "10:too-large" });
+	});
+
+	// A task can name a device or a pipe; reading either may never end.
+	it.skipIf(process.platform === "win32")(
+		"marks devices, pipes and sockets without opening them",
+		async () => {
+			const cwd = workspace();
+			execFileSync("mkfifo", [join(cwd, "pipe")]);
+			const server = createServer();
+			await new Promise<void>((resolve) => server.listen(join(cwd, "sock"), resolve));
+			try {
+				expect(await hashDeliverables(["pipe", "sock", "/dev/zero"], cwd)).toEqual({
+					pipe: "special",
+					sock: "special",
+					"/dev/zero": "special",
+				});
+			} finally {
+				server.close();
+			}
+		},
+		5_000,
+	);
+
+	// /proc files report a size of 0.
+	it.skipIf(process.platform !== "linux")("caps what it reads, not only the size a file reports", async () => {
+		expect(await hashDeliverables(["/proc/version"], "/", 4)).toEqual({ "/proc/version": "0:too-large" });
+	});
+
+	it("stops reading when aborted", async () => {
+		const cwd = workspace();
+		writeFileSync(join(cwd, "big.bin"), Buffer.alloc(4 * 1024 * 1024, 1));
+		const controller = new AbortController();
+		const hashing = hashDeliverables(["big.bin"], cwd, undefined, controller.signal);
+		setImmediate(() => controller.abort());
+		await expect(hashing).rejects.toThrow(/abort/i);
+		await expect(hashDeliverables([], cwd, undefined, controller.signal)).rejects.toThrow(/abort/i);
 	});
 
 	it("compares files over 8 MiB by size only by default", async () => {
