@@ -40,7 +40,7 @@ When switching across providers or families in `AgentSession.setModel`, `applyPa
 `packages/coding-agent/src/core/harness-loop/` evaluates three deterministic signals without extra LLM calls:
 
 1. `EditThrashIndex >= 0.50` across a 4-turn window (tracking hunks across `edit`, `str_replace`, and `apply_patch`).
-2. `VerifyStallCount >= 2` failures of the same check with the same normalized signature (`SHA-256` of top 5 error frames with hex addresses and timestamps stripped). A check is a test, build, lint or type-check command whose exit status the `bash` call returns; searches, other commands and pipelines that end in a filter such as `| tail` are not evidence. A pass of that check, a new user prompt, a model change or tree navigation clears it.
+2. `VerifyStallCount >= 2` failures of the same check with the same normalized signature (`SHA-256` of top 5 error frames with hex addresses, timestamps and run times masked). A check is a test, build, lint or type-check command whose exit status the `bash` call returns; searches, other commands and pipelines that end in a filter such as `| tail` are not evidence. A pass of that check, a new user prompt, a model change or tree navigation clears it.
 3. `PatchParseFailureStreak >= 2` consecutive syntax or tool-format failures.
 
 Each stall escalates once, on the turn that shows it; a cancelled turn records and sends nothing.
