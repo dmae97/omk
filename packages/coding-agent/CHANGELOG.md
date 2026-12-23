@@ -35,6 +35,7 @@
 - When the context overflows in the middle of a long task and no model can write the summary, the recovery now keeps the request that started the turn, up to 4,000 characters.
 - Output that never reaches the model, such as `!!` commands and screen-only reports, counts as zero tokens. Two large `!!` outputs used to push the whole conversation out of the part that compaction keeps.
 - Token estimates count Korean, Japanese and Chinese characters as one token each instead of a quarter. A Korean session set to keep 20k tokens kept about 65k.
+- A session no longer compacts again on every prompt after a compaction in a small context window.
 
 ### Removed
 

@@ -2,10 +2,12 @@
  * The token estimates that decide what compaction keeps, when it runs and which prompts are admitted,
  * checked through a real AgentSession and the requests the provider receives.
  */
-import { type Context, fauxAssistantMessage } from "omk-ai";
+import { type AssistantMessage, type Context, createAssistantMessageEventStream, fauxAssistantMessage } from "omk-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import { estimateTokens } from "../../src/core/compaction/compaction.ts";
+import { SessionManager } from "../../src/core/session-manager.ts";
 import { estimateTextTokens } from "../../src/core/text-token-estimate.ts";
+import { createTestResourceLoader } from "../utilities.ts";
 import { createHarness, getMessageText, type Harness, type HarnessOptions } from "./harness.ts";
 
 const harnesses: Harness[] = [];
@@ -182,5 +184,94 @@ describe("Korean, Japanese and Chinese text counts at about one token per charac
 		const code = "const total = items.reduce((sum, item) => sum + item.price, 0); // ascii\n".repeat(40);
 
 		expect(estimateTokens({ role: "user", content: code, timestamp: 0 })).toBe(Math.ceil(code.length / 4));
+	});
+});
+
+/** A 64k window whose system prompt alone is about `tokens` tokens. */
+function smallWindow(tokens: number): HarnessOptions {
+	return {
+		models: [{ id: "faux-1", contextWindow: 64_000, maxTokens: 4096 }],
+		resourceLoader: { ...createTestResourceLoader(), getSystemPrompt: () => "rule ".repeat((tokens * 4) / 5) },
+	};
+}
+
+/** Prompts `count` times and returns how many compactions each prompt started. */
+async function compactionsPerPrompt(h: Harness, count: number, words = 850): Promise<number[]> {
+	const perPrompt: number[] = [];
+	for (let turn = 0; turn < count; turn++) {
+		const before = h.eventsOfType("compaction_start").length;
+		await h.session.prompt(`turn ${turn} ${"question ".repeat(words)}`);
+		perPrompt.push(h.eventsOfType("compaction_start").length - before);
+	}
+	return perPrompt;
+}
+
+function expectNoBackToBackCompactions(perPrompt: number[]): void {
+	expect(perPrompt.filter((compactions) => compactions > 0).length).toBeGreaterThan(0);
+	expect(perPrompt.join(" ")).not.toMatch(/[1-9] [1-9]/);
+}
+
+describe("the pre-prompt compaction check", () => {
+	it("does not compact after every prompt once a compaction has committed", async () => {
+		const h = await harness(smallWindow(25_000));
+		const reply = (context: Context) =>
+			fauxAssistantMessage(isSummaryRequest(context) ? "## Goal\nsummary" : "answer ".repeat(1100));
+		h.setResponses(Array.from({ length: 60 }, () => reply));
+
+		expectNoBackToBackCompactions(await compactionsPerPrompt(h, 12));
+	});
+
+	it("does not re-arm on its own estimate when the provider counts more tokens than it", async () => {
+		const h = await harness({ ...smallWindow(28_000), settings: { compaction: { keepRecentTokens: 4000 } } });
+		// A tokenizer denser than four characters per token: provider usage is 1.5 times the estimate.
+		h.session.agent.streamFn = (model, context) => {
+			const summary = isSummaryRequest(context);
+			const size = JSON.stringify([context.systemPrompt, context.messages, context.tools]).length;
+			const tokens = Math.ceil((size / 4) * 1.5);
+			const message: AssistantMessage = {
+				...fauxAssistantMessage(summary ? "## Goal\nsummary" : "answer ".repeat(200)),
+				api: model.api,
+				provider: model.provider,
+				model: model.id,
+				usage: {
+					input: tokens,
+					output: 0,
+					cacheRead: 0,
+					cacheWrite: 0,
+					totalTokens: tokens,
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+				},
+			};
+			const stream = createAssistantMessageEventStream();
+			queueMicrotask(() => stream.push({ type: "done", reason: "stop", message }));
+			return stream;
+		};
+
+		expectNoBackToBackCompactions(await compactionsPerPrompt(h, 14, 200));
+	});
+
+	it("counts the system prompt and tools right after a compaction, when no usage is fresh", async () => {
+		const manager = SessionManager.inMemory();
+		let timestamp = 1;
+		let keptFrom = "";
+		for (let turn = 0; turn < 8; turn++) {
+			const id = manager.appendMessage({ role: "user", content: `turn ${turn} ask`, timestamp: timestamp++ });
+			manager.appendMessage(fauxAssistantMessage("a".repeat(5000), { timestamp: timestamp++ }));
+			if (turn === 1) keptFrom = id;
+		}
+		manager.appendCompaction("earlier summary", keptFrom, 50_000);
+		const h = await harness({
+			...smallWindow(40_000),
+			sessionManager: manager,
+			settings: { compaction: { keepRecentTokens: 2000 } },
+		});
+		h.session.agent.state.messages = manager.buildSessionContext().messages;
+		const sent: string[] = [];
+		h.setResponses(Array.from({ length: 4 }, () => recording(sent, () => fauxAssistantMessage("ok"))));
+
+		await h.session.prompt("continue");
+
+		expect(h.eventsOfType("compaction_start")).toHaveLength(1);
+		expect(sent.at(-1)).not.toContain("turn 2 ask");
 	});
 });

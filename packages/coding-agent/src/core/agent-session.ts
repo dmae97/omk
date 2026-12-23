@@ -64,7 +64,6 @@ import {
 	calculateContextTokens,
 	collectEntriesForBranchSummary,
 	estimateContextTokens,
-	estimateNextTurnContextTokens,
 	estimateProjectedContextTokens,
 	generateBranchSummary,
 	prepareCompaction,
@@ -299,6 +298,7 @@ import { isSessionCommand, tryExecuteSessionCommand } from "./session-extension-
 import { SessionExtensionSettlement } from "./session-extension-settlement.ts";
 import { runtimeFailureCause, terminationMessage } from "./session-failure-cause.ts";
 import {
+	projectedCompactionContext,
 	promptPreflightTermination,
 	sessionContextBudgetOptions,
 	sessionInputTokenLimit,
@@ -3545,6 +3545,7 @@ export class AgentSession {
 		contextTokens: number,
 		contextWindow: number,
 		settings: CompactionSettings,
+		rearmTokens = contextTokens,
 	): { readonly compact: boolean; readonly emergency: boolean } {
 		if (!Number.isFinite(contextTokens) || contextTokens < 0) return { compact: false, emergency: false };
 		const config = this._compactionHysteresisConfig(contextWindow, settings);
@@ -3554,7 +3555,8 @@ export class AgentSession {
 			state: this._compactionHysteresisState,
 			ratio: Math.min(1, contextTokens / contextWindow),
 		});
-		this._compactionHysteresisState = result.nextState;
+		// Without a commit the step only changes state by re-arming, which `rearmTokens` decides.
+		if (rearmTokens <= config.rearmRatio * contextWindow) this._compactionHysteresisState = result.nextState;
 		return { compact: result.action === "compact", emergency: result.reason === "emergency_threshold_reached" };
 	}
 
@@ -3870,10 +3872,8 @@ export class AgentSession {
 		// Usage recorded before the latest compaction in branch order is ignored, so stale pre-compaction
 		// usage can neither retrigger compaction nor hide a genuinely oversized projected turn.
 		const usageBoundary = getCompactionUsageBoundary(this.sessionManager.getBranch());
-		const estimate =
-			estimateNextTurnContextTokens(this.agent.state.messages, pendingMessages, usageBoundary) ??
-			estimateProjectedContextTokens(this.agent.state.messages, pendingMessages, usageBoundary);
-		const decision = this._runtimeCompactionDecision(estimate.tokens, contextWindow, settings);
+		const context = projectedCompactionContext(this.agent.state, this._turnAdmission, pendingMessages, usageBoundary);
+		const decision = this._runtimeCompactionDecision(context.tokens, contextWindow, settings, context.rearmTokens);
 		if (decision.compact) {
 			return this._runThresholdCompaction(decision.emergency);
 		}
