@@ -48,6 +48,7 @@
 - The tool circuit breaker counts timeouts as failures, and a recovery probe that timed out, was cancelled or was blocked no longer locks the tool for the rest of the session.
 - A failed MCP tool call reaches the model as a failure. It used to look like a success, so the circuit breaker never opened for MCP tools.
 - Cancelling a turn no longer lets auto-escalation queue a message that starts a new run.
+- The progress-stall guard no longer treats different searches and file reads as the same failed attempt.
 
 ### Removed
 

@@ -1,4 +1,5 @@
 import { detectIdenticalLoop, type LoopDetection, type LoopRecord } from "./identical-loop.ts";
+import { isReadOnlyCommand } from "./shell-read-only.ts";
 
 /** Calibrated on R7 omk trajectories (B_bal): early steers on regex-chess-r2, low pass FP. */
 export const PROGRESS_STALL_WINDOW = 32;
@@ -141,6 +142,13 @@ function hasNoProgress(records: readonly StallRecord[], latestIndex: number, noP
 	return false;
 }
 
+/** A bash call that is an attempt at something: distinct reads and searches are exploration instead. */
+function isAttempt(record: StallRecord | undefined): record is StallRecord {
+	if (!record || !isBashLikeTool(record.toolName)) return false;
+	const command = (record.args as { command?: unknown } | null | undefined)?.command;
+	return typeof command !== "string" || !isReadOnlyCommand(command);
+}
+
 function countSimilarBash(
 	records: readonly StallRecord[],
 	latestIndex: number,
@@ -148,13 +156,13 @@ function countSimilarBash(
 	similarityThreshold: number,
 ): number {
 	const latest = records[latestIndex];
-	if (!latest || !isBashLikeTool(latest.toolName)) return 0;
+	if (!isAttempt(latest)) return 0;
 	const latestSig = nearDuplicateSignature(latest);
 	const start = Math.max(0, latestIndex - windowSize + 1);
 	let count = 0;
 	for (let index = start; index <= latestIndex; index += 1) {
 		const record = records[index];
-		if (!record || !isBashLikeTool(record.toolName)) continue;
+		if (!isAttempt(record)) continue;
 		if (signatureSimilarity(nearDuplicateSignature(record), latestSig) >= similarityThreshold) count += 1;
 	}
 	return count;
