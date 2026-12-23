@@ -642,3 +642,136 @@ fn zero_limit_accepts_empty_body_and_exact_limit_accepts_all_bytes() {
         }
     });
 }
+
+/// One-shot SSE-style server: reads the request, then writes each `(delay, bytes)` step.
+fn spawn_steps(
+    listener: TcpListener,
+    steps: Vec<(Duration, &'static [u8])>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        request(&mut socket).await;
+        for (delay, bytes) in steps {
+            tokio::time::sleep(delay).await;
+            if socket.write_all(bytes).await.is_err() {
+                return;
+            }
+        }
+        let _ = socket.shutdown().await;
+    })
+}
+
+const STREAM_HEADERS: &[u8] =
+    b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+
+#[test]
+#[ignore = "waits 35 s of real time; run with --ignored"]
+fn a_long_silent_prefill_is_bounded_only_by_the_callers_deadline() {
+    // Longer than the old fixed 30 s client-wide timeout.
+    run(async {
+        let listener = bind_listener().await;
+        let endpoint = url(&listener);
+        let server = spawn_steps(
+            listener,
+            vec![
+                (Duration::from_secs(35), STREAM_HEADERS),
+                (Duration::ZERO, b"data: ok\n\n"),
+            ],
+        );
+        let mut body = Vec::new();
+        let result = Transport::new()
+            .unwrap()
+            .post(
+                &endpoint,
+                HeaderMap::new(),
+                vec![],
+                Limits {
+                    deadline: Instant::now() + Duration::from_secs(120),
+                    max_response_bytes: 64,
+                },
+                &Cancellation::default(),
+                |_, chunk| {
+                    body.extend_from_slice(chunk);
+                    Ok(())
+                },
+            )
+            .await;
+        assert!(
+            result.is_ok(),
+            "a client-wide ceiling cut the stream: {result:?}"
+        );
+        assert_eq!(body, b"data: ok\n\n");
+        server.await.unwrap();
+    });
+}
+
+#[test]
+fn idle_timeout_bounds_silence_before_headers_and_between_chunks_but_bytes_rearm_it() {
+    run(async {
+        let idle = Duration::from_millis(300);
+        let post = |endpoint: String| async move {
+            let mut body = Vec::new();
+            let result = Transport::with_idle_timeout(idle)
+                .unwrap()
+                .post(
+                    &endpoint,
+                    HeaderMap::new(),
+                    vec![],
+                    Limits {
+                        deadline: Instant::now() + Duration::from_secs(10),
+                        max_response_bytes: 256,
+                    },
+                    &Cancellation::default(),
+                    |_, chunk| {
+                        body.extend_from_slice(chunk);
+                        Ok(())
+                    },
+                )
+                .await;
+            (result, body)
+        };
+
+        let listener = bind_listener().await;
+        let endpoint = url(&listener);
+        let _silent = spawn_steps(listener, vec![(Duration::from_secs(2), STREAM_HEADERS)]);
+        let (result, _) = post(endpoint).await;
+        assert!(matches!(result, Err(Error::Idle)), "{result:?}");
+
+        let listener = bind_listener().await;
+        let endpoint = url(&listener);
+        let ping = Duration::from_millis(200);
+        let server = spawn_steps(
+            listener,
+            vec![
+                (Duration::ZERO, STREAM_HEADERS),
+                (ping, b": ping\n\n"),
+                (ping, b": ping\n\n"),
+                (ping, b": ping\n\n"),
+                (ping, b"data: ok\n\n"),
+            ],
+        );
+        let (result, body) = post(endpoint).await;
+        assert!(result.is_ok(), "{result:?}");
+        assert!(body.ends_with(b"data: ok\n\n"));
+        server.await.unwrap();
+
+        let listener = bind_listener().await;
+        let endpoint = url(&listener);
+        let _stall = spawn_steps(
+            listener,
+            vec![
+                (Duration::ZERO, STREAM_HEADERS),
+                (Duration::ZERO, b": ping\n\n"),
+                (Duration::from_secs(2), b"data: late\n\n"),
+            ],
+        );
+        let (result, body) = post(endpoint).await;
+        assert!(matches!(result, Err(Error::Idle)), "{result:?}");
+        assert_eq!(body, b": ping\n\n");
+    });
+}
+
+#[test]
+fn a_zero_idle_timeout_is_refused() {
+    assert!(Transport::with_idle_timeout(Duration::ZERO).is_err());
+}
