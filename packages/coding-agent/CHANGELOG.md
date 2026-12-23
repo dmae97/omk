@@ -41,6 +41,7 @@
 - Native subagents return their own report again. They used to run the lead's finish check and answer with its reply, and they could take over the lead's `/goal` and use up its rounds.
 - `/goal budget` counts what native subagents spend, failed and killed turns included. A worker that spent more than the whole budget used to count as zero.
 - A subagent that the loop guard stopped can be continued with `send_message`. It used to stop again on its first reply.
+- `/goal verify` reads its own flags only before the command, so `--force`, `--rerun`, `--reuse` and `--auto` of the command itself stay in the approved check.
 
 ### Removed
 

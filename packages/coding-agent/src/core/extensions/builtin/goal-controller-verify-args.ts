@@ -15,32 +15,46 @@ export interface VerifyCommandArgs extends RequiredToolsDeclaration {
 	readonly reuse: boolean;
 	/** `--auto`: infer the verification command from `package.json`, `pyproject.toml`, or `Cargo.toml`. */
 	readonly auto: boolean;
-	/** `--lock <path>` flags before the command; their files must not change before the check passes. */
+	/** `--lock <path>`: files that must not change before the check passes. */
 	readonly locks: readonly string[];
 	/** `--lock-tests`: lock the workspace's test files and root package.json. */
 	readonly lockTests: boolean;
 }
 
-const LEADING_LOCK_FLAG = /^(?:--lock-tests|--lock\s+(\S+))(?:\s+|$)/;
+const LEADING_FLAG = /^--(force|rerun|reuse|auto|lock-tests|lock\s+(\S+))(?:\s+|$)/;
 
-/** Split `/goal verify` flags off the acceptance command text. Unknown text stays the command. */
+/**
+ * Split `/goal verify` flags off the acceptance command text. Only flags before the command are read,
+ * so a command's own `--force`, `--reuse` or `--lock` stays as typed.
+ */
 export function parseVerifyCommandText(text: string): VerifyCommandArgs {
-	const raw = text.slice("verify".length).trim();
-	const force = /(^|\s)--(?:force|rerun)(?=\s|$)/.test(raw);
-	const reuse = /(^|\s)--reuse(?=\s|$)/.test(raw);
-	const auto = /(^|\s)--auto(?=\s|$)/.test(raw);
-	// Lock flags are read only before the command, so a command's own `--lock` argument stays intact.
-	let rest = raw.replace(/(^|\s)--(?:force|rerun|reuse|auto)(?=\s|$)/g, " ").trim();
+	let rest = text.slice("verify".length).trim();
+	const flags = new Set<string>();
 	const locks: string[] = [];
-	let lockTests = false;
-	for (let match = LEADING_LOCK_FLAG.exec(rest); match !== null; match = LEADING_LOCK_FLAG.exec(rest)) {
-		if (match[1] === undefined) lockTests = true;
-		else locks.push(match[1]);
-		rest = rest.slice(match[0].length);
+	let tools: readonly string[] = [];
+	for (;;) {
+		const match = LEADING_FLAG.exec(rest);
+		if (match) {
+			if (match[2] === undefined) flags.add(match[1]!);
+			else locks.push(match[2]);
+			rest = rest.slice(match[0].length);
+			continue;
+		}
+		// `--requires` may sit between the other flags; it is read once.
+		const declared = tools.length === 0 ? parseRequiredToolsDeclaration(rest) : undefined;
+		if (!declared?.tools.length) break;
+		({ command: rest, tools } = declared);
 	}
-	const { command, tools } = parseRequiredToolsDeclaration(rest.trim());
+	const command = rest.trim();
+	const force = flags.has("force") || flags.has("rerun");
+	const reuse = flags.has("reuse");
+	const auto = flags.has("auto");
+	const lockTests = flags.has("lock-tests");
 	if ((lockTests || locks.length > 0) && command.length === 0 && !auto) {
 		throw new DurableGoalError("invalid-input", "--lock and --lock-tests need the acceptance command");
+	}
+	if (tools.length > 0 && command.length === 0) {
+		throw new DurableGoalError("invalid-input", "--requires needs the acceptance command");
 	}
 	return { command, tools, force, reuse, auto, locks, lockTests };
 }
