@@ -101,6 +101,8 @@ export interface CreateAgentSessionOptions {
 
 	/** Resource loader. When omitted, DefaultResourceLoader is used. */
 	resourceLoader?: ResourceLoader;
+	/** A delegated worker session, without the built-ins that act for the lead. Ignored with `resourceLoader`. */
+	worker?: boolean;
 
 	/** Session manager. Default: SessionManager.create(cwd) */
 	sessionManager?: SessionManager;
@@ -371,9 +373,11 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 	}
 
 	if (!resourceLoader) {
-		const optInExtensions = [...collectOptInHarnessExtensions(), ...collectHarnessV32Extensions(process.env, cwd)];
+		const worker = options.worker ?? false;
+		const optIns = collectOptInHarnessExtensions(process.env, worker);
+		const optInExtensions = [...optIns, ...collectHarnessV32Extensions(process.env, cwd)];
 		const extra = optInExtensions.length > 0 ? { extensionFactories: optInExtensions } : undefined;
-		resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, ...extra });
+		resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, worker, ...extra });
 		await resourceLoader.reload();
 		time("resourceLoader.reload");
 	}

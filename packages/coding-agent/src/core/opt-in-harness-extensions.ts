@@ -23,6 +23,8 @@ export interface OptInHarnessExtensionSpec {
 	readonly envVar: string;
 	readonly isEnabled: (env: NodeJS.ProcessEnv) => boolean;
 	readonly create: (env: NodeJS.ProcessEnv) => ExtensionFactory;
+	/** Acts for the lead session, so a worker never loads it. */
+	readonly leadOnly?: boolean;
 }
 
 export const OPT_IN_HARNESS_EXTENSION_SPECS: readonly OptInHarnessExtensionSpec[] = Object.freeze([
@@ -55,6 +57,7 @@ export const OPT_IN_HARNESS_EXTENSION_SPECS: readonly OptInHarnessExtensionSpec[
 		envVar: AUTO_ESCALATION_ENV,
 		isEnabled: isAutoEscalationEnabled,
 		create: (env) => createAutoEscalationExtension({ env }),
+		leadOnly: true,
 	},
 	{
 		envVar: HARNESS2_ENV,
@@ -63,10 +66,13 @@ export const OPT_IN_HARNESS_EXTENSION_SPECS: readonly OptInHarnessExtensionSpec[
 	},
 ]);
 
-export function collectOptInHarnessExtensions(env: NodeJS.ProcessEnv = process.env): ExtensionFactory[] {
+export function collectOptInHarnessExtensions(
+	env: NodeJS.ProcessEnv = process.env,
+	worker = false,
+): ExtensionFactory[] {
 	const factories: ExtensionFactory[] = [];
 	for (const spec of OPT_IN_HARNESS_EXTENSION_SPECS) {
-		if (spec.isEnabled(env)) factories.push(spec.create(env));
+		if (spec.isEnabled(env) && !(worker && spec.leadOnly)) factories.push(spec.create(env));
 	}
 	return factories;
 }

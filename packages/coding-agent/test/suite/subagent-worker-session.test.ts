@@ -1,0 +1,123 @@
+// A native worker is a real AgentSession with the default resource loader, so whatever it loads runs in it.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fauxAssistantMessage, fauxToolCall, registerFauxProvider } from "omk-ai";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthStorage } from "../../src/core/auth-storage.ts";
+import { createDurableGoal } from "../../src/core/durable-goal.ts";
+import { DurableGoalStore } from "../../src/core/durable-goal-store.ts";
+import { ModelRegistry } from "../../src/core/model-registry.ts";
+import { BUILTIN_SUBAGENT_PRESETS } from "../../src/core/subagents/presets.ts";
+import { createSessionSubagentRunner } from "../../src/core/subagents/session-runner.ts";
+import type { SubagentTurnRequest } from "../../src/core/subagents/types.ts";
+
+const cleanups: Array<() => void> = [];
+
+function workerRig() {
+	const root = mkdtempSync(join(tmpdir(), "omk-worker-session-"));
+	const cwd = join(root, "work");
+	const agentDir = join(root, "agent");
+	mkdirSync(cwd);
+	mkdirSync(agentDir);
+	writeFileSync(join(cwd, "README.md"), "readme\n");
+	const faux = registerFauxProvider();
+	const model = faux.getModel();
+	const authStorage = AuthStorage.inMemory();
+	authStorage.setRuntimeApiKey(model.provider, "faux-key");
+	const modelRegistry = ModelRegistry.inMemory(authStorage);
+	modelRegistry.registerProvider(model.provider, {
+		baseUrl: model.baseUrl,
+		apiKey: "faux-key",
+		api: faux.api,
+		models: faux.models,
+	});
+	const runner = createSessionSubagentRunner({ getModel: () => model, modelRegistry, agentDir });
+	const request = (typeName: string, prompt: string, isFollowUp = false): SubagentTurnRequest => ({
+		id: "worker-1",
+		spec: BUILTIN_SUBAGENT_PRESETS.find((spec) => spec.name === typeName)!,
+		role: "Test Runner",
+		prompt,
+		isFollowUp,
+		modelTier: "inherit",
+		workspace: { mode: "inherit", cwd, ephemeral: false, parentCwd: cwd },
+		depth: 1,
+		signal: new AbortController().signal,
+	});
+	cleanups.push(() => {
+		void runner.disposeInstance?.("worker-1");
+		faux.unregister();
+		rmSync(root, { recursive: true, force: true });
+	});
+	return { cwd, faux, runner, request };
+}
+
+const toolCall = (name: string, args: Record<string, unknown>) =>
+	fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
+
+/** Answers any follow-up a built-in queued, so an unwanted one shows up as extra provider calls. */
+const followUpAnswers = (text: string) => Array.from({ length: 12 }, () => fauxAssistantMessage(text));
+
+describe("native subagent worker sessions", () => {
+	beforeEach(() => {
+		vi.stubEnv("OMK_BASH_SANDBOX", "off");
+	});
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		while (cleanups.length > 0) cleanups.pop()?.();
+	});
+
+	it("returns the worker's report, not a finish-check reply", async () => {
+		const rig = workerRig();
+		rig.faux.setResponses([
+			toolCall("bash", { command: "echo hi" }),
+			fauxAssistantMessage("REPORT: 3 tests fail in pay.test.ts"),
+			...followUpAnswers("Verified: nothing to change."),
+		]);
+
+		const result = await rig.runner.runTurn(rig.request("self", "Run the payment tests"));
+
+		expect(result.text).toBe("REPORT: 3 tests fail in pay.test.ts");
+		expect(rig.faux.state.callCount).toBe(2);
+	});
+
+	it("never continues the lead's /goal from a worker", async () => {
+		const rig = workerRig();
+		const store = new DurableGoalStore(join(rig.cwd, ".omk", "goals", "current.json"));
+		await store.create(
+			createDurableGoal({
+				id: "session",
+				objective: "Refactor the billing module",
+				maxRounds: 8,
+				now: new Date().toISOString(),
+			}),
+		);
+		rig.faux.setResponses([
+			toolCall("read", { path: "README.md" }),
+			fauxAssistantMessage("REPORT: the readme has one line"),
+			...followUpAnswers("Continued the goal."),
+		]);
+
+		const result = await rig.runner.runTurn(rig.request("research", "Summarize README.md"));
+
+		expect(result.text).toBe("REPORT: the readme has one line");
+		expect(rig.faux.state.callCount).toBe(2);
+		expect(await store.current()).toMatchObject({ status: "active", completedRounds: 0 });
+	});
+
+	it("keeps the report when OMK_FINISH_CHECK_WORKERS gives workers a check turn", async () => {
+		vi.stubEnv("OMK_FINISH_CHECK_WORKERS", "1");
+		const rig = workerRig();
+		rig.faux.setResponses([
+			toolCall("bash", { command: "echo hi" }),
+			fauxAssistantMessage("REPORT: 3 tests fail in pay.test.ts"),
+			fauxAssistantMessage("Checked: the report stands."),
+		]);
+
+		const result = await rig.runner.runTurn(rig.request("self", "Run the payment tests"));
+
+		expect(rig.faux.state.callCount).toBe(3);
+		expect(result.text).toContain("REPORT: 3 tests fail in pay.test.ts");
+		expect(result.text).toContain("Checked: the report stands.");
+	});
+});

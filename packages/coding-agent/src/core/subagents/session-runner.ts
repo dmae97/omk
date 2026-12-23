@@ -6,7 +6,8 @@
  * conversation context while `createSubagentLoopGuard` enforces loop/cap stops.
  */
 
-import type { Api, AssistantMessage, Message, Model } from "omk-ai";
+import type { AgentMessage } from "omk-agent-core";
+import type { Api, Message, Model } from "omk-ai";
 import type { AgentSession } from "../agent-session.ts";
 import type { ModelRegistry } from "../model-registry.ts";
 import { createAgentSession } from "../sdk.ts";
@@ -23,27 +24,43 @@ export interface SessionSubagentRunnerHost {
 	readonly agentDir?: string;
 }
 
+/** What the worker said in its current turn. */
+interface WorkerTurn {
+	/** Answers it gave before an extension queued another message. */
+	readonly answers: string[];
+	/** Text (or error) of the latest assistant message. */
+	text?: string;
+	answered: boolean;
+}
+
 interface LiveWorkerSession {
 	readonly session: AgentSession;
 	readonly guard: SubagentLoopGuard;
 	readonly modelLabel?: string;
+	turn: WorkerTurn;
 }
 
-function extractLastAssistantText(session: AgentSession): string {
-	const messages = session.state.messages;
-	for (let i = messages.length - 1; i >= 0; i--) {
-		const msg = messages[i];
-		if (msg.role !== "assistant") continue;
-		const assistant = msg as AssistantMessage;
-		const text = assistant.content
-			.filter((part): part is { type: "text"; text: string } => part.type === "text")
-			.map((part) => part.text)
+const newTurn = (): WorkerTurn => ({ answers: [], answered: false });
+
+/** A message after a finished answer is a follow-up: its reply is added to the answer, never put in its place. */
+function recordTurnText(turn: WorkerTurn, message: AgentMessage): void {
+	if (message.role === "assistant") {
+		const text = message.content
+			.flatMap((part) => (part.type === "text" ? [part.text] : []))
 			.join("\n")
 			.trim();
-		if (text) return text;
-		if (assistant.errorMessage) return assistant.errorMessage;
+		turn.text = text || message.errorMessage || turn.text;
+		turn.answered = message.stopReason === "stop" || message.stopReason === "length";
+	} else if (message.role !== "toolResult" && turn.answered) {
+		if (turn.text) turn.answers.push(turn.text);
+		turn.text = undefined;
+		turn.answered = false;
 	}
-	return "(no assistant output)";
+}
+
+function turnText(turn: WorkerTurn): string {
+	const parts = turn.text ? [...turn.answers, turn.text] : turn.answers;
+	return parts.join("\n\n---\n\n") || "(no assistant output)";
 }
 
 /** Create a session-backed SubagentRunner with persistent conversation reuse and loop-guard enforcement. */
@@ -67,24 +84,26 @@ export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): Su
 			sessionManager: SessionManager.inMemory(request.workspace.cwd),
 			settingsManager: SettingsManager.inMemory(),
 			tools,
+			worker: true,
 		});
 
 		const session = created.session;
+		const live: LiveWorkerSession = {
+			session,
+			guard,
+			modelLabel: resolvedModel ? `${resolvedModel.provider}/${resolvedModel.id}` : undefined,
+			turn: newTurn(),
+		};
 		session.subscribe((event) => {
 			if (event.type !== "message_end") return;
 			const msg = event.message;
+			recordTurnText(live.turn, msg);
 			if (msg.role !== "assistant" && msg.role !== "toolResult") return;
 			const stop = guard.observe(msg as Message);
 			if (stop) {
 				void session.abort();
 			}
 		});
-
-		const live: LiveWorkerSession = {
-			session,
-			guard,
-			modelLabel: resolvedModel ? `${resolvedModel.provider}/${resolvedModel.id}` : undefined,
-		};
 		sessions.set(request.id, live);
 		return live;
 	}
@@ -104,9 +123,10 @@ export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): Su
 				const promptText = request.isFollowUp
 					? request.prompt
 					: `[Subagent Role: ${request.role} (${request.spec.name})]\n${request.spec.systemPrompt}\n\n---\nTask:\n${request.prompt}`;
+				live.turn = newTurn();
 				await live.session.prompt(promptText);
 				const stop: LoopGuardStop | undefined = live.guard.stopped;
-				const text = extractLastAssistantText(live.session);
+				const text = turnText(live.turn);
 				return {
 					text: stop ? `[loop_guard:${stop.rule}] ${stop.message}\n\nPartial output:\n${text}` : text,
 					resolvedModel: live.modelLabel,

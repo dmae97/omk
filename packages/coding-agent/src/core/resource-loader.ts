@@ -87,6 +87,8 @@ export interface DefaultResourceLoaderOptions {
 	additionalThemePaths?: string[];
 	extensionFactories?: ExtensionFactory[];
 	noExtensions?: boolean;
+	/** A delegated worker session: built-ins that continue, check or guard the lead's run are left out. */
+	worker?: boolean;
 	noSkills?: boolean;
 	noPromptTemplates?: boolean;
 	noThemes?: boolean;
@@ -126,6 +128,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 	private additionalThemePaths: string[];
 	private extensionFactories: ExtensionFactory[];
 	private noExtensions: boolean;
+	private readonly worker: boolean;
 	private noSkills: boolean;
 	private noPromptTemplates: boolean;
 	private noThemes: boolean;
@@ -189,6 +192,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 		this.additionalThemePaths = options.additionalThemePaths ?? [];
 		this.extensionFactories = options.extensionFactories ?? [];
 		this.noExtensions = options.noExtensions ?? false;
+		this.worker = options.worker ?? false;
 		this.noSkills = options.noSkills ?? false;
 		this.noPromptTemplates = options.noPromptTemplates ?? false;
 		this.noThemes = options.noThemes ?? false;
@@ -420,10 +424,12 @@ export class DefaultResourceLoader implements ResourceLoader {
 			extensionsResult.extensions.unshift(commandSafetyExtension);
 		}
 
-		for (const { factory, path, envVar } of HARNESS_FACTORIES) {
-			if (isDisabledByEnv(process.env[envVar])) continue;
+		for (const { factory, path, envVar, worker } of HARNESS_FACTORIES) {
+			const enabled = isDisabledByEnv(process.env[envVar]) ? undefined : factory;
+			const chosen = this.worker && worker ? worker(process.env) : enabled;
+			if (!chosen) continue;
 			const extension = await loadExtensionFromFactory(
-				factory,
+				chosen,
 				this.cwd,
 				this.eventBus,
 				extensionsResult.runtime,
@@ -456,7 +462,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 		const inlineExtensions = await this.loadExtensionFactories(extensionsResult.runtime);
 		extensionsResult.extensions.push(...inlineExtensions.extensions);
 		extensionsResult.errors.push(...inlineExtensions.errors);
-		if (!this.noExtensions && isNativeSubagentsEnabled()) {
+		if (!this.noExtensions && !this.worker && isNativeSubagentsEnabled()) {
 			const extension = await loadExtensionFromFactory(
 				nativeSubagents,
 				this.cwd,

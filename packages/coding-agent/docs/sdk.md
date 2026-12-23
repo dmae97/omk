@@ -905,6 +905,8 @@ const { session } = await createAgentSession({ resourceLoader: loader });
 
 Extensions can register tools, subscribe to events, add commands, and more. See [extensions.md](extensions.md) for the full API.
 
+**Worker sessions:** `createAgentSession({ worker: true })` creates a session for one delegated task. It does not load the built-ins that act for a lead: goal continuation, the finish check (unless `OMK_FINISH_CHECK_WORKERS` is set), the deliverable guard, auto-escalation and native subagent tools. The option is ignored when you pass a `resourceLoader`; set `worker` on your `DefaultResourceLoader` instead.
+
 **Event Bus:** Extensions can communicate via `omk.events`. Pass a shared `eventBus` to `DefaultResourceLoader` if you need to emit or listen from outside:
 
 ```typescript
