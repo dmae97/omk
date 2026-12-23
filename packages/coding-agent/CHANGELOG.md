@@ -37,6 +37,7 @@
 - Token estimates count Korean, Japanese and Chinese characters as one token each instead of a quarter. A Korean session set to keep 20k tokens kept about 65k.
 - A session no longer compacts again on every prompt after a compaction in a small context window.
 - `/compact` in a session with nothing to summarize says so instead of paying for a summary, and compacting again right away keeps the last summary without calling a model.
+- Recovery without a model keeps the request that started the work as well as messages sent while it ran.
 
 ### Removed
 

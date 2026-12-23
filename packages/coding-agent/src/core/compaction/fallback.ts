@@ -17,6 +17,7 @@
 
 import type { AgentMessage } from "omk-agent-core";
 import type { Model } from "omk-ai";
+import { isSentToModel } from "../messages.ts";
 import { isQuotaExhaustionMessage } from "../provider-resilience.ts";
 import { requestAdmissionFailure } from "../request-admission-policy.ts";
 import type { CompactionDetails, CompactionPreparation, CompactionResult } from "./compaction.ts";
@@ -62,17 +63,27 @@ function messageText(message: AgentMessage): string[] {
 }
 
 /**
- * What the turn still running was asked to do: its user messages, plus the message that started it when that
- * was a continuation or wake-up prompt. A turn opened by an empty continuation takes the request before it.
+ * What the run still working was asked to do: its opening wake-up prompt and its user messages, steering
+ * included. A run opened by an empty continuation takes the request before it.
  */
 function runningRequest(preparation: CompactionPreparation): string[] {
 	const { isSplitTurn, messagesToSummarize, turnPrefixMessages } = preparation;
 	if (!isSplitTurn) return [];
-	const asked = turnPrefixMessages.flatMap((message, index) =>
-		message.role === "user" || (index === 0 && message.role === "custom") ? messageText(message) : [],
-	);
+	const messages = [...messagesToSummarize, ...turnPrefixMessages];
+	// A reply that asks for no tool ends a run, so what follows it belongs to the run being split.
+	let start = messages.length;
+	while (start > 0 && !endsRun(messages[start - 1])) start--;
+	let opening = true;
+	const asked = messages.slice(start).flatMap((message) => {
+		opening = opening && message.role === "custom" && isSentToModel(message);
+		return opening || message.role === "user" ? messageText(message) : [];
+	});
 	if (asked.length > 0) return asked;
 	return messagesToSummarize.flatMap((message) => (message.role === "user" ? messageText(message) : [])).slice(-1);
+}
+
+function endsRun(message: AgentMessage): boolean {
+	return message.role === "assistant" && message.stopReason !== "toolUse";
 }
 
 /**

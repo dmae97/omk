@@ -34,6 +34,10 @@ function user(content: string): AgentMessage {
 	return { role: "user", content, timestamp: 0 } as unknown as AgentMessage;
 }
 
+function reply(text: string, stopReason: "stop" | "toolUse"): AgentMessage {
+	return fauxAssistantMessage(text, { stopReason });
+}
+
 function userEntry(id: string, content: string): SessionEntry {
 	return {
 		type: "message",
@@ -126,7 +130,7 @@ describe("compactDeterministic", () => {
 		const wake = { role: "custom", customType: "task-done", content: "WAKE-PROMPT", display: true, timestamp: 0 };
 		const result = compactDeterministic(
 			makePreparation({
-				messagesToSummarize: [user("an older request")],
+				messagesToSummarize: [user("an older request"), reply("done", "stop")],
 				turnPrefixMessages: [wake as unknown as AgentMessage, user("STEER: use the v2 client")],
 				isSplitTurn: true,
 			}),
@@ -138,10 +142,35 @@ describe("compactDeterministic", () => {
 		expect(result.summary).not.toContain("an older request");
 	});
 
+	it("keeps the request that started the run when a later message steered it", () => {
+		const result = compactDeterministic(
+			makePreparation({
+				messagesToSummarize: [
+					user("an earlier run's request"),
+					reply("done", "stop"),
+					user("ORIGINAL-REQUEST"),
+					reply("working", "toolUse"),
+				],
+				turnPrefixMessages: [user("STEER: use the v2 client"), reply("adjusting", "toolUse")],
+				isSplitTurn: true,
+			}),
+			QUOTA_REASON,
+		);
+
+		expect(result.summary).toContain("ORIGINAL-REQUEST");
+		expect(result.summary).toContain("STEER: use the v2 client");
+		expect(result.summary).not.toContain("an earlier run's request");
+	});
+
 	it("takes the request before an empty continuation", () => {
 		const result = compactDeterministic(
 			makePreparation({
-				messagesToSummarize: [user("superseded"), user("REAL-REQUEST")],
+				messagesToSummarize: [
+					user("superseded"),
+					reply("done", "stop"),
+					user("REAL-REQUEST"),
+					reply("partly done", "stop"),
+				],
 				turnPrefixMessages: [user("")],
 				isSplitTurn: true,
 			}),
