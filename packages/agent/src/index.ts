@@ -43,6 +43,7 @@ export * from "./harness/system-prompt.ts";
 // Harness
 export * from "./harness/types.ts";
 export * from "./harness/utils/shell-output.ts";
+export * from "./harness/utils/token-estimate.ts";
 export * from "./harness/utils/truncate.ts";
 // Parallel tool batch policy
 export {

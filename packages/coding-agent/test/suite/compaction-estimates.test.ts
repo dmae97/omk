@@ -4,6 +4,8 @@
  */
 import { type Context, fauxAssistantMessage } from "omk-ai";
 import { afterEach, describe, expect, it } from "vitest";
+import { estimateTokens } from "../../src/core/compaction/compaction.ts";
+import { estimateTextTokens } from "../../src/core/text-token-estimate.ts";
 import { createHarness, getMessageText, type Harness, type HarnessOptions } from "./harness.ts";
 
 const harnesses: Harness[] = [];
@@ -139,5 +141,46 @@ describe("text that is never sent costs no tokens", () => {
 		expect(sent).toHaveLength(2);
 		const overflow = h.eventsOfType("compaction_end").filter((event) => event.reason === "overflow");
 		expect(overflow.map((event) => event.errorMessage)).toEqual([undefined]);
+	});
+});
+
+describe("Korean, Japanese and Chinese text counts at about one token per character", () => {
+	it("keeps about keepRecentTokens of Korean history, not three times that", async () => {
+		const h = await harness();
+		const korean = "결제 모듈의 재시도 로직을 확인했고 누락된 예외 처리를 보강했습니다. ".repeat(20);
+		seed(
+			h,
+			200,
+			() => korean,
+			() => korean,
+		);
+		const sent: string[] = [];
+		h.setResponses(Array.from({ length: 40 }, () => recording(sent, () => fauxAssistantMessage("ok"))));
+
+		await h.session.compact();
+		await h.session.prompt("continue");
+
+		const keptTokens = estimateTextTokens(sent.at(-1) ?? "").tokens;
+		expect(keptTokens).toBeGreaterThan(17_000);
+		expect(keptTokens).toBeLessThan(23_000);
+	});
+
+	it.each([
+		["Korean", "결제 모듈의 재시도 로직을 확인했고 누락된 예외 처리를 보강했습니다. "],
+		["Japanese", "決済モジュールの再試行ロジックを確認し、不足していた例外処理を追加しました。"],
+		["Chinese", "检查支付模块的重试逻辑并补充缺失的异常处理代码路径和日志记录。"],
+	])("estimates %s close to the repository's own estimator", (_language, sentence) => {
+		const text = sentence.repeat(50);
+		const estimate = estimateTokens({ role: "user", content: text, timestamp: 0 });
+		const reference = estimateTextTokens(text).tokens;
+
+		expect(estimate / reference).toBeGreaterThan(0.85);
+		expect(estimate / reference).toBeLessThan(1.25);
+	});
+
+	it("leaves ASCII estimates at four characters per token", () => {
+		const code = "const total = items.reduce((sum, item) => sum + item.price, 0); // ascii\n".repeat(40);
+
+		expect(estimateTokens({ role: "user", content: code, timestamp: 0 })).toBe(Math.ceil(code.length / 4));
 	});
 });

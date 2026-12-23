@@ -787,6 +787,15 @@ describe("harness compaction", () => {
 		expect(result.details).toBeDefined();
 	});
 
+	it("counts Hangul, kana and CJK ideographs at about one token each, and ASCII at four characters", () => {
+		const korean = "압축 뒤에도 요청을 기억한다. ".repeat(100);
+		const ascii = "keep the request after compaction. ".repeat(100);
+
+		expect(estimateTokens(createUserMessage(korean))).toBeGreaterThan(korean.length * 0.6);
+		expect(estimateTokens(createUserMessage("検査".repeat(100)))).toBeGreaterThanOrEqual(200);
+		expect(estimateTokens(createUserMessage(ascii))).toBe(4 + Math.ceil(ascii.length / 4));
+	});
+
 	it("does not spend the recent window on shell output excluded from context", () => {
 		const u1 = createMessageEntry(createUserMessage("a".repeat(4000)));
 		const a1 = createMessageEntry(createAssistantMessage("b".repeat(4000)), u1.id);

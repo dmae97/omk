@@ -5,7 +5,7 @@
  * and after compaction the session is reloaded.
  */
 
-import type { AgentMessage, StreamFn, ThinkingLevel } from "omk-agent-core";
+import { type AgentMessage, type StreamFn, type ThinkingLevel, tokenEstimateLength } from "omk-agent-core";
 import type { AssistantMessage, Model, RetryCallbacks, RetryPolicy, SimpleStreamOptions, Usage } from "omk-ai";
 import { summarizeConversationChunked } from "./chunked-summarization.ts";
 import { applyCompactionStateSections } from "./compaction-candidates.ts";
@@ -194,13 +194,13 @@ const ESTIMATED_IMAGE_CHARS = 4800;
 
 function estimateTextAndImageContentChars(content: string | Array<{ type: string; text?: string }>): number {
 	if (typeof content === "string") {
-		return content.length;
+		return tokenEstimateLength(content);
 	}
 
 	let chars = 0;
 	for (const block of content) {
 		if (block.type === "text" && block.text) {
-			chars += block.text.length;
+			chars += tokenEstimateLength(block.text);
 		} else if (block.type === "image") {
 			chars += ESTIMATED_IMAGE_CHARS;
 		}
@@ -209,7 +209,7 @@ function estimateTextAndImageContentChars(content: string | Array<{ type: string
 }
 
 /**
- * Estimate token count for a message using chars/4 heuristic.
+ * Estimate token count for a message using chars/4, with Hangul, kana and CJK ideographs as one token each.
  * This is conservative (overestimates tokens).
  */
 export function estimateTokens(message: AgentMessage): number {
@@ -227,11 +227,11 @@ export function estimateTokens(message: AgentMessage): number {
 			const assistant = message as AssistantMessage;
 			for (const block of assistant.content) {
 				if (block.type === "text") {
-					chars += block.text.length;
+					chars += tokenEstimateLength(block.text);
 				} else if (block.type === "thinking") {
-					chars += block.thinking.length;
+					chars += tokenEstimateLength(block.thinking);
 				} else if (block.type === "toolCall") {
-					chars += block.name.length + JSON.stringify(block.arguments).length;
+					chars += tokenEstimateLength(block.name) + tokenEstimateLength(JSON.stringify(block.arguments));
 				}
 			}
 			return Math.ceil(chars / 4);
@@ -242,12 +242,12 @@ export function estimateTokens(message: AgentMessage): number {
 			return Math.ceil(chars / 4);
 		}
 		case "bashExecution": {
-			chars = message.command.length + message.output.length;
+			chars = tokenEstimateLength(message.command) + tokenEstimateLength(message.output);
 			return Math.ceil(chars / 4);
 		}
 		case "branchSummary":
 		case "compactionSummary": {
-			chars = message.summary.length;
+			chars = tokenEstimateLength(message.summary);
 			return Math.ceil(chars / 4);
 		}
 	}
