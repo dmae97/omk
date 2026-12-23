@@ -25,6 +25,7 @@
 - A tool that an extension activates twice is sent once.
 - A long one-line paste, such as minified JSON, base64 or numeric CSV, no longer freezes the screen for seconds before the request is sent.
 - The finish check reads report lines written in markdown, such as `**REQ 1:** FAIL`, and a bare `REQ 1: PASS` no longer takes the next line as its value. Both could hide a failed requirement.
+- A requirement that passed is no longer turned into a failure when its measurement shows the arithmetic, as in `74/100 = 0.74 >= 0.7`.
 
 ### Removed
 

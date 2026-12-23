@@ -324,6 +324,17 @@ describe("finish-check ledger comparisons", () => {
 		expect(result.gaps).toEqual(["stone 74 >= 75", "paper 70 >= 75", "snake 7 >= 33"]);
 	});
 
+	it("keeps a PASS whose measurement shows its arithmetic, and never clears a FAIL", () => {
+		const fasttext = extractRequirements(FASTTEXT);
+		expect(item("REQ 1: PASS - accuracy 74/100 = 0.74 >= 0.62", fasttext)).toMatchObject({
+			status: "pass",
+			source: "reported",
+			gaps: [],
+			hasMeasurement: true,
+		});
+		expect(item("REQ 1: FAIL - accuracy 74/100 = 0.74", fasttext)).toMatchObject({ status: "fail", gaps: [] });
+	});
+
 	it("keeps an honest FAIL as reported", () => {
 		expect(item("REQ 1: FAIL - stone 74 >= 75")).toMatchObject({
 			status: "fail",

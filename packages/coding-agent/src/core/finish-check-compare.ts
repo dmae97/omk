@@ -59,6 +59,14 @@ export interface ComparisonCheck {
 	readonly gaps: string[];
 }
 
+// `74/100 = 0.74` computes a value rather than stating a limit: an operand and an operator precede the left side.
+const ARITHMETIC_BEFORE = /(?:\d[a-z%°]*|\))(?:\s*[/*×÷+–-]|\s+x)\s*$/i;
+
+function isComputed(part: string, match: RegExpExecArray): boolean {
+	const before = part.slice(Math.max(0, match.index - 32), match.index);
+	return (match[3] === "=" || match[3] === "==") && ARITHMETIC_BEFORE.test(before);
+}
+
 /** The comparisons of a part that form its last chain: `58 <= 61 <= 72` is one chain of two. */
 function lastChain(part: string): RegExpExecArray[] {
 	let chain: RegExpExecArray[] = [];
@@ -83,7 +91,7 @@ export function checkComparisons(measured: string | undefined): ComparisonCheck 
 	for (const part of (measured ?? "").replace(/\u2212/g, "-").split(";")) {
 		let failed = false;
 		for (const match of lastChain(part)) {
-			if (normalizeUnit(match[2]) !== normalizeUnit(match[5])) continue;
+			if (isComputed(part, match) || normalizeUnit(match[2]) !== normalizeUnit(match[5])) continue;
 			evaluated += 1;
 			const left = Number(match[1].replace(/,/g, ""));
 			const right = Number(match[4].replace(/,/g, ""));
