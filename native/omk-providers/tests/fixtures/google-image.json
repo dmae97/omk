@@ -1,0 +1,1462 @@
+{
+  "schema": "omk.google-image-request.v1",
+  "source": {
+    "scripts/fixtures/google-image-recorder.ts": "f91b7573fb92e3f6c86085c22555bc1efbce06145c5f16f6ea1f14399b6a16b1",
+    "packages/ai/src/providers/google.ts": "2d34e47a34510deba950e19c3a3894ae9216a123e1720ca16ff37f444a1f6689",
+    "packages/ai/src/providers/google-shared.ts": "d20e9bfde1d51e334db916951cd801a389dec7d2dfd480464b25fafc56c61e32",
+    "packages/ai/src/providers/transform-messages.ts": "f60d2e3c7db909eb9d80d6b670bf0d7fed8aa318aac026d06f4f8a625f9a5610",
+    "packages/ai/src/utils/sanitize-unicode.ts": "5749c2cf0819a900e6d84f66e989562bdf4f6bb5fb45958a82b2192f73448bde",
+    "node_modules/@google/genai/package.json": "ec761756421ea5502c23dbebfb4bc2b74c3ff842597199f2f330afc49cbdedc7"
+  },
+  "cases": [
+    {
+      "id": "user-image-vision",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-3-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "look"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"look\"},{\"inlineData\":{\"data\":\"aW1n\",\"mimeType\":\"image/png\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "user-image-only-vision",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-3-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/jpeg"
+              }
+            ]
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"inlineData\":{\"data\":\"aW1n\",\"mimeType\":\"image/jpeg\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "user-image-no-vision",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-3-synthetic",
+        "vision": false,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "look"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"look\"},{\"text\":\"(image omitted: model does not support images)\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "user-images-collapse",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-3-synthetic",
+        "vision": false,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              },
+              {
+                "type": "text",
+                "text": "x"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"(image omitted: model does not support images)\"},{\"text\":\"x\"},{\"text\":\"(image omitted: model does not support images)\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "user-placeholder-then-image",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-3-synthetic",
+        "vision": false,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "(image omitted: model does not support images)"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"(image omitted: model does not support images)\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "user-empty-blocks",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-3-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": []
+          },
+          {
+            "role": "user",
+            "content": "read a.txt"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-gemini3",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-3-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "shot"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"shot\"},\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"aW1n\"}}]}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-only-gemini3",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-3-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(see attached image)\"},\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"aW1n\"}}]}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-error-gemini3",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-3-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "bad"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": true
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"error\":\"bad\"},\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"aW1n\"}}]}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-gemini2",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-2.5-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "shot"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-2.5-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"shot\"}}}],\"role\":\"user\"},{\"parts\":[{\"text\":\"Tool result image:\"},{\"inlineData\":{\"data\":\"aW1n\",\"mimeType\":\"image/png\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-images-only-gemini2",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-2.5-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              },
+              {
+                "type": "image",
+                "data": "anBn",
+                "mimeType": "image/jpeg"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-2.5-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(see attached image)\"}}}],\"role\":\"user\"},{\"parts\":[{\"text\":\"Tool result image:\"},{\"inlineData\":{\"data\":\"aW1n\",\"mimeType\":\"image/png\"}},{\"inlineData\":{\"data\":\"anBn\",\"mimeType\":\"image/jpeg\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-error-gemini2",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-2.5-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": true
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-2.5-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"error\":\"(see attached image)\"}}}],\"role\":\"user\"},{\"parts\":[{\"text\":\"Tool result image:\"},{\"inlineData\":{\"data\":\"aW1n\",\"mimeType\":\"image/png\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-images-two-results-gemini2",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-2.5-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              },
+              {
+                "type": "toolCall",
+                "id": "c2",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c2",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "two"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-2.5-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}},{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(see attached image)\"}}}],\"role\":\"user\"},{\"parts\":[{\"text\":\"Tool result image:\"},{\"inlineData\":{\"data\":\"aW1n\",\"mimeType\":\"image/png\"}}],\"role\":\"user\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"two\"}}}],\"role\":\"user\"},{\"parts\":[{\"text\":\"Tool result image:\"},{\"inlineData\":{\"data\":\"aW1n\",\"mimeType\":\"image/png\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-images-two-results-gemini3",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-3-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              },
+              {
+                "type": "toolCall",
+                "id": "c2",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c2",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "two"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}},{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(see attached image)\"},\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"aW1n\"}}]}},{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"two\"},\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"aW1n\"}}]}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-live-2",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-live-2.5-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-live-2.5-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(see attached image)\"}}}],\"role\":\"user\"},{\"parts\":[{\"text\":\"Tool result image:\"},{\"inlineData\":{\"data\":\"aW1n\",\"mimeType\":\"image/png\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-upper-gemini2",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "Gemini-2-Synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/Gemini-2-Synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(see attached image)\"}}}],\"role\":\"user\"},{\"parts\":[{\"text\":\"Tool result image:\"},{\"inlineData\":{\"data\":\"aW1n\",\"mimeType\":\"image/png\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-gemini10",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-10-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-10-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(see attached image)\"},\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"aW1n\"}}]}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-gemini300",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-300-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-300-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(see attached image)\"},\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"aW1n\"}}]}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-gemini-no-version",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-pro-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-pro-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(see attached image)\"},\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"aW1n\"}}]}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-gemini-live-no-version",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-live-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-live-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(see attached image)\"},\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"aW1n\"}}]}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-gemini-zero-padded",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-02-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-02-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(see attached image)\"}}}],\"role\":\"user\"},{\"parts\":[{\"text\":\"Tool result image:\"},{\"inlineData\":{\"data\":\"aW1n\",\"mimeType\":\"image/png\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-claude",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "claude-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "shot"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/claude-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"id\":\"c1\",\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"shot\"},\"parts\":[{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"aW1n\"}}],\"id\":\"c1\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-image-no-vision",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-3-synthetic",
+        "vision": false,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "shot"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-3-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"shot\\n(tool image omitted: model does not support images)\"}}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-images-no-vision-collapse",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-2.5-synthetic",
+        "vision": false,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-2.5-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(tool image omitted: model does not support images)\"}}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-text-only-gemini2",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-2.5-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "text",
+                "text": "ok"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-2.5-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"ok\"}}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "tool-empty-content-gemini2",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-2.5-synthetic",
+        "vision": true,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a.txt"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-2.5-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"read a.txt\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"\"}}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    },
+    {
+      "id": "mixed-no-vision",
+      "input": {
+        "baseUrl": "https://synthetic.invalid/v1beta",
+        "provider": "synthetic",
+        "model": "gemini-2.5-synthetic",
+        "vision": false,
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "see"
+              },
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ]
+          },
+          {
+            "role": "toolResult",
+            "toolCallId": "c1",
+            "toolName": "read",
+            "content": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png"
+              },
+              {
+                "type": "text",
+                "text": "tail"
+              }
+            ],
+            "isError": false
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "request": {
+        "url": "https://synthetic.invalid/v1beta/models/gemini-2.5-synthetic:streamGenerateContent?alt=sse",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "faux-key"
+        },
+        "body": "{\"contents\":[{\"parts\":[{\"text\":\"see\"},{\"text\":\"(image omitted: model does not support images)\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"path\":\"a.txt\"},\"name\":\"read\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read\",\"response\":{\"output\":\"(tool image omitted: model does not support images)\\ntail\"}}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"Synthetic system\"}],\"role\":\"user\"},\"generationConfig\":{\"maxOutputTokens\":64}}"
+      }
+    }
+  ]
+}

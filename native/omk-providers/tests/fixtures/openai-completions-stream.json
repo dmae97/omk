@@ -1,0 +1,3533 @@
+{
+  "schema": "omk.openai-completions-stream.v1",
+  "source": {
+    "scripts/fixtures/openai-completions-stream-recorder.ts": "d348f8b54ce85cde13be307c28beedabc12d19be3b7c4ce456d80a31ee187f1b",
+    "packages/ai/src/providers/openai-completions.ts": "125f013fb2b6dfd4dc20f5ff5fa6913f3592bfa274d4a2b0b5f6c0727465a12d",
+    "packages/ai/src/providers/openai-completions-usage.ts": "f96c68841dad2c0ecea2bb388235c7ec6c6268cce5e29aabe775913e04ea45f1",
+    "packages/ai/src/providers/provider-stop-reasons.ts": "7670ea8bfb99531d712ebd134866f7a0d2806af7d49c1d224bc5099853c8e86e",
+    "packages/ai/src/utils/json-parse.ts": "828440b19a64773f696ced9461166913ddaddd8479697fbde32d3f298872b153",
+    "node_modules/openai/package.json": "3e84370c189c41e745700f55aa5535e38f6437a48d539d0e9ce02d0554863d9f"
+  },
+  "cases": [
+    {
+      "id": "text",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hel\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"lo\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "hel"
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "lo"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "hello"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "empty-and-null-content",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "x"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "x"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "x"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-finish-reason",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"cut\"},\"finish_reason\":null}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "cut"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "cut"
+        },
+        {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "cut"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "error",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model",
+            "errorMessage": "Stream ended without finish_reason"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finish-length",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"cut\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "cut"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "cut"
+        },
+        {
+          "type": "done",
+          "reason": "length",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "cut"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "length",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finish-end-alias",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"end\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finish-function-call",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"function_call\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a"
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finish-content-filter",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"content_filter\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a"
+        },
+        {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "error",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model",
+            "errorMessage": "Provider finish_reason: content_filter"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finish-unknown",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"brand_new\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a"
+        },
+        {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "error",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model",
+            "errorMessage": "Provider finish_reason: brand_new"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-then-stop-keeps-message",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"network_error\"}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model",
+            "errorMessage": "Provider finish_reason: network_error"
+          }
+        }
+      ]
+    },
+    {
+      "id": "reasoning-content",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"think\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"ing\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ans\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "thinking_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "thinking_delta",
+          "contentIndex": 0,
+          "delta": "think"
+        },
+        {
+          "type": "thinking_delta",
+          "contentIndex": 0,
+          "delta": "ing"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 1
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 1,
+          "delta": "ans"
+        },
+        {
+          "type": "thinking_end",
+          "contentIndex": 0,
+          "content": "thinking"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 1,
+          "content": "ans"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "thinking",
+                "thinkingSignature": "reasoning_content"
+              },
+              {
+                "type": "text",
+                "text": "ans"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "reasoning-first-non-empty",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"\",\"reasoning\":\"r\",\"reasoning_text\":\"t\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "thinking_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "thinking_delta",
+          "contentIndex": 0,
+          "delta": "r"
+        },
+        {
+          "type": "thinking_end",
+          "contentIndex": 0,
+          "content": "r"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "r",
+                "thinkingSignature": "reasoning"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "reasoning-text-field",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_text\":\"t\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"r\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "thinking_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "thinking_delta",
+          "contentIndex": 0,
+          "delta": "t"
+        },
+        {
+          "type": "thinking_delta",
+          "contentIndex": 0,
+          "delta": "r"
+        },
+        {
+          "type": "thinking_end",
+          "contentIndex": 0,
+          "content": "tr"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "tr",
+                "thinkingSignature": "reasoning_text"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "opencode-go-reasoning",
+      "input": {
+        "provider": "opencode-go",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"r\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "thinking_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "thinking_delta",
+          "contentIndex": 0,
+          "delta": "r"
+        },
+        {
+          "type": "thinking_end",
+          "contentIndex": 0,
+          "content": "r"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "r",
+                "thinkingSignature": "reasoning_content"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "opencode-go",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "text-thinking-interleaved",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"r\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"b\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "thinking_start",
+          "contentIndex": 1
+        },
+        {
+          "type": "thinking_delta",
+          "contentIndex": 1,
+          "delta": "r"
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "b"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "ab"
+        },
+        {
+          "type": "thinking_end",
+          "contentIndex": 1,
+          "content": "r"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "ab"
+              },
+              {
+                "type": "thinking",
+                "thinking": "r",
+                "thinkingSignature": "reasoning"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tool-call-streamed-args",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"read\",\"arguments\":\"{\\\"pa\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"type\":\"function\",\"function\":{\"arguments\":\"th\\\":\\\"a.txt\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"pa"
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "th\":\"a.txt\"}"
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "call_1",
+            "name": "read",
+            "arguments": {
+              "path": "a.txt"
+            }
+          }
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call_1",
+                "name": "read",
+                "arguments": {
+                  "path": "a.txt"
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tool-call-key-order",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c\",\"type\":\"function\",\"function\":{\"name\":\"f\",\"arguments\":\"{\\\"b\\\":1,\\\"a\\\":2,\\\"10\\\":3,\\\"2\\\":{\\\"y\\\":1,\\\"x\\\":2},\\\"n\\\":1.50}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"b\":1,\"a\":2,\"10\":3,\"2\":{\"y\":1,\"x\":2},\"n\":1.50}"
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c",
+            "name": "f",
+            "arguments": {
+              "2": {
+                "y": 1,
+                "x": 2
+              },
+              "10": 3,
+              "b": 1,
+              "a": 2,
+              "n": 1.5
+            }
+          }
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c",
+                "name": "f",
+                "arguments": {
+                  "2": {
+                    "y": 1,
+                    "x": 2
+                  },
+                  "10": 3,
+                  "b": 1,
+                  "a": 2,
+                  "n": 1.5
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tool-calls-parallel",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"a\",\"arguments\":\"{}\"}},{\"index\":1,\"id\":\"c2\",\"type\":\"function\",\"function\":{\"name\":\"b\",\"arguments\":\"{\\\"x\\\":\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":1,\"type\":\"function\",\"function\":{\"arguments\":\"1}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{}"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 1
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 1,
+          "delta": "{\"x\":"
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 1,
+          "delta": "1}"
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c1",
+            "name": "a",
+            "arguments": {}
+          }
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 1,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c2",
+            "name": "b",
+            "arguments": {
+              "x": 1
+            }
+          }
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "a",
+                "arguments": {}
+              },
+              {
+                "type": "toolCall",
+                "id": "c2",
+                "name": "b",
+                "arguments": {
+                  "x": 1
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tool-call-no-index-by-id",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"a\",\"arguments\":\"{\\\"x\\\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"arguments\":\":1}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"x\""
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": ":1}"
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c1",
+            "name": "a",
+            "arguments": {
+              "x": 1
+            }
+          }
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "a",
+                "arguments": {
+                  "x": 1
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tool-call-late-id-and-name",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"type\":\"function\",\"function\":{\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c9\",\"type\":\"function\",\"function\":{\"name\":\"late\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{}"
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": ""
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c9",
+            "name": "late",
+            "arguments": {}
+          }
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c9",
+                "name": "late",
+                "arguments": {}
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tool-call-late-index",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"a\",\"arguments\":\"{\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":3,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"arguments\":\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":3,\"type\":\"function\",\"function\":{\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{"
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "}"
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": ""
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c1",
+            "name": "a",
+            "arguments": {}
+          }
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "a",
+                "arguments": {}
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tool-call-second-id-kept-first",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"a\",\"arguments\":\"{\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c2\",\"type\":\"function\",\"function\":{\"name\":\"b\",\"arguments\":\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"id\":\"c2\",\"type\":\"function\",\"function\":{\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{"
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "}"
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": ""
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c1",
+            "name": "a",
+            "arguments": {}
+          }
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "a",
+                "arguments": {}
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tool-call-truncated-args",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"a\",\"arguments\":\"{\\\"x\\\":\\\"unfin\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"x\":\"unfin"
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c1",
+            "name": "a",
+            "arguments": {
+              "x": "unfin"
+            }
+          }
+        },
+        {
+          "type": "done",
+          "reason": "length",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "a",
+                "arguments": {
+                  "x": "unfin"
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "length",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tool-call-invalid-args",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"a\",\"arguments\":\"not json\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "not json"
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c1",
+            "name": "a",
+            "arguments": {}
+          }
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "a",
+                "arguments": {}
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tool-call-control-chars",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"a\",\"arguments\":\"{\\\"s\\\":\\\"a\\nb\\\\q\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"s\":\"a\nb\\q\"}"
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c1",
+            "name": "a",
+            "arguments": {
+              "s": "a\nb\\q"
+            }
+          }
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "a",
+                "arguments": {
+                  "s": "a\nb\\q"
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "text-then-tool-call",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"let me\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"read\",\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" more\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "let me"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 1
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 1,
+          "delta": "{}"
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": " more"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "let me more"
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 1,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c1",
+            "name": "read",
+            "arguments": {}
+          }
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "let me more"
+              },
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "read",
+                "arguments": {}
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "reasoning-details-signature",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"a\",\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"id\":\"c1\",\"data\":\"enc\",\"format\":\"x\",\"index\":0},{\"type\":\"reasoning.text\",\"id\":\"c1\",\"text\":\"t\"},{\"type\":\"reasoning.encrypted\",\"id\":\"nope\",\"data\":\"d\"}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{}"
+        },
+        {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "c1",
+            "name": "a",
+            "arguments": {},
+            "thoughtSignature": "{\"type\":\"reasoning.encrypted\",\"id\":\"c1\",\"data\":\"enc\",\"format\":\"x\",\"index\":0}"
+          }
+        },
+        {
+          "type": "done",
+          "reason": "toolUse",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "a",
+                "arguments": {},
+                "thoughtSignature": "{\"type\":\"reasoning.encrypted\",\"id\":\"c1\",\"data\":\"enc\",\"format\":\"x\",\"index\":0}"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "toolUse",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "usage-basic",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"u\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":7,\"total_tokens\":107,\"prompt_tokens_details\":{\"cached_tokens\":30}}}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "u"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "u"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "u"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 70,
+              "output": 7,
+              "cacheRead": 30,
+              "cacheWrite": 0,
+              "totalTokens": 107
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "usage-separate-chunk",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"u\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2,\"prompt_cache_hit_tokens\":4,\"prompt_tokens_details\":{\"cache_write_tokens\":3}}}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "u"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "u"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "u"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 3,
+              "output": 2,
+              "cacheRead": 4,
+              "cacheWrite": 3,
+              "totalTokens": 12
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "usage-choice-fallback",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"u\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"x\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\",\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1}}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "u"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "u"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "u"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 5,
+              "output": 1,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 6
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "usage-negative-float",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":-1,\"completion_tokens\":2.5,\"prompt_tokens_details\":{\"cached_tokens\":9}}}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 2.5,
+              "cacheRead": 9,
+              "cacheWrite": 0,
+              "totalTokens": 11.5
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "usage-xai-reasoning",
+      "input": {
+        "provider": "xai",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":40,\"completion_tokens_details\":{\"reasoning_tokens\":30},\"cost_in_usd_ticks\":5000000000}}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [],
+            "api": "openai-completions",
+            "provider": "xai",
+            "model": "synthetic",
+            "usage": {
+              "input": 10,
+              "output": 30,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 40
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "usage-xai-no-total",
+      "input": {
+        "provider": "xai",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"completion_tokens_details\":{\"reasoning_tokens\":7}}}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [],
+            "api": "openai-completions",
+            "provider": "xai",
+            "model": "synthetic",
+            "usage": {
+              "input": 10,
+              "output": 12,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 22
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "usage-xai-by-base-url",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://api.x.ai/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"completion_tokens_details\":{\"reasoning_tokens\":2}}}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 1,
+              "output": 3,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 4
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "response-id-and-model",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"second\",\"object\":\"chat.completion.chunk\",\"model\":\"routed-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"third\",\"object\":\"chat.completion.chunk\",\"model\":\"other\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":null}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "second",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "same-model-not-recorded",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-choices-and-non-objects",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: null\n\ndata: 1\n\ndata: {\"id\":\"x\",\"choices\":[]}\n\ndata: {\"id\":\"y\"}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "x",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "after-done-ignored",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ignored\"},\"finish_reason\":null}]}\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "thread-event-ignored",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "event: thread.message\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hidden\"}}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "in-stream-error-object",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":null}]}\n\ndata: {\"error\":{\"message\":\"rate limited\",\"code\":\"rate_limit\",\"type\":\"requests\"}}\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "error",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model",
+            "errorMessage": "rate limited",
+            "providerErrorCode": "rate_limit",
+            "providerError": {
+              "code": "rate_limit",
+              "type": "requests"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "in-stream-error-event",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":null}]}\n\nevent: error\ndata: {\"error\":{\"code\":500},\"message\":\"m\"}\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "error",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model",
+            "errorMessage": "{\"code\":500}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "in-stream-error-raw-metadata",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"error\":{\"message\":\"upstream\",\"metadata\":{\"raw\":\"detail\"}}}\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "content": [],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "error",
+            "errorMessage": "upstream\ndetail"
+          }
+        }
+      ]
+    },
+    {
+      "id": "crlf-and-comments",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": ": ping\r\n\r\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":null}]}\r\n\r\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"model\":\"synthetic-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "a"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "a"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "multi-line-data",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"x\",\ndata: \"choices\":[{\"index\":0,\"delta\":{\"content\":\"m\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "m"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "m"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "m"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "x"
+          }
+        }
+      ]
+    },
+    {
+      "id": "second-choice-ignored",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "sse": "data: {\"id\":\"x\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"one\"},\"finish_reason\":\"stop\"},{\"index\":1,\"delta\":{\"content\":\"two\"}}]}\n\ndata: [DONE]\n\n"
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "one"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "one"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "one"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "x"
+          }
+        }
+      ]
+    },
+    {
+      "id": "utf8-split",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            105,
+            100,
+            34,
+            58,
+            34,
+            99,
+            104,
+            97,
+            116,
+            99,
+            109,
+            112,
+            108,
+            45,
+            49,
+            34,
+            44,
+            34,
+            111,
+            98,
+            106,
+            101,
+            99,
+            116,
+            34,
+            58,
+            34,
+            99,
+            104,
+            97,
+            116,
+            46,
+            99,
+            111,
+            109,
+            112,
+            108,
+            101,
+            116,
+            105,
+            111,
+            110,
+            46,
+            99,
+            104,
+            117,
+            110,
+            107,
+            34,
+            44,
+            34,
+            109,
+            111,
+            100,
+            101,
+            108,
+            34,
+            58,
+            34,
+            115,
+            121,
+            110,
+            116,
+            104,
+            101,
+            116,
+            105,
+            99,
+            45,
+            109,
+            111,
+            100,
+            101,
+            108,
+            34,
+            44,
+            34,
+            99,
+            104,
+            111,
+            105,
+            99,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            105,
+            110,
+            100,
+            101,
+            120,
+            34,
+            58,
+            48,
+            44,
+            34,
+            100,
+            101,
+            108,
+            116,
+            97,
+            34,
+            58,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            34,
+            237,
+            149,
+            156,
+            240,
+            159
+          ],
+          [
+            140,
+            141,
+            195,
+            169,
+            34,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            95,
+            114,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            34,
+            115,
+            116,
+            111,
+            112,
+            34,
+            125,
+            93,
+            125,
+            10,
+            10,
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            91,
+            68,
+            79,
+            78,
+            69,
+            93,
+            10,
+            10
+          ]
+        ],
+        "end": null
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "한🌍é"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "한🌍é"
+        },
+        {
+          "type": "done",
+          "reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "한🌍é"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "stop",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model"
+          }
+        }
+      ]
+    },
+    {
+      "id": "transport-error-mid-tool",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            105,
+            100,
+            34,
+            58,
+            34,
+            99,
+            104,
+            97,
+            116,
+            99,
+            109,
+            112,
+            108,
+            45,
+            49,
+            34,
+            44,
+            34,
+            111,
+            98,
+            106,
+            101,
+            99,
+            116,
+            34,
+            58,
+            34,
+            99,
+            104,
+            97,
+            116,
+            46,
+            99,
+            111,
+            109,
+            112,
+            108,
+            101,
+            116,
+            105,
+            111,
+            110,
+            46,
+            99,
+            104,
+            117,
+            110,
+            107,
+            34,
+            44,
+            34,
+            109,
+            111,
+            100,
+            101,
+            108,
+            34,
+            58,
+            34,
+            115,
+            121,
+            110,
+            116,
+            104,
+            101,
+            116,
+            105,
+            99,
+            45,
+            109,
+            111,
+            100,
+            101,
+            108,
+            34,
+            44,
+            34,
+            99,
+            104,
+            111,
+            105,
+            99,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            105,
+            110,
+            100,
+            101,
+            120,
+            34,
+            58,
+            48,
+            44,
+            34,
+            100,
+            101,
+            108,
+            116,
+            97,
+            34,
+            58,
+            123,
+            34,
+            116,
+            111,
+            111,
+            108,
+            95,
+            99,
+            97,
+            108,
+            108,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            105,
+            110,
+            100,
+            101,
+            120,
+            34,
+            58,
+            48,
+            44,
+            34,
+            105,
+            100,
+            34,
+            58,
+            34,
+            99,
+            49,
+            34,
+            44,
+            34,
+            116,
+            121,
+            112,
+            101,
+            34,
+            58,
+            34,
+            102,
+            117,
+            110,
+            99,
+            116,
+            105,
+            111,
+            110,
+            34,
+            44,
+            34,
+            102,
+            117,
+            110,
+            99,
+            116,
+            105,
+            111,
+            110,
+            34,
+            58,
+            123,
+            34,
+            110,
+            97,
+            109,
+            101,
+            34,
+            58,
+            34,
+            97,
+            34,
+            44,
+            34,
+            97,
+            114,
+            103,
+            117,
+            109,
+            101,
+            110,
+            116,
+            115,
+            34,
+            58,
+            34,
+            123,
+            92,
+            34,
+            120,
+            92,
+            34,
+            58,
+            34,
+            125,
+            125,
+            93,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            95,
+            114,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            110,
+            117,
+            108,
+            108,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": {
+          "kind": "error",
+          "message": "socket closed"
+        }
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "toolcall_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"x\":"
+        },
+        {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "c1",
+                "name": "a",
+                "arguments": {}
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "error",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model",
+            "errorMessage": "socket closed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abort-mid-text",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            105,
+            100,
+            34,
+            58,
+            34,
+            99,
+            104,
+            97,
+            116,
+            99,
+            109,
+            112,
+            108,
+            45,
+            49,
+            34,
+            44,
+            34,
+            111,
+            98,
+            106,
+            101,
+            99,
+            116,
+            34,
+            58,
+            34,
+            99,
+            104,
+            97,
+            116,
+            46,
+            99,
+            111,
+            109,
+            112,
+            108,
+            101,
+            116,
+            105,
+            111,
+            110,
+            46,
+            99,
+            104,
+            117,
+            110,
+            107,
+            34,
+            44,
+            34,
+            109,
+            111,
+            100,
+            101,
+            108,
+            34,
+            58,
+            34,
+            115,
+            121,
+            110,
+            116,
+            104,
+            101,
+            116,
+            105,
+            99,
+            45,
+            109,
+            111,
+            100,
+            101,
+            108,
+            34,
+            44,
+            34,
+            99,
+            104,
+            111,
+            105,
+            99,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            105,
+            110,
+            100,
+            101,
+            120,
+            34,
+            58,
+            48,
+            44,
+            34,
+            100,
+            101,
+            108,
+            116,
+            97,
+            34,
+            58,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            34,
+            112,
+            97,
+            114,
+            34,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            95,
+            114,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            110,
+            117,
+            108,
+            108,
+            125,
+            93,
+            125,
+            10,
+            10
+          ]
+        ],
+        "end": {
+          "kind": "abort",
+          "message": "socket closed"
+        }
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "par"
+        },
+        {
+          "type": "error",
+          "reason": "aborted",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "par"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "aborted",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model",
+            "errorMessage": "socket closed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "abort-after-clean-body",
+      "input": {
+        "provider": "synthetic",
+        "model": "synthetic",
+        "baseUrl": "https://synthetic.invalid/v1",
+        "pieces": [
+          [
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            123,
+            34,
+            105,
+            100,
+            34,
+            58,
+            34,
+            99,
+            104,
+            97,
+            116,
+            99,
+            109,
+            112,
+            108,
+            45,
+            49,
+            34,
+            44,
+            34,
+            111,
+            98,
+            106,
+            101,
+            99,
+            116,
+            34,
+            58,
+            34,
+            99,
+            104,
+            97,
+            116,
+            46,
+            99,
+            111,
+            109,
+            112,
+            108,
+            101,
+            116,
+            105,
+            111,
+            110,
+            46,
+            99,
+            104,
+            117,
+            110,
+            107,
+            34,
+            44,
+            34,
+            109,
+            111,
+            100,
+            101,
+            108,
+            34,
+            58,
+            34,
+            115,
+            121,
+            110,
+            116,
+            104,
+            101,
+            116,
+            105,
+            99,
+            45,
+            109,
+            111,
+            100,
+            101,
+            108,
+            34,
+            44,
+            34,
+            99,
+            104,
+            111,
+            105,
+            99,
+            101,
+            115,
+            34,
+            58,
+            91,
+            123,
+            34,
+            105,
+            110,
+            100,
+            101,
+            120,
+            34,
+            58,
+            48,
+            44,
+            34,
+            100,
+            101,
+            108,
+            116,
+            97,
+            34,
+            58,
+            123,
+            34,
+            99,
+            111,
+            110,
+            116,
+            101,
+            110,
+            116,
+            34,
+            58,
+            34,
+            97,
+            108,
+            108,
+            34,
+            125,
+            44,
+            34,
+            102,
+            105,
+            110,
+            105,
+            115,
+            104,
+            95,
+            114,
+            101,
+            97,
+            115,
+            111,
+            110,
+            34,
+            58,
+            34,
+            115,
+            116,
+            111,
+            112,
+            34,
+            125,
+            93,
+            125,
+            10,
+            10,
+            100,
+            97,
+            116,
+            97,
+            58,
+            32,
+            91,
+            68,
+            79,
+            78,
+            69,
+            93,
+            10,
+            10
+          ]
+        ],
+        "end": {
+          "kind": "abort"
+        }
+      },
+      "events": [
+        {
+          "type": "start"
+        },
+        {
+          "type": "text_start",
+          "contentIndex": 0
+        },
+        {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "all"
+        },
+        {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "all"
+        },
+        {
+          "type": "error",
+          "reason": "aborted",
+          "error": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "all"
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "synthetic",
+            "model": "synthetic",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0
+            },
+            "stopReason": "aborted",
+            "responseId": "chatcmpl-1",
+            "responseModel": "synthetic-model",
+            "errorMessage": "Request was aborted"
+          }
+        }
+      ]
+    }
+  ]
+}
