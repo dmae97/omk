@@ -7,6 +7,7 @@
  * module holds the text and the pure helpers; `extensions/builtin/finish-check.ts`
  * and `finish-check-reverify-stage.ts` wire them to events.
  */
+import { readReportLines, readVerdict } from "./finish-check-lines.ts";
 import {
 	buildFinishCheckContinueMessage,
 	extraTurnItems,
@@ -123,19 +124,15 @@ export interface VerifyReply {
 	readonly failing: VerifyFinding[];
 }
 
-const VERIFY_LINE = /^[\s>*`-]*VERIFY\s+(\d+)\s*:\s*(PASS|FAIL)\b[\s`*]*(?:[-–—:]\s*)?(.*)$/gim;
-const VERDICT_LINE = /^[\s>*`-]*VERDICT\s*:[\s`*]*(PASS|FAIL)\b/gim;
-
 /** Reads the verifier's `VERIFY n: PASS|FAIL - …` lines and its last `VERDICT:` line. */
 export function parseVerifyReply(reply: string): VerifyReply {
-	const findings: VerifyFinding[] = [...reply.matchAll(VERIFY_LINE)].map((match) => ({
-		id: Number(match[1]),
-		status: match[2].toUpperCase() === "PASS" ? "pass" : "fail",
-		text: match[3].replace(/[`*]+$/g, "").trim(),
+	const findings: VerifyFinding[] = readReportLines(reply, "VERIFY").map(({ id, status, value }) => ({
+		id,
+		status,
+		text: value ?? "",
 	}));
-	const stated = [...reply.matchAll(VERDICT_LINE)].at(-1)?.[1]?.toLowerCase() as "pass" | "fail" | undefined;
 	const derived = findings.length === 0 ? "unreported" : findings.some((f) => f.status === "fail") ? "fail" : "pass";
-	const verdict = stated ?? derived;
+	const verdict = readVerdict(reply) ?? derived;
 	return { verdict, findings, failing: verdict === "pass" ? [] : findings.filter((f) => f.status === "fail") };
 }
 

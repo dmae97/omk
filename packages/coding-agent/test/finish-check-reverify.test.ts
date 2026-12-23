@@ -200,6 +200,29 @@ describe("finish-check reverify: reply parsing", () => {
 		expect(parseVerifyReply("All good.")).toEqual({ verdict: "unreported", findings: [], failing: [] });
 	});
 
+	it("reads bold, numbered and quoted VERIFY and VERDICT lines", () => {
+		const reply = [
+			"1. **VERIFY 1:** PASS - out.txt exists",
+			"2. VERIFY 2: **FAIL** - parse new ELF; expected 0x401000; got 0x400000",
+			"> **VERDICT:** `FAIL`",
+		].join("\n");
+		expect(parseVerifyReply(reply)).toMatchObject({
+			verdict: "fail",
+			findings: [
+				{ id: 1, status: "pass", text: "out.txt exists" },
+				{ id: 2, status: "fail" },
+			],
+			failing: [{ id: 2, text: "parse new ELF; expected 0x401000; got 0x400000" }],
+		});
+		expect(parseVerifyReply("**VERDICT: FAIL**").verdict).toBe("fail");
+	});
+
+	it("keeps a FAIL line that follows a bare PASS", () => {
+		expect(parseVerifyReply(`VERIFY 1: PASS\n${ELF.replace("1", "2")}\nVERDICT: FAIL`).failing).toEqual([
+			{ id: 2, status: "fail", text: "parse new ELF; expected 0x401000; got 0x400000" },
+		]);
+	});
+
 	it("counts no findings when the verifier says VERDICT: PASS", () => {
 		const parsed = parseVerifyReply(`${ELF}\nVERDICT: PASS`);
 		expect(parsed.verdict).toBe("pass");

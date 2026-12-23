@@ -178,6 +178,24 @@ describe("finish-check reverify flow: fix turn", () => {
 		expect(run.verifiers()).toHaveLength(1);
 	});
 
+	it("sends the fix turn for a FAIL written in markdown, read from before a short closing reply", async () => {
+		const run = await toVerifier();
+		const finding = "parse new ELF; expected 0x401000; got 0x400000";
+		await run.fire("agent_settled", {
+			messages: [
+				{
+					role: "assistant",
+					stopReason: "toolUse",
+					content: [{ type: "text", text: `**VERIFY 1:** **FAIL** - ${finding}\n\n**VERDICT: FAIL**` }],
+				},
+				{ role: "toolResult", content: [{ type: "text", text: "saved" }] },
+				{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Done." }] },
+			],
+		});
+		expect(run.followUps()).toHaveLength(3);
+		expect(run.followUps()[2]).toContain(`VERIFY 1: FAIL - ${finding}`);
+	});
+
 	it("reads the fix turn's VERIFY lines from an earlier message when it ends with a short reply", async () => {
 		const run = await toVerifier();
 		await run.fire("agent_settled", settled(`${ELF}\nVERDICT: FAIL`));

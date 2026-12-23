@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { Type } from "omk-ai";
+import { hasReportLines, readReportLines } from "./finish-check-lines.ts";
 import { FINISH_CHECK_MAX_REQUIREMENTS } from "./finish-check-requirements.ts";
 import { appendRunLog, type RunLogRecord } from "./run-log.ts";
 import { TODO_DIFFICULTIES, TODO_KINDS, type TodoCheck, type TodoItem, type TodoKind } from "./todo-state.ts";
@@ -176,22 +177,16 @@ export function hostFileCheck(check: Extract<TodoCheck, { type: "file" }>, cwd: 
 	}
 }
 
-const TODO_LINE = /^[\s>*`-]*TODO\s+(\d+)\s*:\s*(PASS|FAIL)\b[\s`*]*(?:[-–—:]\s*)?(.*)$/gim;
-
 /** Whether `text` has at least one `TODO n: PASS|FAIL` line. */
 export function hasTodoLedgerLines(reply: string): boolean {
-	return new RegExp(TODO_LINE.source, "im").test(reply);
+	return hasReportLines(reply, "TODO");
 }
 
 /** `TODO n: PASS|FAIL - value` lines of the check reply, by number. Same shape as the REQ ledger. */
 export function parseTodoLedger(reply: string): Map<number, { status: "pass" | "fail"; measured?: string }> {
 	const reported = new Map<number, { status: "pass" | "fail"; measured?: string }>();
-	for (const match of reply.matchAll(TODO_LINE)) {
-		const measured = match[3]?.replace(/[`*]+$/g, "").trim();
-		reported.set(Number(match[1]), {
-			status: match[2].toUpperCase() === "PASS" ? "pass" : "fail",
-			...(measured ? { measured } : {}),
-		});
+	for (const { id, status, value } of readReportLines(reply, "TODO")) {
+		reported.set(id, { status, ...(value ? { measured: value } : {}) });
 	}
 	return reported;
 }

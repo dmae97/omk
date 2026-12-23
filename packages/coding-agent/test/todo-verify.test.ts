@@ -149,6 +149,13 @@ describe("spec 049 R2: check message and ledger", () => {
 		]);
 	});
 
+	it("reads markdown TODO lines and keeps the line after a bare PASS", () => {
+		expect([...parseTodoLedger("TODO 1: PASS\n1. **TODO 2:** FAIL - exit 2")]).toEqual([
+			[1, { status: "pass" }],
+			[2, { status: "fail", measured: "exit 2" }],
+		]);
+	});
+
 	it("fails a done item whose file check fails, whatever the model reports (AC 3)", () => {
 		const items = [item("a", "done", { check: { type: "file", path: "missing.bin" } })];
 		const run = createTodoCheckRun(state(items), []);

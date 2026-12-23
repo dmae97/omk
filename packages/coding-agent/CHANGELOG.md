@@ -24,6 +24,7 @@
 - A turn that a message starts, such as a subagent report, keeps the skill choice of the first prompt. Before, the system prompt changed for that turn and changed back on the next one, and the provider billed the whole conversation again both times.
 - A tool that an extension activates twice is sent once.
 - A long one-line paste, such as minified JSON, base64 or numeric CSV, no longer freezes the screen for seconds before the request is sent.
+- The finish check reads report lines written in markdown, such as `**REQ 1:** FAIL`, and a bare `REQ 1: PASS` no longer takes the next line as its value. Both could hide a failed requirement.
 
 ### Removed
 

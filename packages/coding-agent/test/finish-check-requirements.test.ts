@@ -10,6 +10,7 @@ import {
 	extractRequirements,
 	FINISH_CHECK_MAX_CHECKLIST_TOOL_CALLS,
 	finishCheckToolCap,
+	hasFinishCheckLedgerLines,
 	isNumericRequirement,
 	parseFinishCheckLedger,
 } from "../src/core/finish-check-requirements.ts";
@@ -241,6 +242,63 @@ describe("finish-check checklist message and ledger", () => {
 			expect(parseFinishCheckLedger(line, ["a"])[0]?.status, line).toBe("unreported");
 		}
 		expect(parseFinishCheckLedger("req 1: pass - fine", ["a"])[0]?.status).toBe("pass");
+	});
+
+	it.each([
+		"REQ 1: **FAIL** - stone 74 >= 75",
+		"**REQ 1:** FAIL - stone 74 >= 75",
+		"**REQ 1**: FAIL - stone 74 >= 75",
+		"__REQ 1__: __FAIL__ - stone 74 >= 75",
+		"REQ 1: `FAIL` - stone 74 >= 75",
+		"1. REQ 1: FAIL - stone 74 >= 75",
+		"- 2) **REQ 1:** FAIL — stone 74 >= 75",
+		"> *REQ 1*: FAIL: stone 74 >= 75",
+	])("reads the asked-for form inside markdown: %s", (line) => {
+		expect(parseFinishCheckLedger(line, ["at least 75 wins"])[0]).toMatchObject({
+			status: "fail",
+			measured: "stone 74 >= 75",
+		});
+		expect(hasFinishCheckLedgerLines(line)).toBe(true);
+	});
+
+	it.each([
+		"**REQ 1**: PASSED - 80 >= 75",
+		"REQ 1: **PASSED**",
+		"**REQ 1** - PASS",
+		"REQ 1: PASS_THROUGH",
+		"1.REQ 1: PASS",
+	])("keeps %j unreported", (line) => {
+		expect(parseFinishCheckLedger(line, ["a"])[0]?.status).toBe("unreported");
+	});
+
+	it("does not take the next report line as the value of a bare one", () => {
+		const ledger = parseFinishCheckLedger("REQ 1: PASS\nREQ 2: FAIL - 9 ms <= 5 ms", ["a", "latency under 5 ms"]);
+		expect(ledger.map(({ status, measured }) => [status, measured])).toEqual([
+			["pass", undefined],
+			["fail", "9 ms <= 5 ms"],
+		]);
+	});
+
+	it("still reads a value written on a following line", () => {
+		expect(parseFinishCheckLedger("REQ 1: PASS -\n0.58 acc", ["a"])[0]?.measured).toBe("0.58 acc");
+		expect(parseFinishCheckLedger("REQ 1: PASS\n\n- accuracy 0.65 >= 0.62", ["a"])[0]?.measured).toBe(
+			"accuracy 0.65 >= 0.62",
+		);
+	});
+
+	it("reads a reply of mostly blank lines in linear time", () => {
+		const fastest = (blankLines: number) => {
+			const reply = `${"\n".repeat(blankLines)}REQ 1: PASS`;
+			let best = Number.POSITIVE_INFINITY;
+			for (let run = 0; run < 5 && best > 0.01; run++) {
+				const started = performance.now();
+				expect(parseFinishCheckLedger(reply, ["a"])[0]?.status).toBe("pass");
+				best = Math.min(best, performance.now() - started);
+			}
+			return best;
+		};
+		const small = fastest(5_000);
+		expect(fastest(20_000)).toBeLessThan(small * 10 + 10);
 	});
 
 	it("asks numeric items for one comparison per limit, and keeps path-only wording", () => {

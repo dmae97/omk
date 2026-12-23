@@ -1,5 +1,6 @@
 import { FINISH_CHECK_MAX_TOOL_CALLS, FINISH_CHECK_MESSAGE } from "./finish-check.ts";
 import { checkComparisons } from "./finish-check-compare.ts";
+import { hasReportLines, readReportLines } from "./finish-check-lines.ts";
 
 /** Most checklist items one finish check asks for; longer prompts keep the first ones. */
 export const FINISH_CHECK_MAX_REQUIREMENTS = 8;
@@ -147,24 +148,15 @@ export interface FinishCheckLedgerItem {
 	readonly source: "reported" | "compared";
 }
 
-const LEDGER_LINE = /^[\s>*`-]*REQ\s+(\d+)\s*:\s*(PASS|FAIL)\b[\s`*]*(?:[-–—:]\s*)?(.*)$/gim;
-
 /** Whether `text` has at least one `REQ n: PASS|FAIL` line. */
 export function hasFinishCheckLedgerLines(text: string): boolean {
-	return new RegExp(LEDGER_LINE.source, "im").test(text);
+	return hasReportLines(text, "REQ");
 }
 
 /** Reads the `REQ n: PASS|FAIL - value` lines from the check's reply, one entry per requirement. */
 export function parseFinishCheckLedger(reply: string, requirements: readonly string[]): FinishCheckLedgerItem[] {
 	const reported = new Map<number, { status: "pass" | "fail"; measured: string | undefined }>();
-	for (const match of reply.matchAll(LEDGER_LINE)) {
-		const id = Number(match[1]);
-		const measured = match[3]?.replace(/[`*]+$/g, "").trim();
-		reported.set(id, {
-			status: match[2].toUpperCase() === "PASS" ? "pass" : "fail",
-			measured: measured || undefined,
-		});
-	}
+	for (const { id, status, value } of readReportLines(reply, "REQ")) reported.set(id, { status, measured: value });
 	const count = Math.max(requirements.length, ...reported.keys(), 0);
 	const items: FinishCheckLedgerItem[] = [];
 	for (let id = 1; id <= count; id++) {

@@ -14,6 +14,7 @@ import {
 	reverifySkipReason,
 	shouldAddFinishDiscipline,
 } from "../../finish-check.ts";
+import { hasVerifyReplyLines } from "../../finish-check-lines.ts";
 import {
 	extractRequirements,
 	extraTurnItems,
@@ -25,7 +26,7 @@ import { buildReverifyFixMessage, mergeFailingItems, parseVerifyReply } from "..
 import { requestPreCheckSnapshot, resolveSnapshotHandshake } from "../../finish-check-snapshot.ts";
 import { excludeRunBudgetWaitMs, readRunBudget, resolveTimeBudgetMs } from "../../remaining-budget.ts";
 import type { ExtensionAPI } from "../types.ts";
-import { hasVerifierReplyLines, hasVerifyReplyLines, ledgerReply, trackGoalHalted } from "./finish-check-reply.ts";
+import { hasVerifierReplyLines, ledgerReply, trackGoalHalted } from "./finish-check-reply.ts";
 import {
 	createReverifyStage,
 	FINISH_CHECK_VERIFY_ENTRY,
