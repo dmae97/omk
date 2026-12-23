@@ -11,10 +11,12 @@ const DISCARDED_OUTPUT_RE = /(?:\d|&)?>{1,2}\s*(?:\/dev\/null\b|&\d)/g;
 function stageOnlyReads(words: readonly string[]): boolean {
 	const [program = "", ...args] = words.filter((word) => !/^[A-Za-z_]\w*=/.test(word));
 	const name = program.slice(program.lastIndexOf("/") + 1);
-	if (name === "sed") return args.some((a) => /^-\w*n/.test(a)) && !args.some((a) => /^(-i|--in-place)/.test(a));
-	if (name === "find") return !args.some((a) => /^-(delete|exec|ok|fprint)/.test(a));
-	if (name === "sort") return !args.some((a) => a.startsWith("-o"));
-	if (name === "git") return GIT_READS.has(args.find((a, i) => !/^(-|$)/.test(a) && args[i - 1] !== "-C") ?? "");
+	if (name === "sed") return args.some((a) => /^-\w*n/.test(a)) && !args.some((a) => /^(-\w*i|--in-place)/.test(a));
+	if (name === "find") return !args.some((a) => /^-(delete|exec|ok|fprint|fls)/.test(a));
+	if (name === "sort") return !args.some((a) => /^(-\w*o|--output)/.test(a));
+	// `-C <dir>` and `-c <key=value>` take a value that is not the subcommand.
+	if (name === "git")
+		return GIT_READS.has(args.find((a, i) => !/^(-|$)/.test(a) && !/^-c$/i.test(args[i - 1] ?? "")) ?? "");
 	if (name === "xargs") {
 		const command = args.findIndex((a) => !/^(-|\{\}$|\d+$)/.test(a));
 		return command >= 0 && stageOnlyReads(args.slice(command));
