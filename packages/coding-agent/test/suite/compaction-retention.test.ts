@@ -207,3 +207,41 @@ describe("the model-free rescue keeps the request of the turn in progress", () =
 		expect(sent.at(-1)).toContain("TASK-MARKER");
 	});
 });
+
+describe("a summary of nothing", () => {
+	async function compactedThenOneExchange(): Promise<{ h: Harness; calls: () => number }> {
+		const h = await harness();
+		h.sessionManager.appendMessage({ role: "user", content: "ship billing v2", timestamp: 1 });
+		h.sessionManager.appendMessage(fauxAssistantMessage("on it", { timestamp: 2 }));
+		h.session.agent.state.messages = h.sessionManager.buildSessionContext().messages;
+		let calls = 0;
+		const summarize = () => {
+			calls++;
+			return fauxAssistantMessage(calls === 1 ? HISTORY_SUMMARY : "## Goal\nrewritten");
+		};
+		h.setResponses(Array.from({ length: 4 }, () => summarize));
+		await h.session.compact();
+		h.sessionManager.appendMessage({ role: "user", content: "and the tests", timestamp: 3 });
+		h.sessionManager.appendMessage(fauxAssistantMessage("done", { timestamp: 4 }));
+		h.session.agent.state.messages = h.sessionManager.buildSessionContext().messages;
+		return { h, calls: () => calls };
+	}
+
+	it("keeps the earlier summary without a summarizer call when nothing new is old enough", async () => {
+		const { h, calls } = await compactedThenOneExchange();
+
+		const second = await h.session.compact();
+
+		expect(calls()).toBe(1);
+		expect(second.summary).toBe(HISTORY_SUMMARY);
+	});
+
+	it("still rewrites the earlier summary when new instructions ask for it", async () => {
+		const { h, calls } = await compactedThenOneExchange();
+
+		const second = await h.session.compact("focus on the tests");
+
+		expect(calls()).toBe(2);
+		expect(second.summary).toBe("## Goal\nrewritten");
+	});
+});

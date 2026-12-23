@@ -1,7 +1,37 @@
+import { fauxAssistantMessage } from "omk-ai";
 import { describe, expect, test, vi } from "vitest";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";
+import { createHarness } from "./suite/harness.ts";
 
 describe("InteractiveMode compaction events", () => {
+	test("/compact refuses to pay for a summary of nothing on a short session", async () => {
+		const harness = await createHarness();
+		try {
+			harness.sessionManager.appendMessage({ role: "user", content: "say hi", timestamp: 1 });
+			harness.sessionManager.appendMessage(fauxAssistantMessage("hi", { timestamp: 2 }));
+			harness.session.agent.state.messages = harness.sessionManager.buildSessionContext().messages;
+			const fakeThis = {
+				session: harness.session,
+				sessionManager: harness.sessionManager,
+				showWarning: vi.fn(),
+				statusContainer: { clear: vi.fn() },
+				loadingAnimation: undefined,
+			};
+			const handleCompactCommand = Reflect.get(InteractiveMode.prototype, "handleCompactCommand") as (
+				this: typeof fakeThis,
+				customInstructions?: string,
+			) => Promise<void>;
+
+			await handleCompactCommand.call(fakeThis);
+
+			expect(fakeThis.showWarning).toHaveBeenCalledWith(expect.stringContaining("Nothing to compact"));
+			expect(harness.faux.state.callCount).toBe(0);
+			expect(harness.sessionManager.getEntries().some((entry) => entry.type === "compaction")).toBe(false);
+		} finally {
+			harness.cleanup();
+		}
+	});
+
 	test("rebuilds chat and appends a synthetic compaction summary at the bottom", async () => {
 		const fakeThis = {
 			isInitialized: true,

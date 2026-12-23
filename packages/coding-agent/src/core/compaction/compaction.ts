@@ -671,6 +671,13 @@ export function prepareCompaction(
 	};
 }
 
+/** True when compacting would summarize no message and has no new instruction for the old summary. */
+export function hasNothingToSummarize(preparation: CompactionPreparation, customInstructions?: string): boolean {
+	const { messagesToSummarize, turnPrefixMessages, previousSummary } = preparation;
+	if (messagesToSummarize.length + turnPrefixMessages.length > 0) return false;
+	return previousSummary === undefined || !customInstructions;
+}
+
 // ============================================================================
 // Main compaction function
 // ============================================================================
@@ -805,6 +812,9 @@ async function compactWithModel(
 		]);
 		// Merge into single summary
 		summary = `${historyResult}\n\n---\n\n**Turn Context (split turn):**\n\n${turnPrefixResult}`;
+	} else if (previousSummary !== undefined && hasNothingToSummarize(preparation, customInstructions)) {
+		// Rewriting the old summary with nothing new to read could only drop detail.
+		summary = carriedSummaryBody(previousSummary, fileOps);
 	} else {
 		// Just generate history summary
 		summary = await generateSummary(

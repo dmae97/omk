@@ -81,6 +81,8 @@ Right after a compaction there is no provider usage yet, so the pre-prompt check
 
 You can also trigger manually with `/compact [instructions]`, where optional instructions focus the summary. If an external prompt is active or in preflight, manual compaction requests cancellation and waits for that prompt's producer to restore its stream/auth budget wrappers before starting its own summary. The wait is bound to that producer, not a later prompt. Waiting for the inner agent alone is insufficient: its outer prompt can still own a wrapper that is about to close. Compaction reserves admission before yielding so a new prompt or competing compaction cannot enter that handoff.
 
+In the terminal UI, `/compact` reports that there is nothing to compact when the whole session is recent enough to keep, unless an extension handles `session_before_compact` or you give new instructions for an existing summary. A repeated compaction with nothing new to summarize keeps the earlier summary without a model call.
+
 A compaction invoked inside the current prompt's preflight shares that budget rather than cancelling itself. Reentrant compaction from the same prompt's actively running agent/tool is rejected instead of waiting on itself. Abort-driven terminal events, including tool results, persist before the transcript is captured.
 
 ### Overflow Recovery

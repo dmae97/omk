@@ -36,6 +36,7 @@
 - Output that never reaches the model, such as `!!` commands and screen-only reports, counts as zero tokens. Two large `!!` outputs used to push the whole conversation out of the part that compaction keeps.
 - Token estimates count Korean, Japanese and Chinese characters as one token each instead of a quarter. A Korean session set to keep 20k tokens kept about 65k.
 - A session no longer compacts again on every prompt after a compaction in a small context window.
+- `/compact` in a session with nothing to summarize says so instead of paying for a summary, and compacting again right away keeps the last summary without calling a model.
 
 ### Removed
 

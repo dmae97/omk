@@ -88,6 +88,7 @@ import {
 import { type AgentSession, type AgentSessionEvent, parseSkillBlock } from "../../core/agent-session.ts";
 import { type AgentSessionRuntime, SessionImportFileNotFoundError } from "../../core/agent-session-runtime.ts";
 import { type BangInvocation, parseBangInvocation } from "../../core/bang-skill-invocation.ts";
+import { manualCompactionRefusal } from "../../core/compaction/manual-compaction-refusal.ts";
 import {
 	CompletionSoundService,
 	resolveCompletionSoundSettings,
@@ -6447,11 +6448,9 @@ export class InteractiveMode {
 	}
 
 	private async handleCompactCommand(customInstructions?: string): Promise<void> {
-		const entries = this.sessionManager.getEntries();
-		const messageCount = entries.filter((e) => e.type === "message").length;
-
-		if (messageCount < 2) {
-			this.showWarning("Nothing to compact (no messages yet)");
+		const refusal = manualCompactionRefusal(this.session, customInstructions);
+		if (refusal) {
+			this.showWarning(refusal);
 			return;
 		}
 
