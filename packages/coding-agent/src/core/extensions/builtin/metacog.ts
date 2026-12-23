@@ -1,6 +1,6 @@
 import { isAbortedToolResult } from "../../tool-result-disposition.ts";
+import { runMetacogAudit } from "../metacog-audit.ts";
 import type { ExtensionAPI, ExtensionContext, ExtensionFactory } from "../types.ts";
-import { runMetacogAudit } from "./metacog-audit.ts";
 
 export type MetacogPhase = "planning" | "monitoring" | "evaluating" | "reflecting";
 

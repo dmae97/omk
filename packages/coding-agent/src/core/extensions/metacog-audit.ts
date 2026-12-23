@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import type { ExtensionContext } from "../types.ts";
+import type { ExtensionContext } from "./types.ts";
 
 const execFileAsync = promisify(execFile);
 
