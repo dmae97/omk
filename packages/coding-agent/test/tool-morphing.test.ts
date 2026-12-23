@@ -113,6 +113,22 @@ describe("tool morphing adapter", () => {
 		);
 	});
 
+	it("keeps the line endings it does not replace and refuses a file that is not UTF-8", async () => {
+		const dir = makeDir();
+		const tool = createMorphedEditToolDefinition(dir, "claude-glm-kimi");
+		const replace = (old_string: string, new_string: string) =>
+			tool.execute("tc-eol", { path: "f.txt", old_string, new_string }, undefined, undefined, {} as never);
+
+		writeFileSync(join(dir, "f.txt"), "a\r\nb\nc = 'p\rq'\n");
+		await replace("b", "B\nB2");
+		expect(readFileSync(join(dir, "f.txt"), "utf8")).toBe("a\r\nB\nB2\nc = 'p\rq'\n");
+
+		const legacy = Buffer.from([0x62, 0x20, 0xc7, 0xd1, 0x0a]);
+		writeFileSync(join(dir, "f.txt"), legacy);
+		await expect(replace("b", "B")).rejects.toThrow(/not UTF-8/);
+		expect(readFileSync(join(dir, "f.txt")).equals(legacy)).toBe(true);
+	});
+
 	it("translates CanonicalPatchIR cleanly across all three dialects", () => {
 		const ir = parseStrReplaceCall({ path: "src/x.ts", old_string: "a()", new_string: "b()", start_line: 4 });
 		const v4a = renderCanonicalPatchToDialect(ir, "v4a-apply-patch");

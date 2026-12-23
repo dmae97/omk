@@ -3,7 +3,8 @@ import { dirname } from "node:path";
 import { type CanonicalPatchIR, canonicalPatchTouchedHunks, type ModelMorphFamily } from "omk-protocol";
 import { Type } from "typebox";
 import type { ToolDefinition } from "../extensions/types.ts";
-import { detectLineEnding, normalizeToLF, restoreLineEndings, stripBom } from "../tools/edit-diff.ts";
+import { normalizeToLF, stripBom } from "../tools/edit-diff.ts";
+import { decodeForEdit, replaceInOriginal, replacementBetween } from "../tools/edit-original.ts";
 import { withFileMutationQueue } from "../tools/file-mutation-queue.ts";
 import { resolveToCwd } from "../tools/path-utils.ts";
 import { assertWorkspaceWrite } from "../tools/workspace-write-guard.ts";
@@ -96,15 +97,14 @@ export async function applyCanonicalPatchIR(
 					if (!touchedPaths.includes(op.toPath)) touchedPaths.push(op.toPath);
 					stages.push("rename");
 				} else {
-					const raw = await readFile(absolutePath, "utf8");
-					const { bom, text } = stripBom(raw);
-					const ending = detectLineEnding(text);
+					const { bom, text } = stripBom(decodeForEdit(await readFile(absolutePath), op.path));
 					const normalized = normalizeToLF(text);
 					const applied = applyCanonicalReplaceToText(normalized, op.oldText, op.newText, {
 						anchorLine: op.anchorLine,
 						fuzzyIndent: op.fuzzyIndent,
 					});
-					await writeFile(absolutePath, bom + restoreLineEndings(applied.nextContent, ending), "utf8");
+					const replacement = replacementBetween(normalized, applied.nextContent);
+					await writeFile(absolutePath, bom + replaceInOriginal(text, [replacement]), "utf8");
 					stages.push(applied.stage);
 				}
 			});
