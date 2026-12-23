@@ -216,6 +216,16 @@ describe("OMK_TIERED_COMPACTION on outbound requests", () => {
 		for (const index of [0, 1]) expect(resultText(last, `call-${index}`)).toBe(steps[index].text);
 	});
 
+	it("weighs Korean text as the token estimate does, a token a character", () => {
+		const foldedAt = (text: string): number =>
+			send(requestsOf([{ tool: "read", args: { path: "notes.md" }, text }, ...editLoop(20)]))
+				.slice(1)
+				.findIndex((messages) => resultText(messages, "call-0") !== text);
+
+		expect(foldedAt("가".repeat(1_000))).toBeGreaterThan(0);
+		expect(foldedAt("가".repeat(1_000))).toBe(foldedAt("x".repeat(4_000)));
+	});
+
 	it("names the log of a folded command that has one", () => {
 		const log = "/tmp/omk-bash-0123456789abcdef.log";
 		const steps: Step[] = [

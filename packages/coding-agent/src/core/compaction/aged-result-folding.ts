@@ -1,4 +1,4 @@
-import type { AgentMessage } from "omk-agent-core";
+import { type AgentMessage, tokenEstimateLength } from "omk-agent-core";
 import type { Api, Model, ToolResultMessage } from "omk-ai";
 import { HARNESS_PARETO_DEFAULTS } from "../harness-loop/defaults.ts";
 import { LONG_CACHE_TTL_MS, SHORT_CACHE_TTL_MS } from "../next-suggestion.ts";
@@ -156,5 +156,9 @@ function withoutInstructions(aged: readonly AgedResult[], messages: readonly Age
 }
 
 function textTokens(message: ToolResultMessage): number {
-	return message.content.reduce((sum, block) => sum + (block.type === "text" ? block.text.length / 4 : 0), 0);
+	const length = message.content.reduce(
+		(sum, block) => sum + (block.type === "text" ? tokenEstimateLength(block.text) : 0),
+		0,
+	);
+	return length / 4;
 }
