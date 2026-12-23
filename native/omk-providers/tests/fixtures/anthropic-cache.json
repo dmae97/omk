@@ -4,7 +4,7 @@
     "scripts/fixtures/anthropic-cache-recorder.ts": "b37fcb4b1eaa3926939db0cbaf5055106e42acf93f9f68fdb879e81291ceb589",
     "scripts/fixtures/anthropic-provider-cases.ts": "c73097643a997be405d583bbdeb09e4fc7d9dc0bfa037f59f5965949c23d638f",
     "packages/ai/src/providers/anthropic.ts": "582bd2153f164fb431f56d429d322878e4c583e1615f55303ac6bb965a7b784f",
-    "packages/ai/src/providers/anthropic-compat.ts": "c74ab6455c67d8066c9fe59610cf7343e0dd82c05ea8dfcc682ef08aad23dd00",
+    "packages/ai/src/providers/anthropic-compat.ts": "1fd62f96b888f9d07a623d63b7c4cad76164b009e3a81ed294cc0cb8fec6a20e",
     "packages/ai/src/providers/prompt-cache.ts": "d91900005c5a146e33b3276d02100a0da3dfe57f718301fc77c12cad23e8329d",
     "packages/ai/src/providers/tool-schema.ts": "213251fdbadfa75a83846d78a31c4f306831bca453f828d9f34b780fd472cc92",
     "packages/ai/src/providers/transform-messages.ts": "f60d2e3c7db909eb9d80d6b670bf0d7fed8aa318aac026d06f4f8a625f9a5610",
