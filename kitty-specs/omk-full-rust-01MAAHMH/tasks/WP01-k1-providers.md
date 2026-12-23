@@ -41,7 +41,7 @@ Rust 공급자 계층을 끝내 모든 공급자 요청과 스트림을 Rust가 
 - [x] T001: 열린 PR을 순서대로 합친다: #634 타임아웃, #633 `omk-ai` 스트림 클라이언트, #635 Google 요청, #636 Google·Chat Completions 스트림과 공통 접근.
 - [x] T002: 재시도 규칙용 Node oracle 녹화기를 만들고 Rust 구현을 fixture에 맞춘다.
 - [x] T003: 비용 계산을 Node 결과와 fixture로 맞춘다.
-- [ ] T004: 공급자 바이너리 라우트를 연결한다.
+- [x] T004: 공급자 바이너리 라우트를 연결한다.
 - [ ] T005: Vertex project/location/ADC 인증을 추가한다(실제 자격 증명 시험은 선택).
 - [ ] T006: 인증 저장소와 카탈로그 로딩이 Rust 쪽에 다 있는지 기능 표와 대조한다.
 
@@ -69,3 +69,4 @@ Rust 공급자 계층을 끝내 모든 공급자 요청과 스트림을 Rust가 
 - 2026-12-21: 1jehuang/jcode(MIT, 8bbcecc41f737e137d658e95a40678bb45be529e) 선별 이식 계획 반영
 - 2026-12-21: T002(`retry.rs`), T003(`cost.rs`), 독립 Node oracle fixture(`k1-retry.json`, `k1-cost.json`), 변이 RED/GREEN, `NOTICE`, `specs/120-rust-core/k1-retry-cost.md`, `specs/120-rust-core/k2-jcode-b1-prereview.md` 완료(무의존성 추가). PR #634 `--ignored` 35s 테스트(`28791af3b5`) 로컬 통과(35.02s). T001은 PR #634/#633/#635/#636 소유자 리뷰 항목 해소 전 미병합 유지.
 - 2026-12-23: T001 완료. PR #636(`1fa5f7fe3d` -> #635), PR #634(`76900f57d1` -> `main`), PR #633(`98a494ca6e` -> `main`), 후속 `omk-ai` Debug 마스킹 PR #640(`5fe0599324` -> `main`), 리뷰 보강 커밋 `68f9071917`을 포함한 PR #635(`6d3cc68bf5` -> `main`) 병합 완료(모두 GitHub CI 6/6 SUCCESS).
+- 2026-12-23: T004 완료. `native/omk-providers/src/bin/provider.rs` `stream` 명령을 카탈로그 `api` 기준으로 `anthropic-messages`, `google-generative-ai`, `openai-completions`에 연결하고 그 외 API(`google-vertex`, `openai-responses` 등)는 `UnsupportedProvider`로 거부. `tests/dispatch_stream.rs`에 Google/Chat Completions EOF 전 flush 및 미지원 API 거부 루프백 CLI 테스트 3건 추가, 변이 RED/GREEN 통과.
