@@ -10,19 +10,21 @@ const MAX_REQUIREMENT_CHARS = 220;
 // Up to this length a numeric sentence is kept whole; longer ones are cut at the last clause boundary (review m4).
 const MAX_NUMERIC_REQUIREMENT_CHARS = 1000;
 
+// Every prompt runs through these, pastes included, so a scan starts only where a token or a number starts.
 // A bound word right before a number: "at least 0.62", "between 15 and 45", "no more than 150MB", "at least a 75%".
 // The number must follow the word; a digit elsewhere (a path, a version) does not make a limit (review M1).
 const BOUND_BEFORE_NUMBER =
 	/\b(?:at least|at most|no (?:more|less|fewer) than|(?:less|more|fewer|greater|smaller|larger|higher|lower) than|between|within|minimum|maximum|exactly|up to|under|below|above|exceeds?)\s+(?:(?:a|an|of|the)\s+)?(?:[\w.]+\s*[=:]\s*)?[`'"]?[-−$£€]?\d/i;
 // "5 or more", "33% or better", "60% of the original time or less".
-const NUMBER_BEFORE_BOUND = /\d[\d.,]*\s*%?(?:\s+[a-z]+){0,5}\s+or (?:more|less|fewer|better|higher|lower)\b/i;
+const NUMBER_BEFORE_BOUND =
+	/(?<![\d.,])[.,]*\d[\d.,]*(?:\s*%)?(?:\s+[a-z]+){0,5}\s+or (?:more|less|fewer|better|higher|lower)\b/i;
 // Paths, file names and version strings carry digits that are not limits.
 const NOT_A_LIMIT =
-	/(?:\S*\/\S*|\S+\.(?:json|csv|txt|py|md|bin|pt|so|c|js|ts|sh|toml|ya?ml|out|log|scm|png|ppm|html|red|img)\b|\bv?\d+(?:\.\d+){2,}\b|\bv\d+(?:\.\d+)*\b|\b(?:python|node|ruby|go|java|gcc|version)\s+\d+(?:\.\d+)+)/gi;
+	/(?:(?<!\S)\S*\/\S*|(?<!\S)\S+\.(?:json|csv|txt|py|md|bin|pt|so|c|js|ts|sh|toml|ya?ml|out|log|scm|png|ppm|html|red|img)\b|\bv?\d+(?:\.\d+){2,}\b|\bv\d+(?:\.\d+)*\b|\b(?:python|node|ruby|go|java|gcc|version)\s+\d+(?:\.\d+)+(?:\/\S*)?)/gi;
 const COMPARATOR = /(?:[<>]=?|[≤≥])\s*-?\d/;
 // A number with a unit or percentage, counted only when the sentence also says it is required.
 const UNIT_NUMBER =
-	/\d(?:[\d.,]*)\s*(?:%|percent\b|[kmg]i?b\b|bytes?\b|ms\b|seconds?\b|minutes?\b|nt\b|bp\b|lines?\b|chars?\b|characters?\b)/i;
+	/(?<![\d.,])[.,]*\d[\d.,]*\s*(?:%|percent\b|[kmg]i?b\b|bytes?\b|ms\b|seconds?\b|minutes?\b|nt\b|bp\b|lines?\b|chars?\b|characters?\b)/i;
 const REQUIRED = /\b(?:must|should|needs? to|required?|has to|have to|ensure|make sure)\b/i;
 // An absolute path with at least two segments, optionally in backticks or quotes.
 const ABSOLUTE_PATH = /(?:^|[\s`'"(])(\/(?:[\w.@+-]+\/)+[\w.@+-]*[\w@+-])/;

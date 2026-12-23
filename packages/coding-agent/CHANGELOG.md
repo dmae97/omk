@@ -23,6 +23,7 @@
 - A model switch during a run, such as a quota failover, keeps the rules that extensions added to the system prompt, including the finish discipline for destructive changes.
 - A turn that a message starts, such as a subagent report, keeps the skill choice of the first prompt. Before, the system prompt changed for that turn and changed back on the next one, and the provider billed the whole conversation again both times.
 - A tool that an extension activates twice is sent once.
+- A long one-line paste, such as minified JSON, base64 or numeric CSV, no longer freezes the screen for seconds before the request is sent.
 
 ### Removed
 

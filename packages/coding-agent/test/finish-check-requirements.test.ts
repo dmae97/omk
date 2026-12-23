@@ -157,6 +157,52 @@ describe("finish-check requirement extraction", () => {
 	});
 });
 
+// The input handler extracts requirements from every prompt before the request is sent, pastes included.
+describe("finish-check requirement extraction on long pastes", () => {
+	const PASTES: Record<string, (length: number) => string> = {
+		"digit run": (length) => `Sum: ${"7".repeat(length)}`,
+		"CSV line": (length) => `[${"1.5,".repeat(length / 4)}]`,
+		"minified JSON": (length) => `Parse {${'"id":12,"name":"item","price":1.5,'.repeat(length / 34)}"end":0}`,
+		"base64 blob": (length) => `Decode ${"QWJj1234".repeat(length / 8)}`,
+		"dotted token": (length) => `Look at ${"a.".repeat(length / 2)}`,
+		"spaces after a number": (length) => `The count is 1${" ".repeat(length)}x`,
+	};
+	const fastest = (prompt: string) => {
+		let best = Number.POSITIVE_INFINITY;
+		for (let run = 0; run < 5 && best > 0.01; run++) {
+			const started = performance.now();
+			extractRequirements(prompt);
+			best = Math.min(best, performance.now() - started);
+		}
+		return best;
+	};
+
+	it.each(Object.entries(PASTES))("grows linearly with a %s", (_name, paste) => {
+		// Four times the input: linear work costs about 4x, quadratic about 16x. The 10 ms absorbs timer noise.
+		const small = fastest(paste(5_000));
+		expect(fastest(paste(20_000))).toBeLessThan(small * 10 + 10);
+	});
+
+	it("still finds the limits written around a long paste", () => {
+		const prompt = `Summarize ${"A9bC/".repeat(2_000)}\n${"1.5,".repeat(2_000)}\nThe error must be at most 0.1.`;
+		expect(extractRequirements(prompt)).toEqual(["The error must be at most 0.1."]);
+	});
+
+	it.each([
+		"Return 1,000 or more rows.",
+		"Keep it 5 % or less.",
+		"Use .5 or better.",
+		"Model size 150MB must hold.",
+		"Latency must be 200   ms.",
+	])("reads the limit in %j", (sentence) => {
+		expect(isNumericRequirement(sentence)).toBe(true);
+	});
+
+	it("does not read a version written as a path as a limit", () => {
+		expect(isNumericRequirement("You must support python 3.9/3.10 and data/v2.json.")).toBe(false);
+	});
+});
+
 describe("finish-check checklist message and ledger", () => {
 	it("leaves the message unchanged without requirements", () => {
 		expect(buildFinishCheckMessage([])).toBe(FINISH_CHECK_MESSAGE);
