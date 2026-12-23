@@ -249,4 +249,45 @@ describe("Stall-Entropy evaluator and auto-escalation controller", () => {
 			expect(escalated.packet.packetText.split(`- ${signature}:`)).toHaveLength(2);
 		}
 	});
+
+	it("names the check without its wrappers and describes the stall it advises about", () => {
+		const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+		const sendMessage = vi.fn();
+		createAutoEscalationExtension({ env: { OMK_AUTO_ESCALATION: "1" } })({
+			on: (name: string, fn: (event: unknown, ctx: unknown) => unknown) => handlers.set(name, fn),
+			events: { emit: vi.fn() },
+			appendEntry: vi.fn(),
+			sendMessage,
+		} as never);
+		const command = `FOO="a b" timeout 60 pytest -k "x > 1" > out.log 2>&1`;
+		for (let i = 0; i < 2; i += 1) {
+			const content = [{ type: "text", text: "E assert 1 > 2" }];
+			handlers.get("tool_result")?.({ toolName: "bash", input: { command }, isError: true, content }, {});
+			handlers.get("turn_end")?.({}, {});
+		}
+		expect(sendMessage.mock.calls[0]?.[0]).toMatchObject({
+			content: expect.stringContaining('`pytest -k "x > 1"` has failed 2 times'),
+		});
+
+		const controller = new StallEscalationController({
+			workerModel: { provider: "zai", id: "glm-5.3-flash" },
+			escalationModel: { provider: "openai-codex", id: "gpt-5.3-codex" },
+			maxEscalatedTurns: 1,
+		});
+		const failing = (turnId: number, ...names: string[]) => ({
+			turnId,
+			providerFamily: "claude-glm-kimi" as const,
+			touchedHunks: [],
+			parseOrToolError: false,
+			checks: names.map((name) => ({ command: name, passed: false, output: `Error: ${name}` })),
+		});
+		for (let turnId = 1; turnId <= 3; turnId += 1) controller.recordTurn(failing(turnId, "npm test"));
+		controller.recordTurn(failing(4, "npm test", "tsc"));
+		const second = controller.recordTurn(failing(5, "npm test", "tsc"));
+		expect(second).toMatchObject({
+			kind: "escalate",
+			command: "tsc",
+			diagnostics: { stallCount: 2, verifySignature: normalizeVerifySignature("Error: tsc") },
+		});
+	});
 });

@@ -123,12 +123,12 @@ export class StallEscalationController {
 
 		const runs = "checks" in turn ? turn.checks : unnamedCheck(turn);
 		const seen = this.evidence.observe(turn, runs);
-		const worst = seen.failed[0];
-		const diagnose = (action: LoopAction, reason: string): StallDiagnostics => ({
+		// `check` is the stall a decision is about; otherwise the turn's most repeated failure.
+		const diagnose = (action: LoopAction, reason: string, check = seen.failed[0]): StallDiagnostics => ({
 			action,
 			reason,
-			stallCount: worst?.failures ?? 0,
-			verifySignature: worst?.signature ?? null,
+			stallCount: check?.failures ?? 0,
+			verifySignature: check?.signature ?? null,
 			editThrashIndex: seen.editThrashIndex,
 			parseFailStreak: seen.parseFailStreak,
 		});
@@ -153,7 +153,7 @@ export class StallEscalationController {
 				phase: "racing",
 				families: selectCrossFamilyPair(this.config.workerModel, this.config.escalationModel),
 				packet: this.compilePacket(runs, racing.command, context),
-				diagnostics: diagnose("SPAWN_WORKTREE_RACE", reason),
+				diagnostics: diagnose("SPAWN_WORKTREE_RACE", reason, racing),
 			};
 		}
 
@@ -174,7 +174,9 @@ export class StallEscalationController {
 			this.stance = WORKER;
 			return this.stay(diagnose("CONTINUE", "progressing"));
 		}
-		const { command, signature, reason, advisory } = advice;
+		const { check, reason, advisory } = advice;
+		const command = check?.command;
+		const signature = check?.signature ?? null;
 		this.stance = { phase: "escalated", command, signature, turnsLeft: this.maxEscalatedTurns };
 		this.escalationCount += 1;
 		return {
@@ -186,7 +188,7 @@ export class StallEscalationController {
 			advisory,
 			packet: this.compilePacket(runs, command, context),
 			remainingEscalatedTurns: this.maxEscalatedTurns,
-			diagnostics: diagnose("ESCALATE_HANDOFF", reason),
+			diagnostics: diagnose("ESCALATE_HANDOFF", reason, check),
 		};
 	}
 

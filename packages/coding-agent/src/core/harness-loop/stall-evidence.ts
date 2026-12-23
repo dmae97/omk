@@ -31,8 +31,7 @@ export interface StallAdvice {
 	/** What to tell the model. */
 	readonly advisory: string;
 	/** The check that is stuck; undefined for repeated edits and rejected edits. */
-	readonly command?: string;
-	readonly signature: string | null;
+	readonly check?: CheckStall;
 }
 
 type StallTurn = Pick<TurnTelemetry, "touchedHunks" | "parseOrToolError">;
@@ -88,20 +87,20 @@ export class StallEvidence {
 			const reason = `verify_stall_count=${check.failures} >= ${verifyStallEscalateK}`;
 			const subject = check.command ? `\`${check.command}\`` : "The same check";
 			const advisory = `Stall detected: ${subject} has failed ${check.failures} times with the same error. Do not rerun it unchanged: state the cause you assume, make one change that tests it, then run the check again.`;
-			return { reason, advisory, command: check.command, signature: check.signature };
+			return { reason, advisory, check };
 		}
 		if (!this.thrashAdvised && turn.touchedHunks.length > 0 && seen.editThrashIndex >= editThrashThreshold) {
 			this.thrashAdvised = true;
 			const reason = `edit_thrash_index=${seen.editThrashIndex} >= ${editThrashThreshold}`;
 			const advisory =
 				"Stall detected: the same edits keep being attempted. Read the file and the latest failure again and change approach before the next edit.";
-			return { reason, advisory, signature: null };
+			return { reason, advisory };
 		}
 		if (!this.parseAdvised && seen.parseFailStreak >= parseFailStreakK) {
 			this.parseAdvised = true;
 			const reason = `parse_fail_streak=${seen.parseFailStreak} >= ${parseFailStreakK}`;
 			const advisory = `Stall detected: ${seen.parseFailStreak} edits in a row were rejected. Read the target file and copy its current text exactly before editing again.`;
-			return { reason, advisory, signature: null };
+			return { reason, advisory };
 		}
 		return undefined;
 	}

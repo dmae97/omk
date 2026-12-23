@@ -11,17 +11,20 @@ export interface CheckRun {
 }
 
 const MAX_COMMAND_CHARS = 200;
-const REDIRECTION_RE = /(^|\s)(?:\d?>>?|&>>?)\s*(?:&\d|[^\s"'<>]+)/g;
-const WRAPPER_RE = /^(?:[A-Za-z_]\w*=\S*\s+|timeout\s+(?:-\S+\s+)*[\d.]+[smhd]?\s+)+/;
+/** Trailing redirections only, so a `>` inside a quoted argument stays. */
+const REDIRECTION_RE = /(?:\s+(?:\d?>>?|&>>?)\s*(?:&\d|"[^"]*"|'[^']*'|[^\s"'<>]+))+$/;
+const WRAPPER_RE = /^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)\s+|timeout\s+(?:-\S+\s+)*[\d.]+[smhd]?\s+)+/;
+const QUOTED_RE = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
 /** `test -f x` and `[ -d y ]` probe the file system; they verify nothing. */
 const PREDICATE_RE = /^(?:test(?=\s|$)|\[)/;
 
 function bareStage(stage: string): string {
-	return stage.replace(REDIRECTION_RE, "$1").replace(WRAPPER_RE, "").replace(/\s+/g, " ").trim();
+	return stage.replace(REDIRECTION_RE, "").replace(WRAPPER_RE, "").replace(/\s+/g, " ").trim();
 }
 
 function isCheck(command: string): boolean {
-	const { phase } = classifyCommand(command);
+	// The classifier takes a quoted `>` for a redirection, turning `pytest -k "x > 1"` into an edit.
+	const { phase } = classifyCommand(command.replace(QUOTED_RE, (quoted) => quoted.replaceAll(">", "_")));
 	return (phase === "verify" || phase === "build") && !PREDICATE_RE.test(command);
 }
 
