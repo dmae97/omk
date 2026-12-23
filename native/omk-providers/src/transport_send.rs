@@ -3,10 +3,11 @@ use std::{
     fmt,
     future::{Future, poll_fn},
     task::Poll,
+    time::Duration,
 };
 use tokio::{
     sync::watch,
-    time::{Instant, timeout_at},
+    time::{Instant, timeout, timeout_at},
 };
 
 /// Irreversible cancellation shared by a request owner and its caller.
@@ -36,6 +37,8 @@ pub enum Error {
     InvalidRequest,
     Cancelled,
     Deadline,
+    /// No bytes arrived within the transport's idle timeout.
+    Idle,
     Network,
     ResponseTooLarge,
     Sink,
@@ -46,6 +49,7 @@ impl fmt::Display for Error {
             Self::InvalidRequest => "invalid HTTP request",
             Self::Cancelled => "HTTP request cancelled",
             Self::Deadline => "HTTP request deadline exceeded",
+            Self::Idle => "HTTP stream idle timeout exceeded",
             Self::Network => "HTTP connection or body failed",
             Self::ResponseTooLarge => "HTTP response byte limit exceeded",
             Self::Sink => "HTTP response consumer failed",
@@ -65,10 +69,37 @@ pub struct Response {
 }
 
 /// Explicit single-attempt transport. It neither resolves auth nor owns provider retry policy.
-pub struct Transport(Client);
+/// The only time bounds are the caller's absolute `Limits::deadline` and, when configured, an
+/// idle timeout on silence; a long local prefill or a silent reasoning phase is not cut early.
+pub struct Transport {
+    client: Client,
+    idle: Option<Duration>,
+}
 impl Transport {
     pub fn new() -> Result<Self, String> {
-        super::transport::build_client().map(Self)
+        Ok(Self {
+            client: super::transport::build_client()?,
+            idle: None,
+        })
+    }
+
+    /// Fail with `Error::Idle` when no bytes arrive for `idle`, while waiting for response
+    /// headers or between body chunks. Any bytes, including SSE comments, re-arm it.
+    pub fn with_idle_timeout(idle: Duration) -> Result<Self, String> {
+        if idle.is_zero() {
+            return Err("idle timeout must be positive; use Transport::new for none".into());
+        }
+        Ok(Self {
+            client: super::transport::build_client()?,
+            idle: Some(idle),
+        })
+    }
+
+    async fn within_idle<T>(&self, step: impl Future<Output = T>) -> Result<T, Error> {
+        match self.idle {
+            None => Ok(step.await),
+            Some(idle) => timeout(idle, step).await.map_err(|_| Error::Idle),
+        }
     }
 
     /// Streams bytes synchronously to the consumer without collecting the response.
@@ -109,20 +140,23 @@ impl Transport {
             return Err(Error::InvalidRequest);
         }
         let request = self
-            .0
+            .client
             .post(url)
             .headers(headers)
             .body(body)
             .build()
             .map_err(|_| Error::InvalidRequest)?;
         let operation = async {
-            let mut response = self.0.execute(request).await.map_err(|e| {
-                if e.is_timeout() {
-                    Error::Deadline
-                } else {
-                    Error::Network
-                }
-            })?;
+            let mut response = self
+                .within_idle(self.client.execute(request))
+                .await?
+                .map_err(|e| {
+                    if e.is_timeout() {
+                        Error::Deadline
+                    } else {
+                        Error::Network
+                    }
+                })?;
             let metadata = Response {
                 status: response.status().as_u16(),
                 headers: response.headers().clone(),
@@ -134,7 +168,7 @@ impl Transport {
                 return Err(Error::ResponseTooLarge);
             }
             let mut total = 0usize;
-            while let Some(chunk) = response.chunk().await.map_err(|e| {
+            while let Some(chunk) = self.within_idle(response.chunk()).await?.map_err(|e| {
                 if e.is_timeout() {
                     Error::Deadline
                 } else {

@@ -1,0 +1,688 @@
+{
+  "schema": "omk.k1-retry.v1",
+  "delayCases": [
+    {
+      "id": "ms-int",
+      "headers": [
+        [
+          "retry-after-ms",
+          "250"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "rate limit",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 250,
+      "error": null
+    },
+    {
+      "id": "ms-decimal",
+      "headers": [
+        [
+          "Retry-After-Ms",
+          "12.5"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "rate limit",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 12.5,
+      "error": null
+    },
+    {
+      "id": "ms-zero",
+      "headers": [
+        [
+          "retry-after-ms",
+          "0"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "rate limit",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 0,
+      "error": null
+    },
+    {
+      "id": "ms-whitespace",
+      "headers": [
+        [
+          "retry-after-ms",
+          " 450 "
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "rate limit",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 450,
+      "error": null
+    },
+    {
+      "id": "ms-invalid-neg",
+      "headers": [
+        [
+          "retry-after-ms",
+          "-5"
+        ]
+      ],
+      "retryIndex": 1,
+      "errorMessage": "err",
+      "randomValue": 0.5,
+      "nowMs": 1797811200000,
+      "okMs": 875,
+      "error": null
+    },
+    {
+      "id": "ms-invalid-text",
+      "headers": [
+        [
+          "retry-after-ms",
+          "abc"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "err",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 500,
+      "error": null
+    },
+    {
+      "id": "ms-invalid-suffix",
+      "headers": [
+        [
+          "retry-after-ms",
+          "10ms"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "err",
+      "randomValue": 0.5,
+      "nowMs": 1797811200000,
+      "okMs": 437.5,
+      "error": null
+    },
+    {
+      "id": "sec-int",
+      "headers": [
+        [
+          "retry-after",
+          "2"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "err",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 2000,
+      "error": null
+    },
+    {
+      "id": "sec-decimal",
+      "headers": [
+        [
+          "Retry-After",
+          "0.5"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "err",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 500,
+      "error": null
+    },
+    {
+      "id": "sec-zero",
+      "headers": [
+        [
+          "retry-after",
+          "0"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "err",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 0,
+      "error": null
+    },
+    {
+      "id": "sec-precedence",
+      "headers": [
+        [
+          "retry-after-ms",
+          "120"
+        ],
+        [
+          "retry-after",
+          "9"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "err",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 120,
+      "error": null
+    },
+    {
+      "id": "sec-cap-err",
+      "headers": [
+        [
+          "retry-after",
+          "120"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "Too Many Requests",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": null,
+      "error": "Server requested 120s retry delay (max: 60s). Too Many Requests"
+    },
+    {
+      "id": "sec-cap-disabled",
+      "headers": [
+        [
+          "retry-after",
+          "120"
+        ]
+      ],
+      "retryIndex": 0,
+      "maxRetryDelayMs": 0,
+      "errorMessage": "Too Many Requests",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 120000,
+      "error": null
+    },
+    {
+      "id": "sec-custom-cap-err",
+      "headers": [
+        [
+          "retry-after",
+          "15"
+        ]
+      ],
+      "retryIndex": 0,
+      "maxRetryDelayMs": 10000,
+      "errorMessage": "429",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": null,
+      "error": "Server requested 15s retry delay (max: 10s). 429"
+    },
+    {
+      "id": "sec-exact-cap",
+      "headers": [
+        [
+          "retry-after",
+          "60"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "429",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 60000,
+      "error": null
+    },
+    {
+      "id": "date-imf-future",
+      "headers": [
+        [
+          "retry-after",
+          "Mon, 21 Dec 2026 00:00:12 GMT"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "429",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 12000,
+      "error": null
+    },
+    {
+      "id": "date-imf-past",
+      "headers": [
+        [
+          "retry-after",
+          "Sun, 20 Dec 2026 23:59:50 GMT"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "429",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 0,
+      "error": null
+    },
+    {
+      "id": "date-imf-over-cap",
+      "headers": [
+        [
+          "retry-after",
+          "Mon, 21 Dec 2026 00:01:30 GMT"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "slow down",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": null,
+      "error": "Server requested 90s retry delay (max: 60s). slow down"
+    },
+    {
+      "id": "date-rfc850-future",
+      "headers": [
+        [
+          "retry-after",
+          "Monday, 21-Dec-26 00:00:05 GMT"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "429",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 5000,
+      "error": null
+    },
+    {
+      "id": "date-asctime-future",
+      "headers": [
+        [
+          "retry-after",
+          "Mon Dec 21 00:00:07 2026"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "429",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 7000,
+      "error": null
+    },
+    {
+      "id": "date-malformed-num-suffix",
+      "headers": [
+        [
+          "retry-after",
+          "123abc"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "err",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 500,
+      "error": null
+    },
+    {
+      "id": "date-malformed-negative",
+      "headers": [
+        [
+          "retry-after",
+          "-10"
+        ]
+      ],
+      "retryIndex": 0,
+      "errorMessage": "err",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 500,
+      "error": null
+    },
+    {
+      "id": "jitter-0-0",
+      "headers": [],
+      "retryIndex": 0,
+      "errorMessage": "err",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 500,
+      "error": null
+    },
+    {
+      "id": "jitter-1-0.5",
+      "headers": [],
+      "retryIndex": 1,
+      "errorMessage": "err",
+      "randomValue": 0.5,
+      "nowMs": 1797811200000,
+      "okMs": 875,
+      "error": null
+    },
+    {
+      "id": "jitter-2-0.99",
+      "headers": [],
+      "retryIndex": 2,
+      "errorMessage": "err",
+      "randomValue": 0.99,
+      "nowMs": 1797811200000,
+      "okMs": 1505,
+      "error": null
+    },
+    {
+      "id": "jitter-4-0",
+      "headers": [],
+      "retryIndex": 4,
+      "errorMessage": "err",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": 8000,
+      "error": null
+    },
+    {
+      "id": "jitter-5-0.5",
+      "headers": [],
+      "retryIndex": 5,
+      "errorMessage": "err",
+      "randomValue": 0.5,
+      "nowMs": 1797811200000,
+      "okMs": 7000,
+      "error": null
+    },
+    {
+      "id": "jitter-10-0.25",
+      "headers": [],
+      "retryIndex": 10,
+      "errorMessage": "err",
+      "randomValue": 0.25,
+      "nowMs": 1797811200000,
+      "okMs": 7500,
+      "error": null
+    },
+    {
+      "id": "invalid-retry-index",
+      "headers": [],
+      "retryIndex": -1,
+      "errorMessage": "err",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": null,
+      "error": "Invalid retryIndex"
+    },
+    {
+      "id": "invalid-random-one",
+      "headers": [],
+      "retryIndex": 0,
+      "errorMessage": "err",
+      "randomValue": 1,
+      "nowMs": 1797811200000,
+      "okMs": null,
+      "error": "Invalid jitter draw"
+    },
+    {
+      "id": "invalid-cap-negative",
+      "headers": [],
+      "retryIndex": 0,
+      "maxRetryDelayMs": -1,
+      "errorMessage": "err",
+      "randomValue": 0,
+      "nowMs": 1797811200000,
+      "okMs": null,
+      "error": "maxRetryDelayMs must be finite and non-negative; zero disables the server-delay cap"
+    }
+  ],
+  "backoffCases": [
+    {
+      "id": "default-1",
+      "baseDelayMs": 2000,
+      "attempt": 1,
+      "delayMs": 2000
+    },
+    {
+      "id": "default-2",
+      "baseDelayMs": 2000,
+      "attempt": 2,
+      "delayMs": 4000
+    },
+    {
+      "id": "default-5",
+      "baseDelayMs": 2000,
+      "attempt": 5,
+      "delayMs": 32000
+    },
+    {
+      "id": "zero-base",
+      "baseDelayMs": 0,
+      "attempt": 3,
+      "delayMs": 0
+    },
+    {
+      "id": "neg-base",
+      "baseDelayMs": -100,
+      "attempt": 2,
+      "delayMs": 4000
+    },
+    {
+      "id": "nan-base",
+      "baseDelayMs": "NaN",
+      "attempt": 2,
+      "delayMs": 4000
+    },
+    {
+      "id": "inf-base",
+      "baseDelayMs": "Infinity",
+      "attempt": 1,
+      "delayMs": 2147483647
+    },
+    {
+      "id": "neg-inf-base",
+      "baseDelayMs": "-Infinity",
+      "attempt": 1,
+      "delayMs": 2000
+    },
+    {
+      "id": "nan-attempt",
+      "baseDelayMs": 1000,
+      "attempt": "NaN",
+      "delayMs": 2147483647
+    },
+    {
+      "id": "overflow-clamp",
+      "baseDelayMs": 2000,
+      "attempt": 40,
+      "delayMs": 2147483647
+    }
+  ],
+  "assistantErrorCases": [
+    {
+      "id": "stop-ok",
+      "stopReason": "stop",
+      "errorMessage": "overloaded",
+      "retryable": false
+    },
+    {
+      "id": "aborted",
+      "stopReason": "aborted",
+      "errorMessage": "HTTP 429",
+      "retryable": false
+    },
+    {
+      "id": "empty-msg",
+      "stopReason": "error",
+      "errorMessage": "",
+      "retryable": false
+    },
+    {
+      "id": "missing-msg",
+      "stopReason": "error",
+      "errorMessage": null,
+      "retryable": false
+    },
+    {
+      "id": "pat-overloaded",
+      "stopReason": "error",
+      "errorMessage": "server overloaded right now",
+      "retryable": true
+    },
+    {
+      "id": "pat-rate-limit",
+      "stopReason": "error",
+      "errorMessage": "rate_limit hit",
+      "retryable": true
+    },
+    {
+      "id": "pat-too-many",
+      "stopReason": "error",
+      "errorMessage": "Too Many Requests",
+      "retryable": true
+    },
+    {
+      "id": "pat-provider-returned",
+      "stopReason": "error",
+      "errorMessage": "Provider returned an error",
+      "retryable": true
+    },
+    {
+      "id": "pat-socket-hang-up",
+      "stopReason": "error",
+      "errorMessage": "socket hang up",
+      "retryable": true
+    },
+    {
+      "id": "pat-message-stop",
+      "stopReason": "error",
+      "errorMessage": "Anthropic stream ended before message_stop",
+      "retryable": true
+    },
+    {
+      "id": "pat-h2-no-resp",
+      "stopReason": "error",
+      "errorMessage": "http2 request did not get a response",
+      "retryable": true
+    },
+    {
+      "id": "pat-retry-delay",
+      "stopReason": "error",
+      "errorMessage": "Server requested 120s retry delay",
+      "retryable": true
+    },
+    {
+      "id": "pat-resource-exhausted",
+      "stopReason": "error",
+      "errorMessage": "ResourceExhausted",
+      "retryable": true
+    },
+    {
+      "id": "pat-upstream-connect",
+      "stopReason": "error",
+      "errorMessage": "upstream connect failed",
+      "retryable": true
+    },
+    {
+      "id": "code-http-429",
+      "stopReason": "error",
+      "errorMessage": "HTTP 429",
+      "retryable": true
+    },
+    {
+      "id": "code-status-503",
+      "stopReason": "error",
+      "errorMessage": "status code: 503",
+      "retryable": true
+    },
+    {
+      "id": "code-520-body",
+      "stopReason": "error",
+      "errorMessage": "520 status code (no body)",
+      "retryable": true
+    },
+    {
+      "id": "code-502-gw",
+      "stopReason": "error",
+      "errorMessage": "502 Bad Gateway",
+      "retryable": true
+    },
+    {
+      "id": "code-error-524",
+      "stopReason": "error",
+      "errorMessage": "error 524",
+      "retryable": true
+    },
+    {
+      "id": "bare-500",
+      "stopReason": "error",
+      "errorMessage": "saved 500 records",
+      "retryable": false
+    },
+    {
+      "id": "bare-5000",
+      "stopReason": "error",
+      "errorMessage": "maximum is 5000 characters",
+      "retryable": false
+    },
+    {
+      "id": "code-400",
+      "stopReason": "error",
+      "errorMessage": "HTTP 400 Bad Request",
+      "retryable": false
+    },
+    {
+      "id": "code-401",
+      "stopReason": "error",
+      "errorMessage": "401 Unauthorized",
+      "retryable": false
+    },
+    {
+      "id": "block-insufficient-quota",
+      "stopReason": "error",
+      "errorMessage": "HTTP 429 insufficient_quota",
+      "retryable": false
+    },
+    {
+      "id": "block-go-limit",
+      "stopReason": "error",
+      "errorMessage": "429 GoUsageLimitError",
+      "retryable": false
+    },
+    {
+      "id": "block-free-usage",
+      "stopReason": "error",
+      "errorMessage": "FreeUsageLimitError rate_limit",
+      "retryable": false
+    },
+    {
+      "id": "block-monthly-limit",
+      "stopReason": "error",
+      "errorMessage": "Monthly usage limit reached",
+      "retryable": false
+    },
+    {
+      "id": "block-balance",
+      "stopReason": "error",
+      "errorMessage": "429 insufficient balance",
+      "retryable": false
+    },
+    {
+      "id": "block-free-limit",
+      "stopReason": "error",
+      "errorMessage": "free-limit-reached",
+      "retryable": false
+    },
+    {
+      "id": "block-purchase",
+      "stopReason": "error",
+      "errorMessage": "model_requires_purchase",
+      "retryable": false
+    },
+    {
+      "id": "block-token-plan",
+      "stopReason": "error",
+      "errorMessage": "Your token-plan 1-week quota has been exhausted",
+      "retryable": false
+    },
+    {
+      "id": "block-billing",
+      "stopReason": "error",
+      "errorMessage": "HTTP 429 billing error",
+      "retryable": false
+    }
+  ]
+}

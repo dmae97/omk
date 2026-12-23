@@ -10,6 +10,12 @@ if (args.some((arg) => arg !== "--check")) throw new Error("usage: record-google
 const sets = [
 	{ name: "google", schema: "omk.google-request.v1", count: 25 },
 	{ name: "google-tools", schema: "omk.google-tools-request.v1", count: 25 },
+	{ name: "google-signature", schema: "omk.google-signature-request.v1", count: 25 },
+	{ name: "google-api-mismatch", schema: "omk.google-api-mismatch-request.v1", count: 5 },
+	{ name: "google-image", schema: "omk.google-image-request.v1", count: 27 },
+	{ name: "google-vertex", schema: "omk.google-vertex-request.v1", count: 21 },
+	{ name: "google-stream", schema: "omk.google-stream.v1", count: 44 },
+	{ name: "openai-completions-stream", schema: "omk.openai-completions-stream.v1", count: 48 },
 ];
 for (const { name, schema, count } of sets) {
 	const target = `native/omk-providers/tests/fixtures/${name}.json`;
