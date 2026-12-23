@@ -5,6 +5,7 @@
 ### Fixed
 
 - The tmux status rail writes its once-per-second frame under `XDG_RUNTIME_DIR` when that directory is usable, so a busy disk under `TMPDIR` no longer stalls the UI. It falls back to the temporary directory otherwise.
+- The opt-in patch tools (`OMK_TOOL_MORPHING`) move and restore files byte for byte, with their mode. A move or a failed patch used to go through text, which damaged binary files and dropped the executable bit, and a rollback removed a file that had existed but could not be read.
 
 ## [3.1.6] - 2026-12-22
 
