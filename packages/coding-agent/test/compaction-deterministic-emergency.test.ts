@@ -34,7 +34,7 @@ function user(content: string): AgentMessage {
 	return { role: "user", content, timestamp: 0 } as unknown as AgentMessage;
 }
 
-function reply(text: string, stopReason: "stop" | "toolUse"): AgentMessage {
+function reply(text: string, stopReason: "stop" | "toolUse" | "error"): AgentMessage {
 	return fauxAssistantMessage(text, { stopReason });
 }
 
@@ -160,6 +160,20 @@ describe("compactDeterministic", () => {
 		expect(result.summary).toContain("ORIGINAL-REQUEST");
 		expect(result.summary).toContain("STEER: use the v2 client");
 		expect(result.summary).not.toContain("an earlier run's request");
+	});
+
+	it("does not treat a failed reply that was retried as the end of the run", () => {
+		const result = compactDeterministic(
+			makePreparation({
+				messagesToSummarize: [user("ORIGINAL-REQUEST"), reply("", "error"), reply("working", "toolUse")],
+				turnPrefixMessages: [user("STEER: keep the old API"), reply("adjusting", "toolUse")],
+				isSplitTurn: true,
+			}),
+			QUOTA_REASON,
+		);
+
+		expect(result.summary).toContain("ORIGINAL-REQUEST");
+		expect(result.summary).toContain("STEER: keep the old API");
 	});
 
 	it("takes the request before an empty continuation", () => {

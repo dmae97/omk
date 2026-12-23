@@ -70,7 +70,7 @@ function runningRequest(preparation: CompactionPreparation): string[] {
 	const { isSplitTurn, messagesToSummarize, turnPrefixMessages } = preparation;
 	if (!isSplitTurn) return [];
 	const messages = [...messagesToSummarize, ...turnPrefixMessages];
-	// A reply that asks for no tool ends a run, so what follows it belongs to the run being split.
+	// A reply that neither asks for a tool nor failed (failures are retried) ends a run.
 	let start = messages.length;
 	while (start > 0 && !endsRun(messages[start - 1])) start--;
 	let opening = true;
@@ -83,7 +83,7 @@ function runningRequest(preparation: CompactionPreparation): string[] {
 }
 
 function endsRun(message: AgentMessage): boolean {
-	return message.role === "assistant" && message.stopReason !== "toolUse";
+	return message.role === "assistant" && message.stopReason !== "toolUse" && message.stopReason !== "error";
 }
 
 /**
