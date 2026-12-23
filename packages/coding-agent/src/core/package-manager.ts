@@ -48,7 +48,7 @@ import {
 	readPackageManifest as readPackageManifestFile,
 	resolvePackageManifestDialect,
 } from "./package-manifest.ts";
-import { applyPatterns, isEnabledByOverrides } from "./package-resource-patterns.ts";
+import { applyPatterns, compileOverrideMatcher } from "./package-resource-patterns.ts";
 import { collectProjectAutoExtensionEntries, trustedProjectSettings } from "./project-code-settings.ts";
 import type { PackageSource, SettingsManager } from "./settings-manager.ts";
 
@@ -2216,9 +2216,9 @@ export class DefaultPackageManager implements PackageManager {
 			baseDir: string,
 		) => {
 			const target = this.getTargetMap(accumulator, resourceType);
+			const isEnabled = compileOverrideMatcher(overrides);
 			for (const path of paths) {
-				const enabled = isEnabledByOverrides(path, overrides, baseDir);
-				this.addResource(target, path, metadata, enabled);
+				this.addResource(target, path, metadata, isEnabled(path, baseDir));
 			}
 		};
 
