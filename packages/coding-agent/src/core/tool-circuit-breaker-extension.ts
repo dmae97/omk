@@ -12,8 +12,7 @@ import {
 	resolveCircuitFailureThreshold,
 	ToolCircuitBreaker,
 } from "./tool-circuit-breaker.ts";
-
-const MAX_BLOCKED_CALL_IDS = 256;
+import { isAbortedToolResult } from "./tool-result-disposition.ts";
 
 export interface ToolCircuitBreakerExtensionOptions {
 	readonly breaker?: ToolCircuitBreaker;
@@ -38,12 +37,7 @@ export function createToolCircuitBreakerExtension(options: ToolCircuitBreakerExt
 			new ToolCircuitBreaker({
 				failureThreshold: resolveCircuitFailureThreshold(env),
 			});
-		const blockedCallIds = new Set<string>();
-
-		const reset = (): void => {
-			blockedCallIds.clear();
-			breaker.reset();
-		};
+		const reset = (): void => breaker.reset();
 
 		omk.on("session_start", reset);
 		omk.on("input", (event) => {
@@ -52,26 +46,14 @@ export function createToolCircuitBreakerExtension(options: ToolCircuitBreakerExt
 
 		omk.on("tool_call", (event) => {
 			const decision = breaker.beforeCall(event.toolName);
-			if (!decision.allowed) {
-				blockedCallIds.add(event.toolCallId);
-				if (blockedCallIds.size > MAX_BLOCKED_CALL_IDS) {
-					const oldest = blockedCallIds.values().next().value;
-					if (oldest !== undefined) blockedCallIds.delete(oldest);
-				}
-				return { block: true, reason: decision.reason };
-			}
-			blockedCallIds.delete(event.toolCallId);
-			return undefined;
+			return decision.allowed ? undefined : { block: true, reason: decision.reason };
 		});
 
-		omk.on("tool_result", (event) => {
-			if (blockedCallIds.delete(event.toolCallId)) return undefined;
-			if (event.isError) {
-				breaker.recordFailure(event.toolName, extractTextContent(event.content));
-			} else {
-				breaker.recordSuccess(event.toolName);
-			}
-			return undefined;
+		// Every executed call ends here, including the timeouts and aborts that never reach tool_result.
+		omk.on("tool_execution_end", (event) => {
+			if (isAbortedToolResult(event.result)) return;
+			if (event.isError) breaker.recordFailure(event.toolName, extractTextContent(event.result?.content ?? []));
+			else breaker.recordSuccess(event.toolName);
 		});
 
 		omk.on("turn_end", () => {
