@@ -1,5 +1,6 @@
 //! Explicit single-attempt Anthropic dispatch; never reads ambient credentials.
 use crate::{
+    adc,
     anthropic::{Input, Replay, Stream},
     auth::{KeySources, Snapshot, resolve_config},
     catalog::Catalog,
@@ -20,13 +21,23 @@ pub enum Error {
     MissingCredential,
     Authentication,
     Headers,
+    /// Application Default Credentials could not be found or understood.
+    Google(adc::Error),
 }
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "provider dispatch refused: {self:?}")
+        match self {
+            Self::Google(error) => write!(f, "provider dispatch refused: {error}"),
+            _ => write!(f, "provider dispatch refused: {self:?}"),
+        }
     }
 }
 impl std::error::Error for Error {}
+impl From<adc::Error> for Error {
+    fn from(error: adc::Error) -> Self {
+        Self::Google(error)
+    }
+}
 /// Does not implement Debug/Serialize: headers and body may contain user secrets.
 pub struct Prepared {
     endpoint: String,

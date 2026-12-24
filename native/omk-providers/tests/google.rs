@@ -152,6 +152,11 @@ fn unsupported_inputs_fail_without_partial_output() {
             variant("thinking", json!({"enabled": true, "level": "ULTRA"})),
         ),
         ("negative tokens", variant("maxTokens", json!(-1))),
+        ("project without vertex", variant("project", json!("p"))),
+        (
+            "location without vertex",
+            variant("location", json!("global")),
+        ),
         (
             "lone surrogate",
             base.to_string().replace("\"s\"", "\"\\ud800\""),

@@ -1,8 +1,7 @@
 //! Bounded port of packages/ai/src/providers/google.ts buildParams and the text-only part of
 //! google-shared.ts convertMessages with the transform-messages.ts tool-result repair (MIT; root
 //! LICENSE/NOTICE). Request bytes only: no client or response parser. `api: "google-vertex"`
-//! selects the Vertex URL (google-vertex.ts buildHttpOptions with an API key); project/ADC
-//! resolution is not ported. Thinking
+//! selects the Vertex URL (google-vertex.ts buildHttpOptions). Thinking
 //! replay, thought signatures and cross-model id normalization follow transform-messages.ts.
 use crate::request_content::{InputContent, TOOL_IMAGE, USER_IMAGE, texts};
 use crate::{
@@ -35,6 +34,9 @@ pub struct Input {
     temperature: Option<serde_json::Number>,
     tool_choice: Option<Mode>,
     thinking: Option<Thinking>,
+    /// Vertex with Application Default Credentials only; the environment fills in what is absent.
+    pub(crate) project: Option<String>,
+    pub(crate) location: Option<String>,
 }
 /// Flat wire shape, so raw tool arguments are never buffered by a tagged enum.
 #[derive(Deserialize)]
@@ -853,16 +855,41 @@ fn plain_model(model: &str) -> Result<&str, String> {
         .ok_or_else(|| format!("unsupported model id: {model}"))
 }
 
-/// google-vertex.ts with an API key: the SDK's global endpoint unless the model has its own
-/// base URL; a path segment like `v1`/`v1beta1` means the URL already names the version.
-fn vertex_url(base: &str, suffix: &str) -> Result<String, String> {
-    const DEFAULT: &str = "https://aiplatform.googleapis.com/";
-    let trimmed = base.trim_matches(blank);
-    let base = if trimmed.is_empty() || trimmed.contains("{location}") {
-        DEFAULT
-    } else {
-        trimmed
-    };
+/// Where a Vertex request goes when its model has no base URL of its own.
+#[derive(Default)]
+pub(crate) struct Place<'a> {
+    /// Absent with an API key, whose requests name no project.
+    pub site: Option<Site<'a>>,
+    /// `GOOGLE_VERTEX_BASE_URL`, which the SDK uses instead of Google's hosts.
+    pub base: Option<&'a str>,
+}
+/// Both parts go into the URL as they are, so the caller admits only plain names.
+#[derive(Clone, Copy)]
+pub(crate) struct Site<'a> {
+    pub project: &'a str,
+    pub location: &'a str,
+}
+
+/// google-vertex.ts and the SDK behind it. A model's own base URL is complete: no project path is
+/// added, and a segment like `v1`/`v1beta1` means it already names the version.
+fn vertex_url(base: &str, suffix: &str, place: &Place<'_>) -> Result<String, String> {
+    let base = base.trim_matches(blank);
+    if base.is_empty() || base.contains("{location}") {
+        let host = match (place.base, place.site) {
+            (Some(base), _) => base.strip_suffix('/').unwrap_or(base).to_owned(),
+            (None, Some(Site { location, .. })) if location != "global" => match location {
+                "us" | "eu" => format!("https://aiplatform.{location}.rep.googleapis.com"),
+                _ => format!("https://{location}-aiplatform.googleapis.com"),
+            },
+            (None, _) => "https://aiplatform.googleapis.com".to_owned(),
+        };
+        let site = place
+            .site
+            .map(|Site { project, location }| format!("projects/{project}/locations/{location}/"))
+            .unwrap_or_default();
+        let path = format!("{site}publishers/google/{suffix}");
+        return endpoint(&format!("{host}/v1"), &path);
+    }
     let versioned = base
         .split_once("://")
         .map_or("", |(_, rest)| {
@@ -907,11 +934,23 @@ impl Input {
 
 /// Builds the exact `{url, method, headers, body}` the Node SDK sends for the admitted surface.
 pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
+    build(input, Some(api_key), &Place::default())
+}
+
+/// `build_request`, or without a key the request Application Default Credentials will authorize.
+pub(crate) fn build(
+    input: &Input,
+    api_key: Option<&str>,
+    place: &Place<'_>,
+) -> Result<Value, String> {
     let model = plain_model(&input.model)?;
     let suffix = format!("models/{model}:streamGenerateContent?alt=sse");
     let url = match input.api.unwrap_or_default() {
+        TargetApi::GoogleGenerativeAi if input.project.is_some() || input.location.is_some() => {
+            return Err("project and location need google-vertex".into());
+        }
         TargetApi::GoogleGenerativeAi => endpoint(&input.base_url, &suffix)?,
-        TargetApi::GoogleVertex => vertex_url(&input.base_url, &suffix)?,
+        TargetApi::GoogleVertex => vertex_url(&input.base_url, &suffix, place)?,
     };
     let temperature = input
         .temperature
@@ -975,13 +1014,14 @@ pub fn build_request(input: &Input, api_key: &str) -> Result<Value, String> {
             thinking_config: thinking_config(input),
         },
     };
+    let mut headers = json!({ "content-type": "application/json" });
+    if let Some(key) = api_key {
+        headers["x-goog-api-key"] = json!(key);
+    }
     Ok(json!({
         "url": url,
         "method": "POST",
-        "headers": {
-            "content-type": "application/json",
-            "x-goog-api-key": api_key,
-        },
+        "headers": headers,
         "body": serde_json::to_string(&body).map_err(|e| e.to_string())?,
     }))
 }

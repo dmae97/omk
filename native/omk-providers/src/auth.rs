@@ -23,6 +23,7 @@ impl fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 /// Deliberately neither serializable nor printable. Exposure is an explicit caller action.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Secret(pub(crate) String);
 impl Secret {
     pub fn expose(&self) -> &str {

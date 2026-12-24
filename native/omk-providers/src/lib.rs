@@ -19,6 +19,7 @@
 compile_error!("K1 B1 approval covers only GNU Linux, macOS and Windows MSVC x64/ARM64");
 
 pub mod access;
+pub mod adc;
 pub mod anthropic;
 mod anthropic_stream;
 pub mod auth;
@@ -48,3 +49,4 @@ pub mod stream_dispatch;
 mod tool_schema;
 pub mod transport;
 mod transport_send;
+pub mod vertex;
