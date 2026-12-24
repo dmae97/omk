@@ -85,8 +85,9 @@ the Chat Completions builder omits, so every OpenAI request was refused. Hand mu
 ignored, abort as error, headers dropped, `host` allowed, non-POST allowed, `method`
 required, final message not tracked) all fail on a fresh build.
 
-Not yet: credential and catalog resolution (`dispatch::prepare` is Anthropic-only), retries,
-cost, and the `provider` binary route. Vertex project/location/ADC is still open.
+Not in this part: credential and catalog resolution (the next section), retries and cost
+(`k1-retry-cost.md`), the `provider` binary route, and Vertex project/location/ADC
+(`k1-google-vertex-adc.md`).
 
 ## Credential and catalog access
 
@@ -117,4 +118,5 @@ invalid (Node's custom-provider rule), and no test covered an empty stored key u
 mutant survived. Hand mutants (base URL, provider, API, unsupported list, empty key,
 config key, catalog headers, reserved catalog header) all fail.
 
-Not yet: retries, cost, the `provider` binary route, Vertex project/location/ADC.
+Done since: retries and cost in `k1-retry-cost.md`, the `provider` binary route, and Vertex
+project/location/ADC in `k1-google-vertex-adc.md`.

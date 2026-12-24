@@ -38,5 +38,6 @@ same-API comparison and the `functionCall` key order.
 
 ## Open
 
-Vertex project/location/ADC (`GOOGLE_CLOUD_PROJECT`, service accounts), the Google SSE
-response parser, live transport.
+Done since: project, location and Application Default Credentials in
+`k1-google-vertex-adc.md`, the Google SSE response parser in `k1-google-stream.md`. Still open:
+a call with a real key.

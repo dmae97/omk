@@ -196,6 +196,7 @@ timeoutMs?, maxResponseBytes?}` and flushes `{event: ...}` NDJSON, then `{result
 Both refuse unknown fields and stdin above 2 MiB. `input` has the replay request shape,
 with a catalog model ID. The CLI explicitly enables the catalog key fallback and never
 reads ambient environment/auth files. Its `store` and `env` are caller-supplied snapshots.
+A `google-vertex` call without an API key also reads the credential file that `env` leads to.
 Use synthetic credentials for offline diagnostics. Provider errors are sanitized; a valid
 stream protocol with an error result is not a successful provider completion. The CLI's
 exit status reports protocol execution; callers must inspect the terminal event/result.
@@ -280,6 +281,28 @@ obsolete raw-order boundary expectation was replaced. Other corpora are unchange
 See [the tool-schema unit](../../specs/120-rust-core/k1-tool-schema.md). This unit does
 not cover other provider APIs, cache-affinity keys, OAuth name mapping or full K1.
 
+## Vertex AI with Application Default Credentials
+
+`vertex::Vertex::prepare` builds a `google-vertex` call. With an API key it sends the key.
+Without one it uses Application Default Credentials: the file that
+`GOOGLE_APPLICATION_CREDENTIALS` names, then the file that
+`gcloud auth application-default login` writes, then the metadata server. The caller's `env`
+supplies every variable, including `HOME` or, on Windows, `APPDATA`. `input.project` and
+`input.location` win over `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT` and `GOOGLE_CLOUD_LOCATION`.
+
+It accepts user logins, service account keys, attached and impersonated service accounts,
+workload and workforce identity from a file or a URL, and workforce logins. It refuses AWS,
+executable and X.509 identity sources by name.
+
+Share one `adc::Tokens` between the calls of a process. It keeps the access token until five
+minutes before it expires. `provider stream` makes one call per process, so it exchanges the
+credential every time. Leave `nowMs` out of its input: it also dates the assertion of a service
+account key, and Google refuses a wrong time.
+
+The 89 cases of an independent Node oracle cover the credential requests and the Vertex request.
+Run `node scripts/record-google-fixtures.mjs --check`.
+See [the Vertex credentials unit](../../specs/120-rust-core/k1-google-vertex-adc.md).
+
 ## OpenAI chat-completions request bytes
 
 `openai_completions::build_request` and the `request-openai-completions` executable
@@ -340,7 +363,9 @@ redirects/retries/inherited proxies, and its existing 30-second ceiling. A calle
 also supplies an absolute Tokio deadline and an irreversible cancellation handle;
 headers and body share that deadline. There is no background request task.
 
-Only HTTPS or numeric loopback HTTP is admitted. URL credentials/fragments,
+Only HTTPS or numeric loopback HTTP is admitted. Credential requests that read a URL may also
+use plain HTTP to `localhost`, to a link-local address, and to any host when `metadata-flavor`
+is the only header, as Google's metadata server needs. URL credentials/fragments,
 caller-supplied framing headers and requests/response limits above 8 MiB are
 refused. Bytes over the response cap are never delivered to the consumer. Errors
 are typed and do not include endpoints, credentials, request bodies or reqwest's

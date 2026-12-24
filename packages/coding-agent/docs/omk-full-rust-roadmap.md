@@ -73,7 +73,7 @@ TypeScript(테스트 제외)는 약 29.7만 줄이고, `main`(`fda0d4c5cc`, 2026
 | K1 공급자 | 진행 중 | Anthropic 요청·스트림 완료. Google·Chat Completions·공통 접근은 PR #635, #636. 스트림 클라이언트 #633, 타임아웃 수정 #634 |
 | K2 ~ K8 | 시작 전 | |
 
-K1에서 남은 일: 열린 PR 합치기, 재시도, 비용 계산, 공급자 바이너리 라우트, Vertex project/location/ADC.
+K1에서 남은 일: 인증 저장소와 카탈로그 로딩을 기능 표와 대조하기(WP01 T006).
 
 ## 6. 실행 순서
 
