@@ -241,6 +241,7 @@ fn refusal(id: &str) -> adc::Error {
         "metadata-without-account" => rejected(404, None),
         "metadata-refused-after-ping" => rejected(403, None),
         "exchange-rejected" => rejected(400, Some("invalid_grant")),
+        "exchange-needs-new-login" => rejected(400, Some("invalid_rapt")),
         "exchange-unauthorized" => rejected(401, Some("invalid_client")),
         "exchange-retries-end" => rejected(503, None),
         _ => panic!("no typed refusal for {id}"),
@@ -293,7 +294,7 @@ fn check(case: &Case, corpus: &Corpus, catalog: &Catalog) {
 #[test]
 fn every_recorded_credential_gives_the_same_requests_and_verdict() {
     let corpus = corpus();
-    assert_eq!(corpus.cases.len(), 89);
+    assert_eq!(corpus.cases.len(), 90);
     let catalogs: BTreeMap<_, _> = corpus
         .cases
         .iter()

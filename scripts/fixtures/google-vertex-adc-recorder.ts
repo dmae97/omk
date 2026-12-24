@@ -243,6 +243,11 @@ const scenarios: Scenario[] = [
 	},
 
 	{ id: "exchange-rejected", files: adc(user), answers: [json({ error: "invalid_grant", error_description: "Token has been expired or revoked." }, 400)] },
+	{
+		id: "exchange-needs-new-login",
+		files: adc(user),
+		answers: [json({ error: "invalid_grant", error_description: "reauth related error (invalid_rapt)", error_subtype: "invalid_rapt" }, 400)],
+	},
 	{ id: "exchange-unauthorized", files: adc(user), answers: [json({ error: "invalid_client" }, 401)] },
 	{ id: "exchange-retried", files: adc(user), answers: [json({ error: "backend" }, 503), json({}, 429), json({}, 408), token] },
 	{ id: "exchange-retries-end", files: adc(user), answers: Array.from({ length: 4 }, () => json({}, 503)) },

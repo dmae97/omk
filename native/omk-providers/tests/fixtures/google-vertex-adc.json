@@ -1,7 +1,7 @@
 {
   "schema": "omk.google-vertex-adc.v1",
   "source": {
-    "scripts/fixtures/google-vertex-adc-recorder.ts": "9d382873f8ae5a4285ef02f6ebe49fae2149b855b27d6ed4f67d36c3c728c8de",
+    "scripts/fixtures/google-vertex-adc-recorder.ts": "ec6706a836cb1e6847819629b05770b1f408b85a7eeeefc4a6b265b5a7daa995",
     "packages/ai/src/providers/google-vertex.ts": "a80b02f088b8137213dc56982cf90fcfb86d272f1d878c098b7189f0ec62da57",
     "packages/ai/src/providers/google-shared.ts": "d20e9bfde1d51e334db916951cd801a389dec7d2dfd480464b25fafc56c61e32",
     "node_modules/@google/genai/package.json": "ec761756421ea5502c23dbebfb4bc2b74c3ff842597199f2f330afc49cbdedc7",
@@ -5554,6 +5554,56 @@
         }
       ],
       "error": "invalid_grant",
+      "events": [
+        "error"
+      ]
+    },
+    {
+      "id": "exchange-needs-new-login",
+      "env": {
+        "GOOGLE_CLOUD_PROJECT": "synthetic-project",
+        "GOOGLE_CLOUD_LOCATION": "us-central1",
+        "METADATA_SERVER_DETECTION": "none",
+        "HOME": "$HOME",
+        "APPDATA": "$HOME/.config"
+      },
+      "files": {
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+      },
+      "input": {
+        "baseUrl": "https://{location}-aiplatform.googleapis.com",
+        "provider": "google-vertex",
+        "api": "google-vertex",
+        "model": "gemini-2.5-flash",
+        "reasoning": false,
+        "system": "Synthetic system",
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ],
+        "tools": [],
+        "maxTokens": 64
+      },
+      "answers": [
+        {
+          "status": 400,
+          "headers": {},
+          "body": "{\"error\":\"invalid_grant\",\"error_description\":\"reauth related error (invalid_rapt)\",\"error_subtype\":\"invalid_rapt\"}"
+        }
+      ],
+      "exchanges": [
+        {
+          "method": "POST",
+          "url": "https://oauth2.googleapis.com/token",
+          "headers": {
+            "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
+          },
+          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+        }
+      ],
+      "error": "{\"error\":\"invalid_grant\",\"error_description\":\"reauth related error (invalid_rapt)\",\"error_subtype\":\"invalid_rapt\"}",
       "events": [
         "error"
       ]

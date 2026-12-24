@@ -2,8 +2,8 @@
 
 Date: 2026-12-23. Branch: `feat/wp01-t005-vertex-adc`.
 Scope: what `streamGoogleVertex` does without an API key. It finds a Google credential, trades
-it for an access token and sends the request with that token. Not a call with a real Google
-credential, and not the installed OMK runtime.
+it for an access token and sends the request with that token. Not a completed call with a real
+Google credential, and not the installed OMK runtime.
 
 ## Oracle
 
@@ -13,9 +13,9 @@ points `node:http` and `node:https` at a loopback server and replaces `fetch`, s
 leaves the machine. The clock is frozen and RS256 adds no randomness, so the signed assertion
 compares byte for byte. The signing key is the published example of RFC 7515 A.2.1.
 
-Each of the 89 cases holds an environment, the files, every credential request with its answer,
+Each of the 90 cases holds an environment, the files, every credential request with its answer,
 and then either the Vertex request or the error.
-SHA-256 of `google-vertex-adc.json`: `c8bd05a371e8adbefe8a987ecec57aa92a1b2e069dedb18616799629244f4950`.
+SHA-256 of `google-vertex-adc.json`: `18b80b0e88ccb6b032e86e081ad6fa557ef792877a141918edc2096fdecbfa90`.
 
 - Headers that Node's HTTP stack sets, `accept` included, are not recorded. Neither are
   `user-agent` and `x-goog-api-client`, which name Google's Node libraries and their versions.
@@ -92,14 +92,14 @@ is a 401 for an `Authorization` header that the catalog configures, because no t
 | Check | Result |
 | --- | --- |
 | RED `tests/vertex_cli.rs` before the port | 4 of 4 failed with `UnsupportedProvider` |
-| Oracle replay | 89 of 89 cases |
+| Oracle replay | 90 of 90 cases |
 | Catalog Vertex models through the `provider` executable over loopback | 24 of 24, 0 of 24 before |
 | Token requests for three calls in one process | Node 3, Rust 1 |
 | Token requests when four concurrent calls meet a 503 | 4, one exchange with its three retries |
 | Invented credentials sent to Google's own token servers | Node and Rust got the same answer: 401 `invalid_client` for a user login, 400 `invalid_grant` for a key, 400 `invalid_request` for a workload |
 | Hand mutants, one broken line at a time | 63 of 63 fail a test. Then 4 of 4 for the waits, which had no test until then |
 | Recorder `--check` (9 corpora) | pass |
-| `cargo clippy --all-targets -D warnings`, `cargo test` | 0 warnings; 154 passed, 0 failed, 1 ignored as before |
+| `cargo clippy --all-targets -D warnings`, `cargo test` | 0 warnings; 155 passed, 0 failed, 1 ignored as before |
 
 These defects surfaced after the first replay was green:
 
@@ -111,6 +111,9 @@ These defects surfaced after the first replay was green:
   another cloud's metadata server read as a refused credential. Waiting calls repeated a failed
   exchange one after another, 16 requests for four calls. A 401 for a configured `Authorization`
   header sent the model request twice.
+- A real user login showed one more. Google refused it with `invalid_grant` and the subtype
+  `invalid_rapt`, which means that a person must log in again. google-auth-library says so and
+  Rust did not. Now it does, and the recording holds the case.
 - The recorder slept through the retries and took 8 to 13 seconds, where each other recorder takes
   about one. All of them share a test with a limit of 45 seconds. It records the waits now.
 - Mutants showed twelve rules without a test that fails without them, the waits last. Each has one
@@ -118,5 +121,6 @@ These defects surfaced after the first replay was green:
 
 ## Open
 
-A call with a real Google credential, which WP01 leaves optional. AWS, executable and X.509
-identity sources. The tests and the recorder expect a machine that is not on Google Cloud.
+A call with a real credential that Google accepts, which WP01 leaves optional. AWS, executable
+and X.509 identity sources. The tests and the recorder expect a machine that is not on Google
+Cloud.

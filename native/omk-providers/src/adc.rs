@@ -76,7 +76,13 @@ impl fmt::Display for Error {
             Self::Impostor => f.write_str("the metadata server did not identify itself as Google"),
             Self::Rejected { status, code } => {
                 write!(f, "Google credential request failed with status code {status}")?;
-                code.map_or(Ok(()), |code| write!(f, " ({code})"))
+                match code {
+                    Some("invalid_rapt") => f.write_str(
+                        " (invalid_rapt). Log in again with `gcloud auth application-default login`.",
+                    ),
+                    Some(code) => write!(f, " ({code})"),
+                    None => Ok(()),
+                }
             }
             Self::NoToken => f.write_str("the Google credential response had no usable token"),
             Self::Transport(transport::Error::Cancelled) => f.write_str("Request was aborted"),
@@ -405,6 +411,17 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert_eq!(over, Some(Error::Unreadable));
         assert_eq!(utf16, Some(Error::Invalid("JSON")));
+    }
+
+    #[test]
+    fn a_login_that_needs_a_new_sign_in_says_how() {
+        let refused = |code| {
+            let error = Error::Rejected { status: 400, code };
+            error.to_string()
+        };
+        let login = "gcloud auth application-default login";
+        assert!(refused(Some("invalid_rapt")).contains(login));
+        assert!(!refused(Some("invalid_grant")).contains(login));
     }
 
     #[test]

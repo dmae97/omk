@@ -14,10 +14,11 @@ pub(crate) const BACKOFF_MS: [u64; 3] = [100, 500, 1500];
 /// google-auth-library replaces a token this long before it expires.
 const EAGER_REFRESH_MS: u64 = 5 * 60 * 1000;
 /// Error names safe to repeat; any other server text could echo a secret.
-const CODES: [&str; 16] = [
+const CODES: [&str; 17] = [
     "invalid_request",
     "invalid_client",
     "invalid_grant",
+    "invalid_rapt",
     "invalid_scope",
     "invalid_target",
     "unauthorized_client",
@@ -135,12 +136,14 @@ async fn answered(hop: &Hop, request: &Request, fetch: &impl Fetch) -> Result<An
     }
 }
 
-/// `{"error": "invalid_grant"}` from OAuth, `{"error": {"status": "NOT_FOUND"}}` from an API.
+/// `{"error": "invalid_grant"}` from OAuth, `{"error": {"status": "NOT_FOUND"}}` from an API. A
+/// subtype comes first, because it says why.
 fn code(body: &[u8]) -> Option<&'static str> {
     let json: Value = serde_json::from_slice(body).ok()?;
     let error = &json["error"];
-    let name = error.as_str().or_else(|| error["status"].as_str())?;
-    CODES.into_iter().find(|code| *code == name)
+    [&json["error_subtype"], error, &error["status"]]
+        .into_iter()
+        .find_map(|name| CODES.into_iter().find(|code| name == code))
 }
 
 #[cfg(test)]

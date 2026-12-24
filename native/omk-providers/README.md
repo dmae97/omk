@@ -299,7 +299,7 @@ minutes before it expires. `provider stream` makes one call per process, so it e
 credential every time. Leave `nowMs` out of its input: it also dates the assertion of a service
 account key, and Google refuses a wrong time.
 
-The 89 cases of an independent Node oracle cover the credential requests and the Vertex request.
+The 90 cases of an independent Node oracle cover the credential requests and the Vertex request.
 Run `node scripts/record-google-fixtures.mjs --check`.
 See [the Vertex credentials unit](../../specs/120-rust-core/k1-google-vertex-adc.md).
 
