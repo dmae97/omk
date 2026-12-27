@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.1.7] - 2026-12-27
+
+### Added
+
+- Added Claude Sonnet 5.6 and Opus 5.6 catalog entries and pricing updates (#645).
+
+### Fixed
+
+- Updated Anthropic and Amazon Bedrock thinking, temperature compatibility, and refusal-fallback handling alongside model catalog generation scripts (#645).
+
 ## [3.1.6] - 2026-12-22
 
 ### Changed

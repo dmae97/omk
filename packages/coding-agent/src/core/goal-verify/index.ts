@@ -26,5 +26,10 @@ export {
 	type TwoStagePlan,
 	type VerifyRunnerKind,
 } from "./autoconfig-two-stage.ts";
+export {
+	type ImpactedTestDistance,
+	rankRelatedTests,
+	resolveImpactedTestDistances,
+} from "./blueprint-graph.ts";
 export { extractImportSpecifiers } from "./import-extractor.ts";
 export { runGoalTwoStageCheck, type TwoStageRunOptions } from "./two-stage-runner.ts";

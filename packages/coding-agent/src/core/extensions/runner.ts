@@ -15,6 +15,7 @@ import type { BuildSystemPromptOptions } from "../system-prompt.ts";
 import { contextHandlerMutatesMessages } from "./context-handler-options.ts";
 import { findRenderer } from "./entry-renderer.ts";
 import { noOpUIContext } from "./no-op-ui-context.ts";
+import { emitSessionStart } from "./session-start-emit.ts";
 import type {
 	BeforeAgentStartEvent,
 	BeforeAgentStartEventResult,
@@ -700,6 +701,10 @@ export class ExtensionRunner {
 
 	async emit<TEvent extends RunnerEmitEvent>(event: TEvent): Promise<RunnerEmitResult<TEvent>> {
 		const ctx = this.createContext();
+		if (event.type === "session_start") {
+			await emitSessionStart(this.extensions, event, ctx, (p, e) => this.reportHandlerError(p, event.type, e));
+			return undefined as RunnerEmitResult<TEvent>;
+		}
 		let result: SessionBeforeEventResult | undefined;
 		const settledErrors: ExtensionError[] = [];
 

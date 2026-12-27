@@ -1,10 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, extname, join, normalize } from "node:path";
+import { join } from "node:path";
 import { HARNESS_PARETO_DEFAULTS } from "../harness-loop/defaults.ts";
-import { isTestFilePath } from "./anti-reward-hack.ts";
-import { detectSourceLanguage } from "./ast-lexer.ts";
-import { extractImportSpecifiers } from "./import-extractor.ts";
+import { resolveImpactedTestDistances, testStemName } from "./blueprint-graph.ts";
 
 export const GOAL_TWO_STAGE_VERIFY_ENV = "OMK_GOAL_VERIFY_TWO_STAGE";
 
@@ -78,108 +76,17 @@ export function inferVerifyConfig(cwd: string): InferredVerifyConfig | undefined
 	return undefined;
 }
 
-function normalizeRel(path: string): string {
-	return normalize(path).replace(/\\/g, "/").replace(/^\.\//, "");
-}
-
-function resolveImportTarget(fromFile: string, spec: string, knownFiles: ReadonlySet<string>): string | undefined {
-	if (spec.startsWith("./") || spec.startsWith("../")) {
-		const raw = normalizeRel(join(dirname(fromFile), spec));
-		const candidates = [
-			raw,
-			raw.replace(/\.js$/, ".ts"),
-			raw.replace(/\.mjs$/, ".mts"),
-			`${raw}.ts`,
-			`${raw}.tsx`,
-			`${raw}.js`,
-			`${raw}.py`,
-			`${raw}/index.ts`,
-			`${raw}/index.js`,
-		];
-		return candidates.find((cand) => knownFiles.has(cand));
-	}
-	// Python relative dot imports (`from .utils import x`, `from ..core.auth import y`).
-	if (spec.startsWith(".")) {
-		let dots = 0;
-		while (dots < spec.length && spec[dots] === ".") dots += 1;
-		let baseDir = dirname(fromFile);
-		for (let up = 1; up < dots; up += 1) baseDir = dirname(baseDir);
-		const rest = spec.slice(dots).replace(/\./g, "/");
-		const pyRel = normalizeRel(join(baseDir, rest ? `${rest}.py` : "__init__.py"));
-		if (knownFiles.has(pyRel)) return pyRel;
-		const pyPkg = normalizeRel(join(baseDir, rest, "__init__.py"));
-		if (knownFiles.has(pyPkg)) return pyPkg;
-		return undefined;
-	}
-	const pyPath = `${spec.replace(/\./g, "/")}.py`;
-	if (knownFiles.has(pyPath)) return pyPath;
-	return undefined;
-}
-
-function stemName(filePath: string): string {
-	const base = basename(filePath, extname(filePath));
-	return base.replace(/^(?:test_)/, "").replace(/(?:\.test|\.spec|_test)$/, "");
-}
-
 /**
- * Resolve tests impacted by `changedFiles` using reverse static import traversal
- * plus basename matching for direct source-to-test pairs.
+ * Resolve tests impacted by `changedFiles` using reverse blueprint import traversal
+ * ranked by shortest hop distance, basename match, and path.
  */
 export function resolveRelatedTestFiles(
 	cwd: string,
 	changedFiles: readonly string[],
 	workspaceFiles?: readonly string[],
 ): string[] {
-	const files = (workspaceFiles ?? listGitTrackedFiles(cwd)).map(normalizeRel);
-	const knownSet = new Set(files);
-	const reverseDeps = new Map<string, Set<string>>();
-
-	for (const file of files) {
-		const language = detectSourceLanguage(file);
-		if (!language) continue;
-		const abs = join(cwd, file);
-		if (!existsSync(abs)) continue;
-		let source: string;
-		try {
-			source = readFileSync(abs, "utf8");
-		} catch {
-			continue;
-		}
-		for (const spec of extractImportSpecifiers(source, language)) {
-			const target = resolveImportTarget(file, spec, knownSet);
-			if (!target) continue;
-			let callers = reverseDeps.get(target);
-			if (!callers) {
-				callers = new Set();
-				reverseDeps.set(target, callers);
-			}
-			callers.add(file);
-		}
-	}
-
-	const visited = new Set<string>();
-	const queue = changedFiles.map(normalizeRel);
-	for (const item of queue) visited.add(item);
-
-	while (queue.length > 0) {
-		const current = queue.shift()!;
-		for (const importer of reverseDeps.get(current) ?? []) {
-			if (!visited.has(importer)) {
-				visited.add(importer);
-				queue.push(importer);
-			}
-		}
-	}
-
-	const changedStems = new Set(changedFiles.map(stemName));
-	const related = new Set<string>();
-	for (const candidate of visited) {
-		if (isTestFilePath(candidate)) related.add(candidate);
-	}
-	for (const file of files) {
-		if (isTestFilePath(file) && changedStems.has(stemName(file))) related.add(file);
-	}
-	return [...related].sort();
+	const files = workspaceFiles ?? listGitTrackedFiles(cwd);
+	return resolveImpactedTestDistances(cwd, changedFiles, files).map((entry) => entry.testPath);
 }
 
 function listGitTrackedFiles(cwd: string): string[] {
@@ -254,7 +161,7 @@ export function planTwoStageVerification(options: {
 	else if (runner === "node-test") stage1Command = `node --test ${quoted}`;
 	else if (runner === "pytest") stage1Command = `pytest ${quoted}`;
 	else if (runner === "cargo") {
-		const filters = [...new Set(relatedTests.map(stemName))].map(shellQuote);
+		const filters = [...new Set(relatedTests.map(testStemName))].map(shellQuote);
 		stage1Command =
 			filters.length === 1 ? `cargo test ${filters[0]}` : filters.map((f) => `cargo test ${f}`).join(" && ");
 	}

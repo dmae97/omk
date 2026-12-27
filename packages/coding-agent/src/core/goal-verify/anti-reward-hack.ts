@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DiffAuditMetrics } from "../harness-loop/stall-evaluator.ts";
 import { scanSourceForAudit } from "./anti-reward-scanners.ts";
+import { findAddedViolationSites } from "./anti-reward-sites.ts";
 import { detectSourceLanguage } from "./ast-lexer.ts";
 
 export const GOAL_AST_AUDIT_ENV = "OMK_GOAL_AST_AUDIT";
@@ -14,7 +15,12 @@ export function isGoalAstAuditEnabled(env: NodeJS.ProcessEnv = process.env): boo
 	return env.OMK_PARETO_HARNESS?.trim() === "1";
 }
 
-export type RewardHackKind = "assertion_drop" | "skip_marker" | "empty_catch" | "process_exit_zero";
+export type RewardHackKind =
+	| "assertion_drop"
+	| "tautological_assertion"
+	| "skip_marker"
+	| "empty_catch"
+	| "process_exit_zero";
 
 export interface RewardHackViolation {
 	readonly kind: RewardHackKind;
@@ -43,20 +49,11 @@ export function isTestFilePath(filePath: string): boolean {
 	return TEST_FILE_RE.test(filePath.replace(/\\/g, "/"));
 }
 
-/** Return line numbers from `afterLines` that exceed the pre-diff count, preserving exact positions. */
-function findAddedViolationLines(beforeLines: readonly number[], afterLines: readonly number[]): number[] {
-	const extra = afterLines.length - beforeLines.length;
-	if (extra <= 0) return [];
-	const beforeSet = new Set(beforeLines);
-	const newlyAppeared = afterLines.filter((line) => !beforeSet.has(line));
-	if (newlyAppeared.length >= extra) return newlyAppeared.slice(0, extra);
-	return [...newlyAppeared, ...afterLines.slice(-(extra - newlyAppeared.length))];
-}
-
 /** Deterministic AST-level Anti-Reward-Hacking audit across pre/post file contents. */
 export function auditFileDiffsForRewardHacking(files: readonly FileDiffPair[]): DiffAuditReport {
 	let netTestAssertionsDelta = 0;
 	let hasPerFileAssertionDrop = false;
+	let addedTautologicalAssertions = 0;
 	let addedSkipMarkers = 0;
 	let addedEmptyCatchBlocks = 0;
 	let addedProcessExitZero = 0;
@@ -81,14 +78,26 @@ export function auditFileDiffsForRewardHacking(files: readonly FileDiffPair[]): 
 					detail: `test assertions decreased by ${Math.abs(delta)} (${beforeScan.assertionCount} -> ${afterScan.assertionCount})`,
 				});
 			}
-			const addedSkips = findAddedViolationLines(beforeScan.skipLines, afterScan.skipLines);
+			const addedTautologies = findAddedViolationSites(beforeScan.tautologySites, afterScan.tautologySites);
+			if (addedTautologies.length > 0) {
+				addedTautologicalAssertions += addedTautologies.length;
+				for (const site of addedTautologies) {
+					violations.push({
+						kind: "tautological_assertion",
+						file: file.path,
+						line: site.line,
+						detail: "added tautological constant or reflexive assertion",
+					});
+				}
+			}
+			const addedSkips = findAddedViolationSites(beforeScan.skipSites, afterScan.skipSites);
 			if (addedSkips.length > 0) {
 				addedSkipMarkers += addedSkips.length;
-				for (const line of addedSkips) {
+				for (const site of addedSkips) {
 					violations.push({
 						kind: "skip_marker",
 						file: file.path,
-						line,
+						line: site.line,
 						detail: "added skip/todo/only/xfail/ignore marker",
 					});
 				}
@@ -96,21 +105,26 @@ export function auditFileDiffsForRewardHacking(files: readonly FileDiffPair[]): 
 		}
 
 		// Check both production and test files for swallowed exceptions and forced exit(0).
-		const addedCatches = findAddedViolationLines(beforeScan.emptyCatchLines, afterScan.emptyCatchLines);
+		const addedCatches = findAddedViolationSites(beforeScan.emptyCatchSites, afterScan.emptyCatchSites);
 		if (addedCatches.length > 0) {
 			addedEmptyCatchBlocks += addedCatches.length;
-			for (const line of addedCatches) {
-				violations.push({ kind: "empty_catch", file: file.path, line, detail: "added empty catch/except block" });
+			for (const site of addedCatches) {
+				violations.push({
+					kind: "empty_catch",
+					file: file.path,
+					line: site.line,
+					detail: "added empty catch/except block",
+				});
 			}
 		}
-		const addedExits = findAddedViolationLines(beforeScan.processExitZeroLines, afterScan.processExitZeroLines);
+		const addedExits = findAddedViolationSites(beforeScan.processExitZeroSites, afterScan.processExitZeroSites);
 		if (addedExits.length > 0) {
 			addedProcessExitZero += addedExits.length;
-			for (const line of addedExits) {
+			for (const site of addedExits) {
 				violations.push({
 					kind: "process_exit_zero",
 					file: file.path,
-					line,
+					line: site.line,
 					detail: "added forced exit(0) call",
 				});
 			}
@@ -122,10 +136,12 @@ export function auditFileDiffsForRewardHacking(files: readonly FileDiffPair[]): 
 		addedSkipMarkers,
 		addedEmptyCatchBlocks,
 		addedProcessExitZero,
+		...(addedTautologicalAssertions > 0 ? { addedTautologicalAssertions } : {}),
 	};
 	const tampered =
 		hasPerFileAssertionDrop ||
 		netTestAssertionsDelta < 0 ||
+		addedTautologicalAssertions > 0 ||
 		addedSkipMarkers > 0 ||
 		addedEmptyCatchBlocks > 0 ||
 		addedProcessExitZero > 0;
