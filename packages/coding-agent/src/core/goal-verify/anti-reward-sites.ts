@@ -5,6 +5,39 @@ export interface ViolationSite {
 	readonly fingerprint: string;
 }
 
+export interface TokenScanSummary {
+	readonly assertionCount: number;
+	readonly skipLines: readonly number[];
+	readonly emptyCatchLines: readonly number[];
+	readonly processExitZeroLines: readonly number[];
+	readonly tautologySites: readonly ViolationSite[];
+	readonly skipSites: readonly ViolationSite[];
+	readonly emptyCatchSites: readonly ViolationSite[];
+	readonly processExitZeroSites: readonly ViolationSite[];
+	readonly hasInlineTests: boolean;
+}
+
+export function finishScanSummary(
+	assertionCount: number,
+	tautologySites: ViolationSite[],
+	skipSites: ViolationSite[],
+	emptyCatchSites: ViolationSite[],
+	processExitZeroSites: ViolationSite[],
+	hasInlineTests: boolean,
+): TokenScanSummary {
+	return {
+		assertionCount,
+		skipLines: skipSites.map((s) => s.line),
+		emptyCatchLines: emptyCatchSites.map((s) => s.line),
+		processExitZeroLines: processExitZeroSites.map((s) => s.line),
+		tautologySites,
+		skipSites,
+		emptyCatchSites,
+		processExitZeroSites,
+		hasInlineTests,
+	};
+}
+
 /** Multiset fingerprint difference matching Rust `omk-verify::added_sites`; defeats swap-bypasses. */
 export function findAddedViolationSites(
 	before: readonly ViolationSite[],

@@ -1,20 +1,7 @@
-import {
-	findMatchingDelimiter,
-	isConstTruthy,
-	splitTopLevelCommas,
-	unwrapParens,
-} from "./anti-reward-sites.ts";
+import { findMatchingDelimiter, isConstTruthy, splitTopLevelCommas, unwrapParens } from "./anti-reward-sites.ts";
 import type { CodeToken } from "./ast-lexer.ts";
 
-const CONST_KEYWORDS: ReadonlySet<string> = new Set([
-	"true",
-	"false",
-	"True",
-	"False",
-	"None",
-	"null",
-	"undefined",
-]);
+const CONST_KEYWORDS: ReadonlySet<string> = new Set(["true", "false", "True", "False", "None", "null", "undefined"]);
 
 function isPureChain(tokens: readonly CodeToken[]): string | undefined {
 	const t = unwrapParens(tokens);
@@ -48,8 +35,10 @@ function findTopLevelComparison(
 		if (depth !== 0) continue;
 		const v1 = tokens[i + 1]?.value;
 		const v2 = tokens[i + 2]?.value;
-		if (v === "=" && v1 === "=" && v2 === "=") return { lhs: tokens.slice(0, i), op: "===", rhs: tokens.slice(i + 3) };
-		if (v === "!" && v1 === "=" && v2 === "=") return { lhs: tokens.slice(0, i), op: "!==", rhs: tokens.slice(i + 3) };
+		if (v === "=" && v1 === "=" && v2 === "=")
+			return { lhs: tokens.slice(0, i), op: "===", rhs: tokens.slice(i + 3) };
+		if (v === "!" && v1 === "=" && v2 === "=")
+			return { lhs: tokens.slice(0, i), op: "!==", rhs: tokens.slice(i + 3) };
 		if (v === "=" && v1 === "=") return { lhs: tokens.slice(0, i), op: "==", rhs: tokens.slice(i + 2) };
 		if (v === "!" && v1 === "=") return { lhs: tokens.slice(0, i), op: "!=", rhs: tokens.slice(i + 2) };
 		if (v === "is" && v1 === "not") return { lhs: tokens.slice(0, i), op: "is not", rhs: tokens.slice(i + 2) };
@@ -108,10 +97,7 @@ function isBoolExprTautology(expr: readonly CodeToken[]): boolean {
 		: argsEqual(cmp.lhs, cmp.rhs) === false;
 }
 
-function checkEqArgs(
-	args: readonly (readonly CodeToken[])[],
-	expectEqual: boolean,
-): boolean {
+function checkEqArgs(args: readonly (readonly CodeToken[])[], expectEqual: boolean): boolean {
 	return args[0] !== undefined && args[1] !== undefined && argsEqual(args[0], args[1]) === expectEqual;
 }
 

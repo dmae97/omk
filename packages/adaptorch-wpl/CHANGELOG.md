@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.1.7] - 2026-12-27
+
+### Changed
+
+- No changes in this package. The version moves to 3.1.7 in lockstep with the other OMK packages.
+
 ## [3.1.6] - 2026-12-22
 
 ### Changed

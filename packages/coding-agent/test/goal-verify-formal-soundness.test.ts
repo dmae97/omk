@@ -185,8 +185,14 @@ describe("goal-verify formal soundness, Rust/TS parity, and blueprint graph", ()
 		mkdirSync(join(dir, "tests"), { recursive: true });
 		writeFileSync(join(dir, "src/core.rs"), "pub fn k() -> i32 { 1 }\n");
 		writeFileSync(join(dir, "src/mid.rs"), "use crate::core;\npub fn m() -> i32 { core::k() }\n");
-		writeFileSync(join(dir, "tests/z_direct_test.rs"), "use crate::core::k;\n#[test] fn a() { assert_eq!(k(), 1); }\n");
-		writeFileSync(join(dir, "tests/a_indirect_test.rs"), "use crate::mid;\n#[test] fn d() { assert_eq!(mid::m(), 1); }\n");
+		writeFileSync(
+			join(dir, "tests/z_direct_test.rs"),
+			"use crate::core::k;\n#[test] fn a() { assert_eq!(k(), 1); }\n",
+		);
+		writeFileSync(
+			join(dir, "tests/a_indirect_test.rs"),
+			"use crate::mid;\n#[test] fn d() { assert_eq!(mid::m(), 1); }\n",
+		);
 
 		const rustFiles = ["src/core.rs", "src/mid.rs", "tests/z_direct_test.rs", "tests/a_indirect_test.rs"];
 		expect(resolveRelatedTestFiles(dir, ["src/core.rs"], rustFiles)).toEqual([
@@ -201,7 +207,10 @@ describe("goal-verify formal soundness, Rust/TS parity, and blueprint graph", ()
 		writeFileSync(join(dir, "src/util.ts"), "export const u = 1;\n");
 		writeFileSync(join(dir, "src/bridge.ts"), 'export const load = () => import("./util.ts");\n');
 		writeFileSync(join(dir, "tests/z_direct.test.ts"), 'import { u } from "../src/util.ts";\nexpect(u).toBe(1);\n');
-		writeFileSync(join(dir, "tests/a_indirect.test.ts"), 'import { load } from "../src/bridge.ts";\nexpect(load).toBeDefined();\n');
+		writeFileSync(
+			join(dir, "tests/a_indirect.test.ts"),
+			'import { load } from "../src/bridge.ts";\nexpect(load).toBeDefined();\n',
+		);
 
 		const tsFiles = ["src/util.ts", "src/bridge.ts", "tests/z_direct.test.ts", "tests/a_indirect.test.ts"];
 		expect(resolveRelatedTestFiles(dir, ["src/util.ts"], tsFiles)).toEqual([

@@ -2,9 +2,24 @@
 
 ## [Unreleased]
 
+## [3.1.7] - 2026-12-27
+
+### Added
+
+- Added pure constant, reflexive, and `.not.` polarity tautology evaluation across TypeScript, Python, and Rust in `native/omk-verify` (`src/const_eval.rs`) and `core/goal-verify/anti-reward-tautology.ts`, plus `tautological_assertion` reporting via optional `addedTautologicalAssertions` (emitted only when `> 0`) checked by `isDiffAuditTampered`.
+- Added multiset violation-site fingerprinting (`core/goal-verify/anti-reward-sites.ts`) and a multi-language BFS blueprint test graph (`core/goal-verify/blueprint-graph.ts`) resolving dynamic JS/TS `import()`, Rust `crate::`/`super::`/`self::`/`mod` paths, and hop-distance ranking.
+- Added Claude Sonnet 5.6 and Opus 5.6 compaction fallback support alongside native `omk-ai` streaming/handoff and `omk-providers` Google, OpenAI Chat Completions, K1 retry/cost parity, and CLI routing (#633, #635, #636, #641, #642, #645).
+
+### Changed
+
+- Reused tree-sitter parsers via `ParserPool` and skipped reparsing unchanged files with SHA-256 cached AST metrics in `native/omk-verify`.
+- Expanded `core/goal-verify/anti-reward-scanners.ts` for Rust/TypeScript parity (`fit`/`ftest`/`fdescribe`, `skipIf`/`runIf`/`fixme`, `process.exitCode=0`, `Deno.exit(0)`, `.catch(()=>{})`, `pytest.skip`/`xfail`, `os._exit(0)`, `debug_assert*!`, `#[cfg(any())]`, `let _ = catch_unwind`) and dead-branch assertion exclusion.
+
 ### Fixed
 
-- The tmux status rail writes its once-per-second frame under `XDG_RUNTIME_DIR` when that directory is usable, so a busy disk under `TMPDIR` no longer stalls the UI. It falls back to the temporary directory otherwise.
+- The tmux status rail writes its once-per-second frame under `XDG_RUNTIME_DIR` when that directory is usable, so a busy disk under `TMPDIR` no longer stalls the UI. It falls back to the temporary directory otherwise (#643).
+- Hardened `TmuxStatusRail` against main-process event-loop stalls so a temporary pause does not kill a live viewer pane, cleaned up the status rail directory when the owner exits abruptly, and sped up extension startup with batch-scoped local helper cache reloads.
+- Bounded Google SSE buffering and redacted secrets in native `omk-ai` `Debug` output while removing the 30 s total timeout on provider streams (#634, #635, #640).
 
 ## [3.1.6] - 2026-12-22
 

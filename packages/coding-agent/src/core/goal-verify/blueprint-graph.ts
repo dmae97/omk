@@ -98,10 +98,7 @@ function resolveRustTarget(fromFile: string, spec: string, knownFiles: ReadonlyS
 		return rustCandidatesForSegments(base, segs).find((c) => knownFiles.has(normalizeBlueprintPath(c)));
 	}
 	if (!clean.includes("::")) {
-		const candidates = [
-			...rustCandidatesForSegments(fromDir, [clean]),
-			...rustCandidatesForSegments("src", [clean]),
-		];
+		const candidates = [...rustCandidatesForSegments(fromDir, [clean]), ...rustCandidatesForSegments("src", [clean])];
 		return candidates.find((c) => knownFiles.has(normalizeBlueprintPath(c)));
 	}
 	return undefined;

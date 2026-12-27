@@ -2,10 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HARNESS_PARETO_DEFAULTS } from "../harness-loop/defaults.ts";
-import {
-	resolveImpactedTestDistances,
-	testStemName,
-} from "./blueprint-graph.ts";
+import { resolveImpactedTestDistances, testStemName } from "./blueprint-graph.ts";
 
 export const GOAL_TWO_STAGE_VERIFY_ENV = "OMK_GOAL_VERIFY_TWO_STAGE";
 

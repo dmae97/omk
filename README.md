@@ -150,7 +150,7 @@ See the [evaluation criteria](packages/coding-agent/docs/metrics.md).
 - [Documentation](packages/coding-agent/docs/index.md) · [Runtime architecture](packages/coding-agent/docs/runtime-architecture.md) · [Pareto harness algorithms](packages/coding-agent/docs/pareto-harness.md) · [Harness v3.2 / v3.3 safeguards](packages/coding-agent/docs/harness-v33.md) · [npm package](https://www.npmjs.com/package/open-multi-agent-kit)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Notices](NOTICE) · [Discord](https://discord.gg/zgCX5uRy4)
 - [AdaptOrch](https://adaptorch.com/) sponsors OMK. Its [integration](packages/coding-agent/docs/omk-adaptorch.md) is optional and off by default.
-- [Release notes for v3.1.6](.github/RELEASE_NOTES_v3.1.6.md)
+- [Release notes for v3.1.7](.github/RELEASE_NOTES_v3.1.7.md)
 
 ### Repository understanding
 
@@ -158,6 +158,27 @@ Optional OpenWiki retrieval uses [context budget settings](packages/coding-agent
 Generated pages are advisory. Check claims against the current source and tests.
 
 <!-- releases:start -->
+
+## Release v3.1.7
+
+### Added
+
+- Added pure constant, reflexive, and `.not.` polarity tautology evaluation across TypeScript, Python, and Rust in `native/omk-verify` (`src/const_eval.rs`) and `core/goal-verify/anti-reward-tautology.ts`, plus `tautological_assertion` reporting via optional `addedTautologicalAssertions` (emitted only when `> 0`) checked by `isDiffAuditTampered`.
+- Added multiset violation-site fingerprinting (`core/goal-verify/anti-reward-sites.ts`) and a multi-language BFS blueprint test graph (`core/goal-verify/blueprint-graph.ts`) resolving dynamic JS/TS `import()`, Rust `crate::`/`super::`/`self::`/`mod` paths, and hop-distance ranking.
+- Added Claude Sonnet 5.6 and Opus 5.6 compaction fallback support alongside native `omk-ai` streaming/handoff and `omk-providers` Google, OpenAI Chat Completions, K1 retry/cost parity, and CLI routing (#633, #635, #636, #641, #642, #645).
+
+### Changed
+
+- Reused tree-sitter parsers via `ParserPool` and skipped reparsing unchanged files with SHA-256 cached AST metrics in `native/omk-verify`.
+- Expanded `core/goal-verify/anti-reward-scanners.ts` for Rust/TypeScript parity (`fit`/`ftest`/`fdescribe`, `skipIf`/`runIf`/`fixme`, `process.exitCode=0`, `Deno.exit(0)`, `.catch(()=>{})`, `pytest.skip`/`xfail`, `os._exit(0)`, `debug_assert*!`, `#[cfg(any())]`, `let _ = catch_unwind`) and dead-branch assertion exclusion.
+
+### Fixed
+
+- The tmux status rail writes its once-per-second frame under `XDG_RUNTIME_DIR` when that directory is usable, so a busy disk under `TMPDIR` no longer stalls the UI. It falls back to the temporary directory otherwise (#643).
+- Hardened `TmuxStatusRail` against main-process event-loop stalls so a temporary pause does not kill a live viewer pane, cleaned up the status rail directory when the owner exits abruptly, and sped up extension startup with batch-scoped local helper cache reloads.
+- Bounded Google SSE buffering and redacted secrets in native `omk-ai` `Debug` output while removing the 30 s total timeout on provider streams (#634, #635, #640).
+
+Release notes live in [RELEASE_NOTES_v3.1.7.md](.github/RELEASE_NOTES_v3.1.7.md).
 
 ## Release v3.1.6
 
@@ -187,27 +208,6 @@ Release notes live in [RELEASE_NOTES_v3.1.6.md](.github/RELEASE_NOTES_v3.1.6.md)
 - Updated three production dependencies to patched versions to clear npm audit findings (#627).
 
 Release notes live in [RELEASE_NOTES_v3.1.5.md](.github/RELEASE_NOTES_v3.1.5.md).
-
-## Release v3.1.4
-
-### Added
-
-- Full-viewport scrollable TUI transcript body copy overlay (`Alt+C`, `/copy select`, `TranscriptCopyController`, `TranscriptCopyView`, `TranscriptCopyModel`) with downward drag auto-scrolling and prompt/sidebar non-overlap (`extraGutter` reservation in `status-sidebar-setup.ts`).
-- Opt-in native subagent subsystem (`OMK_NATIVE_SUBAGENTS=1`, default off) under `core/subagents/` and `core/extensions/builtin/native-subagents.ts` providing `define_subagent`, `invoke_subagent`, `send_message`, and `manage_subagents` with built-in presets (`self`, `research`, `reviewer`, `verifier`), git worktree isolation (`inherit`, `share`, `branch`), model tiering (`inherit`, `flash_lite`, `flash`, `pro`), persistent session reuse, and recursive descendant teardown.
-- Multi-chunk compaction summarization (`core/compaction/chunked-summarization.ts`), deterministic tab/space edit reindentation and similar-line recovery diagnostics (`core/tools/edit-reindent.ts`, `edit-stage-match.ts`, `edit-similar-lines.ts`, `edit-failure-feedback.ts`), and per-route failure cooldown tracking (`core/route-cooldown.ts`).
-
-### Changed
-
-- `core/extensions/builtin/command-safety-gate.ts` now uses `classifyCommandRiskV2` as the single parser authority, with `priv.*` precedence over non-privilege `confirm` verdicts, depth-overflow fail-closed (`shell.nested_depth_exceeded`), all-clause `find -exec` inspection, and interpreter inline flag extraction.
-- `core/adaptive-effort.ts` adds leaky-bucket switch budget refill (`EFFORT_SWITCH_REFILL_TURNS = 16`) for long sessions and escalates repeated non-bash `edit` failures on the same file to `debug`.
-- `core/agent-session.ts`, `core/provider-error-classification.ts`, `core/provider-retry.ts`, `core/quota-retry-policy.ts`, and `core/failover-model-switch.ts` consume structured provider error metadata (`providerError` / `providerErrorCode`), apply per-route cooldown ordering during route rotation and failover, and strip trailing failed assistant turns before compaction or retry.
-- `core/progress-stall.ts`, `core/subagent-loop-guard.ts`, and `core/finish-check.ts` break recurring error streaks on intervening settled successes, isolate subagent loop budgets per subagent key, and keep `<finish_discipline>` prompt injection idempotent across read-only tool checks.
-
-### Fixed
-
-- Fixed frozen argument mutation and in-queue enforcement checks in `core/tools/edit.ts` and `core/tools/write.ts`, and fixed extension runner isolation edge cases in `core/extensions/runner.ts`.
-
-Release notes live in [RELEASE_NOTES_v3.1.4.md](.github/RELEASE_NOTES_v3.1.4.md).
 
 <!-- releases:end -->
 
