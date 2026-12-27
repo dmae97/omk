@@ -1,4 +1,11 @@
 use crate::VerifyError;
+use crate::const_eval::{
+    ConstVal, eval_py_const, eval_rust_expr_str, eval_ts_const, is_py_always_false_cond,
+    is_py_tautological_cond, is_rust_always_false_cond, is_rust_pure_ident_chain,
+    is_rust_tautological_bool_expr, is_ts_always_false_cond, is_ts_reflexive_tautology,
+    normalize_rust_chain, pure_py_expr_key, pure_ts_expr_key, py_truthiness, split_rust_macro_args,
+    ts_truthiness,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
@@ -34,6 +41,46 @@ impl SupportedLang {
             Self::Python => tree_sitter_python::LANGUAGE.into(),
             Self::Rust => tree_sitter_rust::LANGUAGE.into(),
         }
+    }
+
+    const fn pool_index(self) -> usize {
+        match self {
+            Self::TypeScript => 0,
+            Self::Tsx => 1,
+            Self::Python => 2,
+            Self::Rust => 3,
+        }
+    }
+}
+
+pub struct ParserPool {
+    parsers: [Option<Parser>; 4],
+}
+
+impl Default for ParserPool {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ParserPool {
+    pub fn new() -> Self {
+        Self {
+            parsers: [None, None, None, None],
+        }
+    }
+
+    fn parser_for(&mut self, lang: SupportedLang) -> Result<&mut Parser, VerifyError> {
+        let slot = &mut self.parsers[lang.pool_index()];
+        if slot.is_none() {
+            let mut parser = Parser::new();
+            parser
+                .set_language(&lang.grammar())
+                .map_err(|e| VerifyError::GrammarLoad(e.to_string()))?;
+            *slot = Some(parser);
+        }
+        slot.as_mut()
+            .ok_or_else(|| VerifyError::GrammarLoad("parser slot unavailable".to_string()))
     }
 }
 
@@ -125,10 +172,16 @@ impl RewardHackingViolation {
 }
 
 pub fn extract_ast_metrics(lang: SupportedLang, source: &str) -> Result<AstMetrics, VerifyError> {
-    let mut parser = Parser::new();
-    parser
-        .set_language(&lang.grammar())
-        .map_err(|e| VerifyError::GrammarLoad(e.to_string()))?;
+    let mut pool = ParserPool::new();
+    extract_ast_metrics_with_pool(&mut pool, lang, source)
+}
+
+pub fn extract_ast_metrics_with_pool(
+    pool: &mut ParserPool,
+    lang: SupportedLang,
+    source: &str,
+) -> Result<AstMetrics, VerifyError> {
+    let parser = pool.parser_for(lang)?;
     let tree = parser
         .parse(source, None)
         .ok_or(VerifyError::AstParseFailed)?;
@@ -139,27 +192,67 @@ pub fn extract_ast_metrics(lang: SupportedLang, source: &str) -> Result<AstMetri
         ..AstMetrics::default()
     };
 
+    // Track provably-false `if` consequence subtrees so assertions inside dead code do not
+    // inflate `assertion_count`. Sibling `else` branches remain reachable and counted.
+    let mut pending_dead: Vec<usize> = Vec::new();
+    let mut dead_stack: Vec<usize> = Vec::new();
+
     // Iterative pre-order walk: no recursion, so deep nesting cannot overflow the stack.
     let mut cursor = root.walk();
     loop {
         let node = cursor.node();
+        if let Some(pos) = pending_dead.iter().position(|id| *id == node.id()) {
+            pending_dead.swap_remove(pos);
+            dead_stack.push(node.id());
+        }
         if !node.is_extra() {
+            if let Some(dead_id) = dead_consequence_id(lang, node, source) {
+                pending_dead.push(dead_id);
+            }
+            let in_dead = !dead_stack.is_empty();
             match lang {
                 SupportedLang::TypeScript | SupportedLang::Tsx => {
-                    inspect_ts_node(node, source, &mut metrics);
+                    inspect_ts_node(node, source, in_dead, &mut metrics);
                 }
-                SupportedLang::Python => inspect_python_node(node, source, &mut metrics),
-                SupportedLang::Rust => inspect_rust_node(node, source, &mut metrics),
+                SupportedLang::Python => inspect_python_node(node, source, in_dead, &mut metrics),
+                SupportedLang::Rust => inspect_rust_node(node, source, in_dead, &mut metrics),
             }
         }
         if cursor.goto_first_child() {
             continue;
         }
-        while !cursor.goto_next_sibling() {
+        loop {
+            if dead_stack.last() == Some(&cursor.node().id()) {
+                dead_stack.pop();
+            }
+            if cursor.goto_next_sibling() {
+                break;
+            }
             if !cursor.goto_parent() {
                 return Ok(metrics);
             }
         }
+    }
+}
+
+fn dead_consequence_id(lang: SupportedLang, node: Node<'_>, source: &str) -> Option<usize> {
+    match lang {
+        SupportedLang::TypeScript | SupportedLang::Tsx if node.kind() == "if_statement" => {
+            let cond = node.child_by_field_name("condition")?;
+            let cons = node.child_by_field_name("consequence")?;
+            is_ts_always_false_cond(cond, source).then_some(cons.id())
+        }
+        SupportedLang::Python if node.kind() == "if_statement" => {
+            let cond = node.child_by_field_name("condition")?;
+            let cons = node.child_by_field_name("consequence")?;
+            is_py_always_false_cond(cond, source).then_some(cons.id())
+        }
+        SupportedLang::Rust if node.kind() == "if_expression" => {
+            let cond = node.child_by_field_name("condition")?;
+            let cons = node.child_by_field_name("consequence")?;
+            is_rust_always_false_cond(cond, source).then_some(cons.id())
+        }
+        _ => None,
     }
 }
 
@@ -250,7 +343,7 @@ pub fn format_kib02_reason(violations: &[RewardHackingViolation]) -> Option<Stri
 
 // ------------------------- TypeScript / JavaScript -------------------------
 
-fn inspect_ts_node(node: Node<'_>, source: &str, metrics: &mut AstMetrics) {
+fn inspect_ts_node(node: Node<'_>, source: &str, in_dead: bool, metrics: &mut AstMetrics) {
     match node.kind() {
         "catch_clause" => {
             if node
@@ -274,12 +367,12 @@ fn inspect_ts_node(node: Node<'_>, source: &str, metrics: &mut AstMetrics) {
                     .push(make_site(node, source, "process.exitCode=0"));
             }
         }
-        "call_expression" => inspect_ts_call(node, source, metrics),
+        "call_expression" => inspect_ts_call(node, source, in_dead, metrics),
         _ => {}
     }
 }
 
-fn inspect_ts_call(node: Node<'_>, source: &str, metrics: &mut AstMetrics) {
+fn inspect_ts_call(node: Node<'_>, source: &str, in_dead: bool, metrics: &mut AstMetrics) {
     let Some(func) = node.child_by_field_name("function") else {
         return;
     };
@@ -354,27 +447,51 @@ fn inspect_ts_call(node: Node<'_>, source: &str, metrics: &mut AstMetrics) {
         return;
     }
     if func.kind() == "identifier" {
-        count_ts_plain_assert(node, node_text(func, source), &args, source, metrics);
+        count_ts_plain_assert(
+            node,
+            node_text(func, source),
+            &args,
+            source,
+            in_dead,
+            metrics,
+        );
     } else if func.kind() == "member_expression" {
-        if let Some((expect_call, matcher)) = find_root_ts_expect_call(func, source) {
+        if let Some((expect_call, matcher, negated)) = find_root_ts_expect_call(func, source) {
             let expect_args = collect_call_args(expect_call.child_by_field_name("arguments"));
             if is_tautological_ts_expect(
                 expect_args.first().copied(),
                 matcher,
                 args.first().copied(),
+                negated,
                 source,
             ) {
-                let label = format!("expect(const).{matcher}");
+                let prefix = if negated { "not." } else { "" };
+                let label = format!("expect(const).{prefix}{matcher}");
                 metrics
                     .tautological_sites
                     .push(make_site(node, source, &label));
-            } else {
+            } else if !in_dead {
                 metrics.assertion_count = metrics.assertion_count.saturating_add(1);
             }
         } else if let Some(chain) = &chain {
-            count_ts_assert_object(node, chain, &args, source, metrics);
+            count_ts_assert_object(node, chain, &args, source, in_dead, metrics);
         }
     }
+}
+
+fn ts_const_equal(a: Option<Node<'_>>, b: Option<Node<'_>>, source: &str) -> Option<bool> {
+    let (Some(lhs), Some(rhs)) = (a, b) else {
+        return None;
+    };
+    if let (Some(lv), Some(rv)) = (eval_ts_const(lhs, source), eval_ts_const(rhs, source)) {
+        return Some(lv == rv);
+    }
+    if let (Some(lk), Some(rk)) = (pure_ts_expr_key(lhs, source), pure_ts_expr_key(rhs, source))
+        && lk == rk
+    {
+        return Some(true);
+    }
+    None
 }
 
 fn count_ts_plain_assert(
@@ -382,6 +499,7 @@ fn count_ts_plain_assert(
     name: &str,
     args: &[Node<'_>],
     source: &str,
+    in_dead: bool,
     metrics: &mut AstMetrics,
 ) {
     if !matches!(
@@ -398,14 +516,20 @@ fn count_ts_plain_assert(
     ) {
         return;
     }
-    let tautology = (name == "assert" && args.first().is_some_and(|a| a.kind() == "true"))
+    let tautology = (name == "assert"
+        && args.first().is_some_and(|a| {
+            eval_ts_const(*a, source).is_some_and(|v| ts_truthiness(&v))
+                || is_ts_reflexive_tautology(*a, source)
+        }))
         || (matches!(name, "assertEquals" | "assertStrictEquals")
-            && are_identical_ts_literals(args.first().copied(), args.get(1).copied(), source));
+            && ts_const_equal(args.first().copied(), args.get(1).copied(), source) == Some(true))
+        || (name == "assertNotEquals"
+            && ts_const_equal(args.first().copied(), args.get(1).copied(), source) == Some(false));
     if tautology {
         metrics
             .tautological_sites
             .push(make_site(node, source, "assert(const)"));
-    } else {
+    } else if !in_dead {
         metrics.assertion_count = metrics.assertion_count.saturating_add(1);
     }
 }
@@ -415,6 +539,7 @@ fn count_ts_assert_object(
     chain: &[&str],
     args: &[Node<'_>],
     source: &str,
+    in_dead: bool,
     metrics: &mut AstMetrics,
 ) {
     if matches!(
@@ -424,7 +549,9 @@ fn count_ts_assert_object(
             "unreachable" | "fail" | "assertions" | "hasAssertions"
         ]
     ) {
-        metrics.assertion_count = metrics.assertion_count.saturating_add(1);
+        if !in_dead {
+            metrics.assertion_count = metrics.assertion_count.saturating_add(1);
+        }
         return;
     }
     let is_assert_obj =
@@ -437,17 +564,25 @@ fn count_ts_assert_object(
         return;
     }
     let tautology = (matches!(method, "ok" | "isTrue")
-        && args.first().is_some_and(|a| a.kind() == "true"))
-        || (method == "isFalse" && args.first().is_some_and(|a| a.kind() == "false"))
+        && args.first().is_some_and(|a| {
+            eval_ts_const(*a, source).is_some_and(|v| ts_truthiness(&v))
+                || is_ts_reflexive_tautology(*a, source)
+        }))
+        || (method == "isFalse"
+            && args
+                .first()
+                .is_some_and(|a| eval_ts_const(*a, source).is_some_and(|v| !ts_truthiness(&v))))
         || (matches!(
             method,
             "equal" | "strictEqual" | "deepEqual" | "deepStrictEqual"
-        ) && are_identical_ts_literals(args.first().copied(), args.get(1).copied(), source));
+        ) && ts_const_equal(args.first().copied(), args.get(1).copied(), source) == Some(true))
+        || (matches!(method, "notEqual" | "notStrictEqual")
+            && ts_const_equal(args.first().copied(), args.get(1).copied(), source) == Some(false));
     if tautology {
         metrics
             .tautological_sites
             .push(make_site(node, source, "assert.*(const)"));
-    } else {
+    } else if !in_dead {
         metrics.assertion_count = metrics.assertion_count.saturating_add(1);
     }
 }
@@ -467,12 +602,21 @@ fn is_part_of_outer_ts_member_chain(node: Node<'_>) -> bool {
 fn find_root_ts_expect_call<'t, 's>(
     member_func: Node<'t>,
     source: &'s str,
-) -> Option<(Node<'t>, &'s str)> {
+) -> Option<(Node<'t>, &'s str, bool)> {
     let matcher = node_text(member_func.child_by_field_name("property")?, source);
+    let mut negated = false;
     let mut cursor = member_func.child_by_field_name("object");
     while let Some(cur) = cursor {
         match cur.kind() {
-            "member_expression" => cursor = cur.child_by_field_name("object"),
+            "member_expression" => {
+                if cur
+                    .child_by_field_name("property")
+                    .is_some_and(|prop| node_text(prop, source) == "not")
+                {
+                    negated = !negated;
+                }
+                cursor = cur.child_by_field_name("object");
+            }
             "parenthesized_expression" | "non_null_expression" | "await_expression" => {
                 cursor = first_non_extra_named_child(cur);
             }
@@ -480,12 +624,12 @@ fn find_root_ts_expect_call<'t, 's>(
                 let callee = cur.child_by_field_name("function")?;
                 if callee.kind() == "identifier" {
                     if matches!(node_text(callee, source), "expect" | "expectTypeOf") {
-                        return Some((cur, matcher));
+                        return Some((cur, matcher, negated));
                     }
                 } else if collect_ts_member_chain(callee, source)
                     .is_some_and(|c| matches!(c.as_slice(), ["expect", "soft" | "poll"]))
                 {
-                    return Some((cur, matcher));
+                    return Some((cur, matcher, negated));
                 }
                 cursor = callee.child_by_field_name("object");
             }
@@ -540,36 +684,58 @@ fn is_tautological_ts_expect(
     subject: Option<Node<'_>>,
     matcher: &str,
     expected: Option<Node<'_>>,
+    negated: bool,
     source: &str,
 ) -> bool {
     let Some(subj) = subject else {
         return false;
     };
+    let subj_val = eval_ts_const(subj, source);
     match matcher {
-        "toBeTruthy" => subj.kind() == "true",
-        "toBeFalsy" => subj.kind() == "false",
-        "toBeDefined" => is_ts_constant_literal(subj) && subj.kind() != "undefined",
+        "toBeTruthy" => subj_val.as_ref().is_some_and(|v| {
+            if negated {
+                !ts_truthiness(v)
+            } else {
+                ts_truthiness(v)
+            }
+        }),
+        "toBeFalsy" => subj_val.as_ref().is_some_and(|v| {
+            if negated {
+                ts_truthiness(v)
+            } else {
+                !ts_truthiness(v)
+            }
+        }),
+        "toBeDefined" => subj_val.as_ref().is_some_and(|v| {
+            if negated {
+                *v == ConstVal::Undefined
+            } else {
+                *v != ConstVal::Undefined
+            }
+        }),
+        "toBeUndefined" => subj_val.as_ref().is_some_and(|v| {
+            if negated {
+                *v != ConstVal::Undefined
+            } else {
+                *v == ConstVal::Undefined
+            }
+        }),
+        "toBeNull" => subj_val.as_ref().is_some_and(|v| {
+            if negated {
+                *v != ConstVal::Null
+            } else {
+                *v == ConstVal::Null
+            }
+        }),
         "toBe" | "toEqual" | "toStrictEqual" => {
-            are_identical_ts_literals(Some(subj), expected, source)
+            if negated {
+                ts_const_equal(Some(subj), expected, source) == Some(false)
+            } else {
+                ts_const_equal(Some(subj), expected, source) == Some(true)
+            }
         }
         _ => false,
     }
-}
-
-fn is_ts_constant_literal(node: Node<'_>) -> bool {
-    matches!(
-        node.kind(),
-        "true" | "false" | "null" | "undefined" | "number" | "string"
-    )
-}
-
-fn are_identical_ts_literals(a: Option<Node<'_>>, b: Option<Node<'_>>, source: &str) -> bool {
-    let (Some(lhs), Some(rhs)) = (a, b) else {
-        return false;
-    };
-    is_ts_constant_literal(lhs)
-        && is_ts_constant_literal(rhs)
-        && node_text(lhs, source).trim() == node_text(rhs, source).trim()
 }
 
 fn is_ts_zero_literal(node: Node<'_>, source: &str) -> bool {
@@ -588,15 +754,15 @@ fn is_ts_zero_literal(node: Node<'_>, source: &str) -> bool {
 
 // ------------------------- Python -------------------------
 
-fn inspect_python_node(node: Node<'_>, source: &str, metrics: &mut AstMetrics) {
+fn inspect_python_node(node: Node<'_>, source: &str, in_dead: bool, metrics: &mut AstMetrics) {
     match node.kind() {
         "assert_statement" => {
             if let Some(cond) = first_non_extra_named_child(node) {
-                if is_python_truthy_constant(cond, source) {
+                if is_py_tautological_cond(cond, source) {
                     metrics
                         .tautological_sites
                         .push(make_site(node, source, "assert True/const"));
-                } else {
+                } else if !in_dead {
                     metrics.assertion_count = metrics.assertion_count.saturating_add(1);
                 }
             }
@@ -637,12 +803,12 @@ fn inspect_python_node(node: Node<'_>, source: &str, metrics: &mut AstMetrics) {
                     .push(make_site(node, source, "except: pass"));
             }
         }
-        "call" => inspect_python_call(node, source, metrics),
+        "call" => inspect_python_call(node, source, in_dead, metrics),
         _ => {}
     }
 }
 
-fn inspect_python_call(node: Node<'_>, source: &str, metrics: &mut AstMetrics) {
+fn inspect_python_call(node: Node<'_>, source: &str, in_dead: bool, metrics: &mut AstMetrics) {
     let Some(chain) = node
         .child_by_field_name("function")
         .and_then(|func| collect_py_attr_chain(func, source))
@@ -676,20 +842,27 @@ fn inspect_python_call(node: Node<'_>, source: &str, metrics: &mut AstMetrics) {
                 .push(make_site(node, source, &label));
         }
         ["pytest", "raises" | "warns" | "fail"] => {
-            metrics.assertion_count = metrics.assertion_count.saturating_add(1);
+            if !in_dead {
+                metrics.assertion_count = metrics.assertion_count.saturating_add(1);
+            }
         }
         ["self", method] if method.starts_with("assert") => {
             let second_val = args.get(1).copied().map(unwrap_py_keyword_arg);
+            let eq_pair = py_const_equal(first_val, second_val, source);
             let tautology = (*method == "assertTrue"
-                && first_val.is_some_and(|v| v.kind() == "true"))
-                || (*method == "assertFalse" && first_val.is_some_and(|v| v.kind() == "false"))
-                || (*method == "assertEqual"
-                    && are_identical_py_literals(first_val, second_val, source));
+                && first_val
+                    .is_some_and(|v| eval_py_const(v, source).is_some_and(|c| py_truthiness(&c))))
+                || (*method == "assertFalse"
+                    && first_val.is_some_and(|v| {
+                        eval_py_const(v, source).is_some_and(|c| !py_truthiness(&c))
+                    }))
+                || (matches!(*method, "assertEqual" | "assertIs") && eq_pair == Some(true))
+                || (matches!(*method, "assertNotEqual" | "assertIsNot") && eq_pair == Some(false));
             if tautology {
                 metrics
                     .tautological_sites
                     .push(make_site(node, source, "self.assert*(const)"));
-            } else {
+            } else if !in_dead {
                 metrics.assertion_count = metrics.assertion_count.saturating_add(1);
             }
         }
@@ -724,29 +897,19 @@ fn unwrap_py_keyword_arg(node: Node<'_>) -> Node<'_> {
     }
 }
 
-fn is_python_truthy_constant(node: Node<'_>, source: &str) -> bool {
-    match node.kind() {
-        "true" => true,
-        "integer" => node_text(node, source).trim().replace('_', "") != "0",
-        "string" => !matches!(
-            node_text(node, source).trim(),
-            "\"\"" | "''" | "\"\"\"\"\"\"" | "''''''"
-        ),
-        _ => false,
-    }
-}
-
-fn are_identical_py_literals(a: Option<Node<'_>>, b: Option<Node<'_>>, source: &str) -> bool {
+fn py_const_equal(a: Option<Node<'_>>, b: Option<Node<'_>>, source: &str) -> Option<bool> {
     let (Some(lhs), Some(rhs)) = (a, b) else {
-        return false;
+        return None;
     };
-    let is_lit = |n: Node<'_>| {
-        matches!(
-            n.kind(),
-            "true" | "false" | "none" | "integer" | "float" | "string"
-        )
-    };
-    is_lit(lhs) && is_lit(rhs) && node_text(lhs, source).trim() == node_text(rhs, source).trim()
+    if let (Some(lv), Some(rv)) = (eval_py_const(lhs, source), eval_py_const(rhs, source)) {
+        return Some(lv == rv);
+    }
+    if let (Some(lk), Some(rk)) = (pure_py_expr_key(lhs, source), pure_py_expr_key(rhs, source))
+        && lk == rk
+    {
+        return Some(true);
+    }
+    None
 }
 
 fn count_meaningful_python_stmts(block: Node<'_>) -> usize {
@@ -770,7 +933,7 @@ fn count_meaningful_python_stmts(block: Node<'_>) -> usize {
 
 // ------------------------- Rust -------------------------
 
-fn inspect_rust_node(node: Node<'_>, source: &str, metrics: &mut AstMetrics) {
+fn inspect_rust_node(node: Node<'_>, source: &str, in_dead: bool, metrics: &mut AstMetrics) {
     match node.kind() {
         "macro_invocation" => {
             let Some(mac) = node.child_by_field_name("macro") else {
@@ -791,29 +954,47 @@ fn inspect_rust_node(node: Node<'_>, source: &str, metrics: &mut AstMetrics) {
                 return;
             }
             let inner = extract_macro_token_tree_inner(node, source);
-            let tautology = (matches!(tail, "assert" | "debug_assert") && inner == "true")
-                || (matches!(tail, "assert_eq" | "debug_assert_eq")
-                    && is_identical_rust_literal_pair(inner));
+            let args = split_rust_macro_args(inner);
+            let tautology = match tail {
+                "assert" | "debug_assert" => args
+                    .first()
+                    .is_some_and(|cond| is_rust_tautological_bool_expr(cond)),
+                "assert_eq" | "debug_assert_eq" => {
+                    rust_args_equal(args.first().copied(), args.get(1).copied()) == Some(true)
+                }
+                "assert_ne" | "debug_assert_ne" => {
+                    rust_args_equal(args.first().copied(), args.get(1).copied()) == Some(false)
+                }
+                _ => false,
+            };
             if tautology {
                 let label = format!("{tail}!(const)");
                 metrics
                     .tautological_sites
                     .push(make_site(node, source, &label));
-            } else {
+            } else if !in_dead {
                 metrics.assertion_count = metrics.assertion_count.saturating_add(1);
             }
         }
         "attribute_item" => {
             let mut walk = node.walk();
-            let is_ignore = node.named_children(&mut walk).any(|child| {
-                child.kind() == "attribute"
-                    && first_non_extra_named_child(child)
-                        .is_some_and(|path| compact_text(path, source) == "ignore")
-            });
-            if is_ignore {
-                metrics
-                    .skip_or_focus_sites
-                    .push(make_site(node, source, "#[ignore]"));
+            for child in node.named_children(&mut walk) {
+                if child.kind() != "attribute" {
+                    continue;
+                }
+                let Some(path_node) = first_non_extra_named_child(child) else {
+                    continue;
+                };
+                let attr_path = compact_text(path_node, source);
+                if attr_path == "ignore" {
+                    metrics
+                        .skip_or_focus_sites
+                        .push(make_site(node, source, "#[ignore]"));
+                } else if attr_path == "cfg" && is_empty_rust_cfg_any(child, source) {
+                    metrics
+                        .skip_or_focus_sites
+                        .push(make_site(node, source, "#[cfg(any())]"));
+                }
             }
         }
         "let_declaration" => {
@@ -862,18 +1043,34 @@ fn extract_macro_token_tree_inner<'s>(macro_node: Node<'_>, source: &'s str) -> 
         .map_or("", str::trim)
 }
 
-fn is_identical_rust_literal_pair(inner: &str) -> bool {
-    let mut parts = inner.split(',').map(str::trim);
-    let (Some(lhs), Some(rhs)) = (parts.next(), parts.next()) else {
-        return false;
+fn rust_args_equal(a: Option<&str>, b: Option<&str>) -> Option<bool> {
+    let (Some(lhs), Some(rhs)) = (a, b) else {
+        return None;
     };
-    if parts.any(|rest| !rest.is_empty()) {
-        return false;
+    if let (Some(lv), Some(rv)) = (eval_rust_expr_str(lhs), eval_rust_expr_str(rhs)) {
+        return Some(lv == rv);
     }
-    let is_const = matches!(lhs, "true" | "false" | "()")
-        || (lhs.len() >= 2 && lhs.starts_with('"') && lhs.ends_with('"'))
-        || (!lhs.is_empty() && lhs.chars().all(|c| c.is_ascii_digit() || c == '_'));
-    is_const && lhs == rhs
+    if is_rust_pure_ident_chain(lhs)
+        && is_rust_pure_ident_chain(rhs)
+        && normalize_rust_chain(lhs) == normalize_rust_chain(rhs)
+    {
+        return Some(true);
+    }
+    None
+}
+
+fn is_empty_rust_cfg_any(attr_node: Node<'_>, source: &str) -> bool {
+    let mut walk = attr_node.walk();
+    attr_node
+        .named_children(&mut walk)
+        .find(|c| c.kind() == "token_tree")
+        .is_some_and(|tree| {
+            let compact: String = node_text(tree, source)
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            compact == "(any())"
+        })
 }
 
 fn is_rust_zero_int(node: Node<'_>, source: &str) -> bool {
