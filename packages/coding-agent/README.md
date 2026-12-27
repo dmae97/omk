@@ -248,7 +248,7 @@ and needs no credit card. Model costs are separate on every plan.
 Two AdaptOrch tools need no account.
 [adaptorch-gate](https://github.com/dmae97/adaptorch-skills/blob/main/docs/test-gate.md)
 runs your test command with the test files of the base commit and shows which tests a
-change hid, skipped or rewrote. It uses the MIT license.
+change hid, skipped or rewrote. It comes under the ClassicMate Installation and Use License.
 [AdaptOrch PR Guard](https://github.com/dmae97/adaptorch-action) is a proprietary
 GitHub Action that flags pull requests with source changes but no test changes, or
 with likely credentials.

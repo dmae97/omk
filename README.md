@@ -111,9 +111,10 @@ problem after the change is made, whichever agent made it:
 - [adaptorch-gate](https://github.com/dmae97/adaptorch-skills/blob/main/docs/test-gate.md) runs your test command on the new code with the test files of the base commit. It shows which tests the change hid, skipped or rewrote. You can use it in a terminal, as a Git hook or as a Claude Code Stop hook.
 - [AdaptOrch PR Guard](https://github.com/dmae97/adaptorch-action) is a GitHub Action. From v1.3.0 it can run the same gate on each pull request. It also flags likely credentials and source changes without test changes.
 
-Neither tool needs an account. The gate uses the MIT license like OMK. The Action is
-proprietary. The gate runs your tests several times, and it cannot judge whether a
-test checks the right thing.
+Neither tool needs an account. The gate comes under the
+[ClassicMate Installation and Use License](https://github.com/dmae97/adaptorch-skills/blob/main/LICENSE)
+and the Action is proprietary. The gate runs your tests several times, and it cannot
+judge whether a test checks the right thing.
 
 ## Control loop & opt-in harness stack
 
