@@ -46,10 +46,9 @@ export function replaceTextContent(msg: ToolResultMessage, nextText: string): To
 }
 
 function normalizeVerifyCommandKey(command: string | undefined): string | undefined {
-	if (!command) return undefined;
-	const match = VERIFY_CMD_RE.exec(command);
-	if (!match) return undefined;
-	return match[1].toLowerCase().replace(/\s+/g, " ");
+	if (!command || !VERIFY_CMD_RE.test(command)) return undefined;
+	// The whole command: a pass of another target, directory or `|| true` variant proves nothing about this failure.
+	return command.trim().replace(/\s+/g, " ");
 }
 
 export function collectToolCallMeta(messages: readonly AgentMessage[]): Map<string, ToolCallMeta> {

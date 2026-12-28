@@ -83,10 +83,10 @@ export function applyTieredObservationCompaction(
 		const toolMsg = msg as ToolResultMessage;
 		const meta = callIndex.get(toolMsg.toolCallId);
 		const turn = meta?.turn ?? i + 1;
-		if (meta && MUTATING_TOOLS.has(toolMsg.toolName)) {
+		if (meta && !toolMsg.isError && MUTATING_TOOLS.has(toolMsg.toolName)) {
 			for (const p of meta.paths) lastEditTurnByPath.set(p, turn);
 		}
-		if (meta?.readRangeKey && toolMsg.toolName === "read") {
+		if (meta?.readRangeKey && !toolMsg.isError && toolMsg.toolName === "read") {
 			lastReadTurnByRange.set(meta.readRangeKey, turn);
 			if (meta.isFullRead && meta.path) lastFullReadTurnByPath.set(meta.path, turn);
 		}
