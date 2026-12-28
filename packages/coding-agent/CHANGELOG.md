@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Shortened tool results now fill their 3 KB budget with whole lines instead of always stopping at 15 head and 25 tail lines.
+
 ### Fixed
 
 - `tool_search` now finds extension tools hidden by `OMK_CORE4_LAZY_SCHEMA`, also when no MCP server is connected, and a tool it finds is callable on the next turn of the same run.

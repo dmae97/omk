@@ -10,4 +10,33 @@ describe("readonly-bash-claim hardening regressions", () => {
 		expect(isReadOnlyBashCommand("cat C:/Windows/win.ini")).toBe(false);
 		expect(isReadOnlyBashCommand("cat foo\0bar")).toBe(false);
 	});
+
+	it.each([
+		"sort --outpu=out a.txt",
+		"sort --ou=out a.txt",
+		"sort --o out a.txt",
+		"cat a.txt | sort --outp=out",
+		"sort --compress-prog=sh a.txt",
+		"tree -R -L 1 -H x",
+		"tree -aR -L 1",
+		"file -C -m magic",
+		"file --compile -m magic",
+		"file --comp -m magic",
+		"tail --fol=name a.txt",
+		"tail --f a.txt",
+	])("rejects abbreviated or tool-specific options that write or never end: %s", (command) => {
+		expect(isReadOnlyBashCommand(command)).toBe(false);
+	});
+
+	it.each([
+		"sort --reverse a.txt",
+		"sort -- a.txt",
+		"tree -L 2",
+		"file -m magic a.txt",
+		"tail --lines=3 a.txt",
+		"ls --color=never",
+		"rg --follow a",
+	])("still accepts %s", (command) => {
+		expect(isReadOnlyBashCommand(command)).toBe(true);
+	});
 });
