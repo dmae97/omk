@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- The read-only `bash` classifier now rejects abbreviated long options such as `sort --outp=file` and `tail --fol`, and the file-writing `tree -R` and `file -C`.
+
 ## [3.1.7] - 2026-12-27
 
 ### Changed
