@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Tiered compaction no longer folds a file read after a later edit or re-read of that file failed, and no longer clears a failed check unless the same command passes.
+- `bash` output over 3 KB is no longer shortened before the model sees it once when `OMK_TIERED_COMPACTION` is on.
 - Stale-output masking (`OMK_COMPACT_MASK_STALE_TOOL_OUTPUT`) and tiered compaction (`OMK_TIERED_COMPACTION`) no longer shorten tool results the model has not answered yet. When keeping them would fill 75% or more of the context window, they are compacted as before.
 
 ## [3.1.7] - 2026-12-27
