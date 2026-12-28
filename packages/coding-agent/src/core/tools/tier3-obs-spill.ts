@@ -120,9 +120,25 @@ export function formatTier3StreamSummary(params: {
 	].join("\n");
 }
 
+/** Grows both ends in their given ratio while the next whole line still fits. Never returns less than it was given. */
+function fillBudget(lines: readonly string[], head: number, tail: number, budgetBytes: number): [number, number] {
+	const size = (line: string): number => Buffer.byteLength(line, "utf8") + 1;
+	let left = budgetBytes;
+	for (const line of [...lines.slice(0, head), ...lines.slice(-tail)]) left -= size(line);
+	let [headKept, tailKept] = [head, tail];
+	while (headKept + tailKept < lines.length) {
+		const growHead = headKept * tail < tailKept * head;
+		left -= size(growHead ? lines[headKept] : lines[lines.length - 1 - tailKept]);
+		if (left < 0) break;
+		if (growHead) headKept++;
+		else tailKept++;
+	}
+	return [headKept, tailKept];
+}
+
 /**
- * TIER_3_BULK_STDOUT operator: when output exceeds 3 KB, retain top 15 + bottom 25 lines
- * and spill full raw text atomically to a per-UID `0700` directory (`0600` file) for grep-only follow-up.
+ * TIER_3_BULK_STDOUT operator: when output exceeds 3 KB, retain at least the top 15 + bottom 25 lines,
+ * more while whole lines fit the budget, and spill full raw text atomically to a per-UID `0700` directory (`0600` file) for grep-only follow-up.
  */
 export function spillTier3BulkStdout(rawText: string, options: Tier3BulkSpillOptions = {}): Tier3BulkSpillResult {
 	const thresholdBytes = finitePosInt(options.thresholdBytes, HARNESS_PARETO_DEFAULTS.TIER3_BULK_STDOUT_BYTES, 512);
@@ -149,10 +165,18 @@ export function spillTier3BulkStdout(rawText: string, options: Tier3BulkSpillOpt
 		return { spilled: true, content: clipped, originalBytes, spillPath, sha256, omittedLines: 0 };
 	}
 
-	const head = lines.slice(0, headCount);
-	const tail = lines.slice(-tailCount);
-	const omittedLines = lines.length - headCount - tailCount;
-	const marker = `[TIER_3_BULK_STDOUT: omitted ${omittedLines} lines (${originalBytes} bytes total); ${locationNote}]`;
+	const markerFor = (omitted: number): string =>
+		`[TIER_3_BULK_STDOUT: omitted ${omitted} lines (${originalBytes} bytes total); ${locationNote}]`;
+	const [headKept, tailKept] = fillBudget(
+		lines,
+		headCount,
+		tailCount,
+		thresholdBytes - Buffer.byteLength(markerFor(lines.length), "utf8"),
+	);
+	const head = lines.slice(0, headKept);
+	const tail = lines.slice(-tailKept);
+	const omittedLines = lines.length - headKept - tailKept;
+	const marker = markerFor(omittedLines);
 	let content = [...head, marker, ...tail].join("\n");
 	if (Buffer.byteLength(content, "utf8") > thresholdBytes) {
 		const lineBudget = Math.max(

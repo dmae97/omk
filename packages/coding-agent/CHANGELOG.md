@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Shortened tool results now fill their 3 KB budget with whole lines instead of always stopping at 15 head and 25 tail lines.
+
 ### Fixed
 
 - Tiered compaction no longer folds a file read after a later edit or re-read of that file failed, and no longer clears a failed check unless the same command passes.
