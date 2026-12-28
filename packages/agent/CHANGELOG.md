@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- `Agent.prepareNextTurn` now also receives the finished turn's context.
+
 ## [3.1.7] - 2026-12-27
 
 ### Changed

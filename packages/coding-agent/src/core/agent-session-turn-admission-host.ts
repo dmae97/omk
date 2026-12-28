@@ -54,6 +54,22 @@ export function setRequiredToolSource(session: object, source: RequiredToolSourc
 	else requiredToolSources.delete(session);
 }
 
+/**
+ * A run selects its tools once. Select them again only after `tool_search` changed what is active, so every other
+ * turn resends the same tool list and keeps the provider's prompt cache.
+ */
+function refreshToolsAfterActivation(session: TurnAdmissionSession): void {
+	const activeKey = (): string => [...(session._deferredToolActivator?.activeGroups() ?? [])].sort().join("\n");
+	let selectedFor = activeKey();
+	const agent = session.agent;
+	agent.prepareNextTurn = (_signal, turn) => {
+		const key = activeKey();
+		if (!turn || !agent.prepareTools || key === selectedFor) return undefined;
+		selectedFor = key;
+		return { context: { ...turn.context, tools: agent.prepareTools(agent.state.tools.slice(), []) } };
+	};
+}
+
 export function installTurnAdmission(session: TurnAdmissionSession): SessionTurnAdmission {
 	// One tool selection serves admission and the admitted run: MCP servers the model's input
 	// budget cannot carry are withheld per request, never removed from the active tool set.
@@ -86,6 +102,7 @@ export function installTurnAdmission(session: TurnAdmissionSession): SessionTurn
 				kind: error.kind,
 			}),
 	});
+	refreshToolsAfterActivation(session);
 	if (!bus) {
 		session.agent.prepareTools = (tools, pending) => turnAdmission.fitTools(tools, pending);
 		return turnAdmission;

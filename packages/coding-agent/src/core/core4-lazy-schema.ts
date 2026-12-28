@@ -124,6 +124,11 @@ export function buildCore4InitialPromptPrefix(options: Core4InitialPromptOptions
 	};
 }
 
+/** `tool_search` group of a tool that `filterToolsForCore4Turn` hides. One group per tool, so a match admits only itself. */
+export function core4HiddenToolGroup(toolName: string): string | undefined {
+	return CORE4_TOOL_NAMES.has(toolName) || toolName === "tool_search" ? undefined : `tool:${toolName}`;
+}
+
 /** Admit only Core-4 tools (plus `tool_search` when deferred tools exist) and explicitly activated tail tools. */
 export function filterToolsForCore4Turn(
 	allTools: readonly AgentTool[],
