@@ -14,23 +14,12 @@ import {
 	resolveNormalizedStagedEdits,
 } from "./edit-diff-staged.ts";
 import { countOverlappingOccurrences } from "./edit-occurrences.ts";
+import { decodeForEdit, type OriginalReplacement } from "./edit-original.ts";
 import { type EditStageNumber, isEditFuzzyMatchEnabled } from "./edit-stage-match.ts";
 import { resolveToCwd } from "./path-utils.ts";
 
-export function detectLineEnding(content: string): "\r\n" | "\n" {
-	const crlfIdx = content.indexOf("\r\n");
-	const lfIdx = content.indexOf("\n");
-	if (lfIdx === -1) return "\n";
-	if (crlfIdx === -1) return "\n";
-	return crlfIdx < lfIdx ? "\r\n" : "\n";
-}
-
 export function normalizeToLF(text: string): string {
 	return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-}
-
-export function restoreLineEndings(text: string, ending: "\r\n" | "\n"): string {
-	return ending === "\r\n" ? text.replace(/\n/g, "\r\n") : text;
 }
 
 /**
@@ -219,16 +208,15 @@ export interface Edit {
 	newText: string;
 }
 
-interface MatchedEdit {
+interface MatchedEdit extends OriginalReplacement {
 	editIndex: number;
-	matchIndex: number;
-	matchLength: number;
-	newText: string;
 }
 
 export interface AppliedEditsResult {
 	baseContent: string;
 	newContent: string;
+	/** What turned the base into the new content, by position. */
+	replacements: readonly OriginalReplacement[];
 	stages?: EditStageNumber[];
 }
 
@@ -388,7 +376,7 @@ export function applyEditsToNormalizedContent(
 		throw getNoChangeError(path, normalizedEdits.length);
 	}
 
-	return stages ? { baseContent, newContent, stages } : { baseContent, newContent };
+	return { baseContent, newContent, replacements: matchedEdits, ...(stages ? { stages } : {}) };
 }
 
 /** Generate a standard unified patch. */
@@ -558,7 +546,7 @@ export async function computeEditsDiff(
 		}
 
 		// Read the file
-		const rawContent = await readFile(absolutePath, "utf-8");
+		const rawContent = decodeForEdit(await readFile(absolutePath), path);
 
 		// Strip BOM before matching (LLM won't include invisible BOM in oldText)
 		const { text: content } = stripBom(rawContent);

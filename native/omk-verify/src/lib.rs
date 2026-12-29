@@ -6,11 +6,12 @@
 //! protection belongs to the sandbox, and completion is closed by the receipt tree hash.
 
 pub mod ast_audit;
+mod const_eval;
 pub mod snapshot;
 
 pub use ast_audit::{
-    AstMetrics, RewardHackingViolation, SourceSite, SupportedLang, diff_ast_metrics,
-    extract_ast_metrics, format_kib02_reason,
+    AstMetrics, ParserPool, RewardHackingViolation, SourceSite, SupportedLang, diff_ast_metrics,
+    extract_ast_metrics, extract_ast_metrics_with_pool, format_kib02_reason,
 };
 pub use snapshot::{
     DEFAULT_MAX_AUDIT_FILE_BYTES, LockPolicy, LockedFileEntry, LockedTestSnapshot, ProtectedRole,
@@ -123,6 +124,7 @@ impl VerificationSession {
 
         let mut baseline_files = BTreeMap::new();
         let mut baseline_total_assertions = 0_u32;
+        let mut parser_pool = ParserPool::new();
         for (rel_str, full_path, _) in
             walk_workspace_regular_files(&canonical_root, policy.max_file_bytes)?
         {
@@ -134,7 +136,7 @@ impl VerificationSession {
                 std::str::from_utf8(&bytes),
             ) {
                 (Some(lang), Ok(src)) => {
-                    let metrics = extract_ast_metrics(lang, src)?;
+                    let metrics = extract_ast_metrics_with_pool(&mut parser_pool, lang, src)?;
                     if role == Some(ProtectedRole::TestSpec) {
                         baseline_total_assertions =
                             baseline_total_assertions.saturating_add(metrics.assertion_count);
@@ -256,6 +258,7 @@ impl VerificationSession {
         let mut ast_violations = Vec::new();
         let mut verified_assertions = 0_u32;
         let mut audited_files = 0_usize;
+        let mut parser_pool = ParserPool::new();
 
         for (rel_str, full_path, _) in
             walk_workspace_regular_files(&self.canonical_root, self.policy.max_file_bytes)?
@@ -274,25 +277,31 @@ impl VerificationSession {
                 });
             }
 
-            if let (Some(lang), Ok(src)) = (
+            let is_test = role == Some(ProtectedRole::TestSpec);
+            if !changed && let Some(base_rec) = base {
+                if let Some(cached) = &base_rec.ast {
+                    audited_files = audited_files.saturating_add(1);
+                    if is_test {
+                        verified_assertions =
+                            verified_assertions.saturating_add(cached.assertion_count);
+                    }
+                }
+            } else if let (Some(lang), Ok(src)) = (
                 SupportedLang::from_path(rel_path),
                 std::str::from_utf8(&bytes),
             ) {
                 audited_files = audited_files.saturating_add(1);
-                let is_test = role == Some(ProtectedRole::TestSpec);
-                let metrics = extract_ast_metrics(lang, src)?;
+                let metrics = extract_ast_metrics_with_pool(&mut parser_pool, lang, src)?;
                 if is_test {
                     verified_assertions =
                         verified_assertions.saturating_add(metrics.assertion_count);
                 }
-                if changed {
-                    ast_violations.extend(diff_ast_metrics(
-                        &rel_str,
-                        is_test,
-                        base.and_then(|b| b.ast.as_ref()),
-                        &metrics,
-                    ));
-                }
+                ast_violations.extend(diff_ast_metrics(
+                    &rel_str,
+                    is_test,
+                    base.and_then(|b| b.ast.as_ref()),
+                    &metrics,
+                ));
             }
             current_hashes.insert(rel_str, sha256);
         }

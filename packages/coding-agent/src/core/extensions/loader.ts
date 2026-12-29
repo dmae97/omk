@@ -413,18 +413,48 @@ function createExtensionAPI(
 	return attachLoadedExtensionsAccessor(api, runtime);
 }
 
+type SharedJitiInstance = Awaited<ReturnType<typeof createJitiLazily>>;
+
+const trackedExtensionCacheKeys = new Set<string>();
+const CORE_DIST_SEGMENTS = [
+	"/packages/coding-agent/dist/",
+	"/packages/agent/dist/",
+	"/packages/ai/dist/",
+	"/packages/tui/dist/",
+	"/node_modules/typebox/",
+] as const;
+
+function isProtectedCacheKey(key: string, protectedPaths: ReadonlySet<string>): boolean {
+	if (protectedPaths.has(key)) return true;
+	const posixKey = key.replaceAll("\\", "/");
+	return CORE_DIST_SEGMENTS.some((segment) => posixKey.includes(segment));
+}
+
+function evictTrackedExtensionCache(cache: Record<string, unknown>, protectedPaths: ReadonlySet<string>): void {
+	for (const key of trackedExtensionCacheKeys) {
+		if (!isProtectedCacheKey(key, protectedPaths)) {
+			delete cache[key];
+		}
+		trackedExtensionCacheKeys.delete(key);
+	}
+}
+
 async function loadExtensionModule(
 	extensionPath: string,
 	binaryMode = isBunBinary,
 	dialect: PackageManifestDialect = DEFAULT_PACKAGE_MANIFEST_DIALECT,
+	sharedJiti?: SharedJitiInstance,
 ) {
-	const jiti = await createJitiLazily(import.meta.url, {
-		moduleCache: false,
-		// Native mode removes implicit aliases, not ordinary user-installed dependency resolution.
-		...(binaryMode
-			? { virtualModules: await buildVirtualModulesLazily(dialect), tryNative: false }
-			: { alias: getAliases(dialect) }),
-	});
+	const jiti =
+		!binaryMode && sharedJiti
+			? sharedJiti
+			: await createJitiLazily(import.meta.url, {
+					moduleCache: false,
+					// Native mode removes implicit aliases, not ordinary user-installed dependency resolution.
+					...(binaryMode
+						? { virtualModules: await buildVirtualModulesLazily(dialect), tryNative: false }
+						: { alias: getAliases(dialect) }),
+				});
 
 	const module = await jiti.import(extensionPath, { default: true });
 	const factory = module as ExtensionFactory;
@@ -469,11 +499,12 @@ async function loadExtension(
 	eventBus: EventBus,
 	runtime: ExtensionRuntime,
 	dialect: PackageManifestDialect,
+	sharedJiti?: SharedJitiInstance,
 ): Promise<{ extension: Extension | null; error: string | null }> {
 	const resolvedPath = resolvePath(extensionPath, cwd, { normalizeUnicodeSpaces: true });
 
 	try {
-		const factory = await loadExtensionModule(resolvedPath, isBunBinary, dialect);
+		const factory = await loadExtensionModule(resolvedPath, isBunBinary, dialect, sharedJiti);
 		if (!factory) {
 			return { extension: null, error: `Extension does not export a valid factory function: ${extensionPath}` };
 		}
@@ -522,15 +553,46 @@ export async function loadExtensions(
 	const resolvedCwd = resolvePath(cwd);
 	const resolvedEventBus = eventBus ?? createEventBus();
 
-	for (const extPath of paths) {
-		const { extension, error } = await loadExtension(extPath, resolvedCwd, resolvedEventBus, runtime, dialect);
+	const aliases = !isBunBinary && paths.length > 0 ? getAliases(dialect) : undefined;
+	const protectedPaths = aliases ? new Set(Object.values(aliases)) : undefined;
+	const sharedJiti = aliases
+		? await createJitiLazily(import.meta.url, {
+				moduleCache: true,
+				alias: aliases,
+			})
+		: undefined;
+	let keysBefore: Set<string> | undefined;
+	if (sharedJiti && protectedPaths) {
+		evictTrackedExtensionCache(sharedJiti.cache, protectedPaths);
+		keysBefore = new Set(Object.keys(sharedJiti.cache));
+	}
 
-		if (error) {
-			errors.push({ path: extPath, error });
-			continue;
+	try {
+		for (const extPath of paths) {
+			const { extension, error } = await loadExtension(
+				extPath,
+				resolvedCwd,
+				resolvedEventBus,
+				runtime,
+				dialect,
+				sharedJiti,
+			);
+
+			if (error) {
+				errors.push({ path: extPath, error });
+				continue;
+			}
+
+			if (extension) extensions.push(extension);
 		}
-
-		if (extension) extensions.push(extension);
+	} finally {
+		if (sharedJiti && protectedPaths && keysBefore) {
+			for (const key of Object.keys(sharedJiti.cache)) {
+				if (!keysBefore.has(key) && !isProtectedCacheKey(key, protectedPaths)) {
+					trackedExtensionCacheKeys.add(key);
+				}
+			}
+		}
 	}
 
 	return { extensions, errors, runtime };

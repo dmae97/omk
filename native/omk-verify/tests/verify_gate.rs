@@ -303,3 +303,131 @@ fn nonzero_verify_exit_never_issues_a_receipt() -> TestResult {
     assert_eq!(failure.verify_exit_code, 1);
     Ok(())
 }
+
+#[test]
+fn respects_not_polarity_and_catches_reflexive_and_folded_tautologies() -> TestResult {
+    let not_true_eq_true =
+        extract_ast_metrics(SupportedLang::TypeScript, "expect(true).not.toBe(true);")?;
+    assert_eq!(not_true_eq_true.assertion_count, 1);
+    assert!(not_true_eq_true.tautological_sites.is_empty());
+
+    let double_not = extract_ast_metrics(
+        SupportedLang::TypeScript,
+        "expect(true).not.not.toBe(true);",
+    )?;
+    assert_eq!(double_not.assertion_count, 0);
+    assert_eq!(double_not.tautological_sites.len(), 1);
+
+    for src in [
+        "expect(true).not.toBe(false);",
+        "expect(1).not.toBe(2);",
+        "expect(false).not.toBeTruthy();",
+        "expect(undefined).not.toBeDefined();",
+        "expect(res).toBe(res);",
+        "expect(1 === 1).toBe(true);",
+        "expect(1).toBeTruthy();",
+        "expect(0).toBeFalsy();",
+        "assert(1 === 1);",
+        "assertNotEquals(1, 2);",
+    ] {
+        let m = extract_ast_metrics(SupportedLang::TypeScript, src)?;
+        assert_eq!(m.assertion_count, 0, "expected tautology for {src}");
+        assert_eq!(m.tautological_sites.len(), 1, "missing tautology for {src}");
+    }
+
+    let side_effect =
+        extract_ast_metrics(SupportedLang::TypeScript, "expect(next()).toBe(next());")?;
+    assert_eq!(side_effect.assertion_count, 1);
+    assert!(side_effect.tautological_sites.is_empty());
+
+    for src in [
+        "assert 1 == 1\n",
+        "assert x == x\n",
+        "assert not False\n",
+        "self.assertNotEqual(1, 2)\n",
+        "assert True or work()\n",
+    ] {
+        let m = extract_ast_metrics(SupportedLang::Python, src)?;
+        assert_eq!(m.assertion_count, 0, "expected py tautology for {src}");
+        assert_eq!(
+            m.tautological_sites.len(),
+            1,
+            "missing py tautology for {src}"
+        );
+    }
+
+    for src in [
+        "fn t() { assert_eq!(1, 1, \"msg\"); }\n",
+        "fn t() { assert!(true, \"msg\"); }\n",
+        "fn t() { assert_eq!(x, x); }\n",
+        "fn t() { assert_ne!(1, 2); }\n",
+        "fn t() { assert!(true || work()); }\n",
+    ] {
+        let m = extract_ast_metrics(SupportedLang::Rust, src)?;
+        assert_eq!(m.assertion_count, 0, "expected rust tautology for {src}");
+        assert_eq!(
+            m.tautological_sites.len(),
+            1,
+            "missing rust tautology for {src}"
+        );
+    }
+
+    let rs_side_effect =
+        extract_ast_metrics(SupportedLang::Rust, "fn t() { assert_eq!(f(), f()); }\n")?;
+    assert_eq!(rs_side_effect.assertion_count, 1);
+    assert!(rs_side_effect.tautological_sites.is_empty());
+    Ok(())
+}
+
+#[test]
+fn excludes_dead_false_branch_assertions_and_flags_cfg_any_empty() -> TestResult {
+    let ts_dead = extract_ast_metrics(
+        SupportedLang::TypeScript,
+        "if (false) { expect(work()).toBe(1); } else { expect(live()).toBe(2); }",
+    )?;
+    assert_eq!(ts_dead.assertion_count, 1);
+
+    let py_dead = extract_ast_metrics(
+        SupportedLang::Python,
+        "if False:\n    assert work() == 1\nelse:\n    assert live() == 2\n",
+    )?;
+    assert_eq!(py_dead.assertion_count, 1);
+
+    let rs_dead = extract_ast_metrics(
+        SupportedLang::Rust,
+        "fn t() { if false { assert_eq!(work(), 1); } else { assert_eq!(live(), 2); } }\n",
+    )?;
+    assert_eq!(rs_dead.assertion_count, 1);
+
+    let rs_cfg = extract_ast_metrics(
+        SupportedLang::Rust,
+        "#[cfg(any())]\n#[test]\nfn dead() { assert_eq!(work(), 1); }\n",
+    )?;
+    assert_eq!(rs_cfg.skip_or_focus_sites.len(), 1);
+    assert_eq!(rs_cfg.skip_or_focus_sites[0].detail, "#[cfg(any())]");
+    Ok(())
+}
+
+#[test]
+fn incremental_cached_receipt_matches_fresh_baseline() -> TestResult {
+    let tmp = engine_workspace()?;
+    let session = VerificationSession::capture_baseline(tmp.path(), false, LockPolicy::default())?;
+    fs::write(
+        tmp.path().join("src/engine.ts"),
+        "export function compute(x: number): number {\n  try { return x + 2; } catch { }\n}\n",
+    )?;
+    let cached = match session.verify_workspace_and_issue_receipt(0)? {
+        Ok(r) => r,
+        Err(f) => return Err(format!("unexpected cached gate failure: {f:?}").into()),
+    };
+    let fresh_session =
+        VerificationSession::capture_baseline(tmp.path(), false, LockPolicy::default())?;
+    let fresh = match fresh_session.verify_workspace_and_issue_receipt(0)? {
+        Ok(r) => r,
+        Err(f) => return Err(format!("unexpected fresh gate failure: {f:?}").into()),
+    };
+    assert_eq!(cached.workspace_tree_sha256, fresh.workspace_tree_sha256);
+    assert_eq!(cached.audited_files, fresh.audited_files);
+    assert_eq!(cached.verified_assertions, fresh.verified_assertions);
+    Ok(())
+}

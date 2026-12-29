@@ -2,9 +2,38 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Shortened tool results now fill their 3 KB budget with whole lines instead of always stopping at 15 head and 25 tail lines.
+
 ### Fixed
 
-- The tmux status rail writes its once-per-second frame under `XDG_RUNTIME_DIR` when that directory is usable, so a busy disk under `TMPDIR` no longer stalls the UI. It falls back to the temporary directory otherwise.
+- The opt-in patch tools (`OMK_TOOL_MORPHING`) move and restore files byte for byte, with their mode. A move or a failed patch used to go through text, which damaged binary files and dropped the executable bit, and a rollback removed a file that had existed but could not be read.
+- `edit` refuses a file that is not UTF-8. It used to report success and replace every character it could not decode with U+FFFD, for example all Korean text of an EUC-KR source file.
+- `edit` changes no line endings outside the text it replaces. One edit in a file with mixed endings rewrote every line, and a carriage return inside a string became a line break. The displayed diff showed neither. New lines take the ending of the line they replace.
+- `tool_search` now finds extension tools hidden by `OMK_CORE4_LAZY_SCHEMA`, also when no MCP server is connected, and a tool it finds is callable on the next turn of the same run.
+- Tiered compaction no longer folds a file read after a later edit or re-read of that file failed, and no longer clears a failed check unless the same command passes.
+- `bash` output over 3 KB is no longer shortened before the model sees it once when `OMK_TIERED_COMPACTION` is on.
+- Stale-output masking (`OMK_COMPACT_MASK_STALE_TOOL_OUTPUT`) and tiered compaction (`OMK_TIERED_COMPACTION`) no longer shorten tool results the model has not answered yet. When keeping them would fill 75% or more of the context window, they are compacted as before.
+
+## [3.1.7] - 2026-12-27
+
+### Added
+
+- Added pure constant, reflexive, and `.not.` polarity tautology evaluation across TypeScript, Python, and Rust in `native/omk-verify` (`src/const_eval.rs`) and `core/goal-verify/anti-reward-tautology.ts`, plus `tautological_assertion` reporting via optional `addedTautologicalAssertions` (emitted only when `> 0`) checked by `isDiffAuditTampered`.
+- Added multiset violation-site fingerprinting (`core/goal-verify/anti-reward-sites.ts`) and a multi-language BFS blueprint test graph (`core/goal-verify/blueprint-graph.ts`) resolving dynamic JS/TS `import()`, Rust `crate::`/`super::`/`self::`/`mod` paths, and hop-distance ranking.
+- Added Claude Sonnet 5.6 and Opus 5.6 compaction fallback support alongside native `omk-ai` streaming/handoff and `omk-providers` Google, OpenAI Chat Completions, K1 retry/cost parity, and CLI routing (#633, #635, #636, #641, #642, #645).
+
+### Changed
+
+- Reused tree-sitter parsers via `ParserPool` and skipped reparsing unchanged files with SHA-256 cached AST metrics in `native/omk-verify`.
+- Expanded `core/goal-verify/anti-reward-scanners.ts` for Rust/TypeScript parity (`fit`/`ftest`/`fdescribe`, `skipIf`/`runIf`/`fixme`, `process.exitCode=0`, `Deno.exit(0)`, `.catch(()=>{})`, `pytest.skip`/`xfail`, `os._exit(0)`, `debug_assert*!`, `#[cfg(any())]`, `let _ = catch_unwind`) and dead-branch assertion exclusion.
+
+### Fixed
+
+- The tmux status rail writes its once-per-second frame under `XDG_RUNTIME_DIR` when that directory is usable, so a busy disk under `TMPDIR` no longer stalls the UI. It falls back to the temporary directory otherwise (#643).
+- Hardened `TmuxStatusRail` against main-process event-loop stalls so a temporary pause does not kill a live viewer pane, cleaned up the status rail directory when the owner exits abruptly, and sped up extension startup with batch-scoped local helper cache reloads.
+- Bounded Google SSE buffering and redacted secrets in native `omk-ai` `Debug` output while removing the 30 s total timeout on provider streams (#634, #635, #640).
 
 ## [3.1.6] - 2026-12-22
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- `Agent.prepareNextTurn` now also receives the finished turn's context.
+- The read-only `bash` classifier now rejects abbreviated long options such as `sort --outp=file` and `tail --fol`, and the file-writing `tree -R` and `file -C`.
+
+## [3.1.7] - 2026-12-27
+
+### Changed
+
+- No changes in this package. The version moves to 3.1.7 in lockstep with the other OMK packages.
+
 ## [3.1.6] - 2026-12-22
 
 ### Removed

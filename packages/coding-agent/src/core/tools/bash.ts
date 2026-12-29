@@ -3,7 +3,6 @@ import { type Static, Type } from "typebox";
 import { getShellEnv } from "../../utils/shell.ts";
 import { DEFAULT_BUILTIN_TOOL_TIMEOUTS } from "../agent-tool-settings.ts";
 import { classifyShellCommand } from "../command-safety.ts";
-import { isTieredCompactionEnabled } from "../compaction/tiered-observation-compaction.ts";
 import { isDefaultOnEnvFlag } from "../env-flag.ts";
 import { isCommandSafetyDisabled } from "../extensions/builtin/command-safety-gate.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
@@ -169,7 +168,6 @@ export function createBashToolDefinition(
 			const output = new OutputAccumulator({
 				tempFilePrefix: "omk-bash",
 				headTail: isDefaultOnEnvFlag(process.env.OMK_EXEC_TRUNCATE_MIDDLE),
-				tier3BulkSpill: isTieredCompactionEnabled(),
 			});
 			let updateTimer: NodeJS.Timeout | undefined;
 			let updateDirty = false;

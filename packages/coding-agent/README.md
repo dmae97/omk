@@ -57,7 +57,7 @@ OMK stores user configuration under `~/.omk/agent/` and project configuration un
 Install `omk-book-to-skill` to compile documents into reusable skills without adding Python extractors to OMK core:
 
 ```bash
-omk install npm:omk-book-to-skill@3.1.6
+omk install npm:omk-book-to-skill@3.1.7
 ```
 
 It provides compile, update, and verification commands plus a local SHA-256 provenance manifest. See [Book to Skill](https://github.com/dmae97/omk/blob/main/packages/coding-agent/docs/book-to-skill.md).
@@ -67,7 +67,7 @@ It provides compile, update, and verification commands plus a local SHA-256 prov
 Install `omk-speak-like-you-eat` to add display-only ELI5 and Light rewrites without changing the original response or sending the companion back into LLM context:
 
 ```bash
-omk install npm:omk-speak-like-you-eat@3.1.6
+omk install npm:omk-speak-like-you-eat@3.1.7
 ```
 
 Use `/slye` for a manual rewrite, `/slye on` for automatic rewrites, and `ctrl+\` to switch versions. See [Speak Like You Eat](https://github.com/dmae97/omk/blob/main/packages/coding-agent/docs/speak-like-you-eat.md).
@@ -240,10 +240,18 @@ The TypeScript SDK exposes session creation, provider configuration, tools, even
 ## OMK + AdaptOrch
 
 OMK is a local, MIT-licensed coding agent. AdaptOrch is an optional, separate
-evidence and risk layer for changes an AI wrote: it runs a change in an isolated
-copy of the project and reports what it touched, whether it ran, and what the
-tests said before and after. Its free Starter tier is self-hosted and runs on
-your own machine; a bring-your-own model key is required on every tier.
+service that keeps records of hosted agent runs for review. Checks against your
+repository, such as test results before and after a change, need a separately
+configured execution environment. The Free plan covers 30 hosted runs a month
+and needs no credit card. Model costs are separate on every plan.
+
+Two AdaptOrch tools need no account.
+[adaptorch-gate](https://github.com/dmae97/adaptorch-skills/blob/main/docs/test-gate.md)
+runs your test command with the test files of the base commit and shows which tests a
+change hid, skipped or rewrote. It comes under the ClassicMate Installation and Use License.
+[AdaptOrch PR Guard](https://github.com/dmae97/adaptorch-action) is a proprietary
+GitHub Action that flags pull requests with source changes but no test changes, or
+with likely credentials.
 
 **[Review AdaptOrch plans →](https://adaptorch.com/?utm_source=npm&utm_medium=readme&utm_campaign=omk#pricing)** · [claim boundary](https://adaptorch.com/claim-boundary?utm_source=npm&utm_medium=readme&utm_campaign=omk)
 
@@ -281,7 +289,7 @@ npm test
 
 See [Development](https://github.com/dmae97/omk/blob/main/packages/coding-agent/docs/development.md) and [CONTRIBUTING.md](https://github.com/dmae97/omk/blob/main/CONTRIBUTING.md).
 
-Release notes: [v3.1.6](https://github.com/dmae97/omk/blob/main/.github/RELEASE_NOTES_v3.1.6.md). Public releases: [GitHub Releases](https://github.com/dmae97/omk/releases/latest). Source-version notes can describe a candidate until its tag workflow completes.
+Release notes: [v3.1.7](https://github.com/dmae97/omk/blob/main/.github/RELEASE_NOTES_v3.1.7.md). Public releases: [GitHub Releases](https://github.com/dmae97/omk/releases/latest). Source-version notes can describe a candidate until its tag workflow completes.
 
 ## License
 
