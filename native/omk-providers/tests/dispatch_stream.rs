@@ -294,7 +294,7 @@ fn executable_routes_openai_completions_stream_and_flushes_before_eof() {
 
 #[test]
 fn executable_refuses_unsupported_api_route() {
-    for api in ["openai-responses", "google-vertex"] {
+    for api in ["openai-responses", "bedrock-converse-stream"] {
         let overlay = json!({
             "providers": {
                 "synthetic": {
@@ -331,6 +331,7 @@ fn executable_refuses_unsupported_api_route() {
         assert!(output.stdout.is_empty(), "{api} must emit no stdout");
         let stderr = String::from_utf8(output.stderr).unwrap();
         assert!(stderr.starts_with("provider refused:"), "{api}: {stderr}");
+        assert!(stderr.contains("UnsupportedProvider"), "{api}: {stderr}");
         assert!(!stderr.contains("secret-marker"), "{api}: {stderr}");
     }
 }

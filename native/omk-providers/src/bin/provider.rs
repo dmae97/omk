@@ -1,4 +1,5 @@
 use omk_providers::{
+    adc::Tokens,
     anthropic,
     auth::{KeySources, Snapshot},
     catalog::Catalog,
@@ -6,8 +7,9 @@ use omk_providers::{
     google_stream::GoogleStream,
     openai_completions,
     openai_completions_stream::CompletionsStream,
-    stream_dispatch::{Prepared as StreamPrepared, ResponseStream},
+    stream_dispatch::Prepared as StreamPrepared,
     transport::{Cancellation, Limits, Transport},
+    vertex::Vertex,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -44,9 +46,7 @@ fn emit_json(stdout: &mut io::StdoutLock<'_>, payload: Value) -> io::Result<()> 
     writeln!(stdout, "{payload}").and_then(|()| stdout.flush())
 }
 fn run_stream_route(
-    prepared: StreamPrepared,
-    parser: impl ResponseStream,
-    limits: Limits,
+    send: impl AsyncFnOnce(&Transport, &Cancellation, &mut dyn FnMut(Value)) -> Value,
 ) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -57,14 +57,13 @@ fn run_stream_route(
         let cancellation = Cancellation::default();
         let mut stdout = io::stdout().lock();
         let mut failed = false;
-        let result = prepared
-            .send(parser, &transport, limits, &cancellation, |event| {
-                if emit_json(&mut stdout, json!({"event": event})).is_err() {
-                    failed = true;
-                    cancellation.cancel();
-                }
-            })
-            .await;
+        let result = send(&transport, &cancellation, &mut |event| {
+            if emit_json(&mut stdout, json!({"event": event})).is_err() {
+                failed = true;
+                cancellation.cancel();
+            }
+        })
+        .await;
         if failed {
             return Err("output failed".into());
         }
@@ -125,6 +124,11 @@ fn run() -> Result<(), String> {
         include_fallback: true,
     };
     let env = |key: &str| input.env.get(key).cloned();
+    let now_ms = input.now_ms.unwrap_or_else(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+    });
     let limits = Limits {
         deadline: tokio::time::Instant::now() + Duration::from_millis(timeout),
         max_response_bytes: bound,
@@ -173,16 +177,25 @@ fn run() -> Result<(), String> {
                 env,
             )
             .map_err(|e| e.to_string())?;
-            let now_ms = input.now_ms.unwrap_or_else(|| {
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
-            });
-            run_stream_route(
-                prepared,
-                GoogleStream::new(&input.provider, &model_id, now_ms),
-                limits,
-            )
+            let parser = GoogleStream::new(&input.provider, &model_id, now_ms);
+            run_stream_route(async |transport, cancellation, on_event| {
+                prepared
+                    .send(parser, transport, limits, cancellation, on_event)
+                    .await
+            })
+        }
+        Some("google-vertex") => {
+            let payload: google::Input =
+                serde_json::from_value(input.input).map_err(|_| "invalid stream input")?;
+            let prepared =
+                Vertex::prepare(&catalog, &input.provider, &payload, &snapshot, sources, env)
+                    .map_err(|e| e.to_string())?;
+            let tokens = Tokens::default();
+            run_stream_route(async |transport, cancellation, on_event| {
+                prepared
+                    .send(&tokens, transport, limits, cancellation, now_ms, on_event)
+                    .await
+            })
         }
         Some("openai-completions") => {
             let payload: openai_completions::Input =
@@ -199,11 +212,12 @@ fn run() -> Result<(), String> {
             let base = base_url
                 .as_deref()
                 .ok_or_else(|| dispatch::Error::InvalidRequest.to_string())?;
-            run_stream_route(
-                prepared,
-                CompletionsStream::new(&input.provider, &model_id, base),
-                limits,
-            )
+            let parser = CompletionsStream::new(&input.provider, &model_id, base);
+            run_stream_route(async |transport, cancellation, on_event| {
+                prepared
+                    .send(parser, transport, limits, cancellation, on_event)
+                    .await
+            })
         }
         _ => Err(dispatch::Error::UnsupportedProvider.to_string()),
     }

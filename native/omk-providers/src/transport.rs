@@ -1,3 +1,4 @@
+pub(crate) use crate::transport_send::bounded;
 pub use crate::transport_send::{Cancellation, Error, Limits, Response, Transport};
 use std::{sync::OnceLock, time::Duration};
 

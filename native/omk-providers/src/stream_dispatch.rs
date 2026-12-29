@@ -51,6 +51,7 @@ impl ResponseStream for CompletionsStream {
 }
 
 /// A validated request, ready to send.
+#[derive(Clone)]
 pub struct Prepared {
     endpoint: String,
     headers: HeaderMap,
@@ -113,7 +114,7 @@ impl Prepared {
         Self::parse(&request)?.with(&access)
     }
 
-    fn parse(request: &Value) -> Result<Self, Error> {
+    pub(crate) fn parse(request: &Value) -> Result<Self, Error> {
         if request.get("method").is_some_and(|method| method != "POST") {
             return Err(Error::InvalidRequest);
         }
@@ -134,7 +135,7 @@ impl Prepared {
     }
 
     /// Catalog headers override the builder's, as models.json does in Node.
-    fn with(mut self, access: &Access<'_>) -> Result<Self, Error> {
+    pub(crate) fn with(mut self, access: &Access<'_>) -> Result<Self, Error> {
         access.apply(&mut self.headers)?;
         self.checked()
     }
@@ -154,16 +155,46 @@ impl Prepared {
         &self.endpoint
     }
 
+    #[cfg(test)]
+    pub(crate) fn parts(&self) -> (&str, &HeaderMap, &[u8]) {
+        (&self.endpoint, &self.headers, &self.body)
+    }
+
+    /// Adds a header unless the catalog configured it, and says whether it did: the Google SDK
+    /// keeps a caller's own.
+    pub(crate) fn default_header(&mut self, name: &str, value: &str) -> Result<bool, Error> {
+        if self.headers.contains_key(name) {
+            return Ok(false);
+        }
+        insert(&mut self.headers, name, value).map(|()| true)
+    }
+
     /// Streams the response through `parser` and `on_event`; returns the final assistant
     /// message (the `done` message or the `error` payload).
     pub async fn send(
         self,
+        parser: impl ResponseStream,
+        transport: &Transport,
+        limits: Limits,
+        cancellation: &Cancellation,
+        on_event: impl FnMut(Value),
+    ) -> Value {
+        self.send_unless(None, parser, transport, limits, cancellation, on_event)
+            .await
+            .unwrap_or_default()
+    }
+
+    /// `send`, except that an answer with the status `held` returns `None` before any event, so
+    /// the caller can try again.
+    pub(crate) async fn send_unless(
+        self,
+        held: Option<u16>,
         mut parser: impl ResponseStream,
         transport: &Transport,
         limits: Limits,
         cancellation: &Cancellation,
         mut on_event: impl FnMut(Value),
-    ) -> Value {
+    ) -> Option<Value> {
         let mut last = Value::Null;
         let mut emit = |events: Vec<Value>| -> bool {
             let mut failed = false;
@@ -179,7 +210,7 @@ impl Prepared {
             failed
         };
         let ok = |status: u16| (200..300).contains(&status);
-        let mut rejected = false;
+        let mut rejected = None;
         let response = transport
             .post(
                 &self.endpoint,
@@ -190,7 +221,7 @@ impl Prepared {
                 |response, bytes| {
                     // A rejected body is never parsed: stop at its first byte.
                     if !ok(response.status) {
-                        rejected = true;
+                        rejected = Some(response.status);
                         return Err(());
                     }
                     if emit(parser.feed(bytes)) {
@@ -201,15 +232,22 @@ impl Prepared {
                 },
             )
             .await;
-        rejected |= response.as_ref().is_ok_and(|r| !ok(r.status));
+        if let Ok(response) = &response
+            && !ok(response.status)
+        {
+            rejected = Some(response.status);
+        }
+        if rejected.is_some() && rejected == held {
+            return None;
+        }
         let aborted = matches!(response, Err(transport::Error::Cancelled));
-        let failure = match (aborted, rejected || response.is_err()) {
+        let failure = match (aborted, rejected.is_some() || response.is_err()) {
             (true, _) => Some(ABORTED.to_owned()),
             (false, true) => Some(FAILED.to_owned()),
             (false, false) => None,
         };
         emit(parser.finish(failure, aborted));
-        last
+        Some(last)
     }
 }
 

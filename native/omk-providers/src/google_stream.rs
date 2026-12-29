@@ -81,6 +81,7 @@ impl Block {
 
 /// One streamed Google response, fed incrementally.
 pub struct GoogleStream {
+    api: &'static str,
     provider: String,
     model: String,
     /// `Date.now()` used for generated tool-call ids.
@@ -103,6 +104,7 @@ pub struct GoogleStream {
 impl GoogleStream {
     pub fn new(provider: &str, model: &str, now_ms: u64) -> Self {
         Self {
+            api: "google-generative-ai",
             provider: provider.into(),
             model: model.into(),
             now_ms,
@@ -117,6 +119,15 @@ impl GoogleStream {
             error: None,
             done: false,
             events: vec![json!({"type": "start"})],
+        }
+    }
+
+    /// The same response from Vertex: google-vertex.ts differs from google.ts only in the `api`
+    /// it stamps on the message.
+    pub fn vertex(self) -> Self {
+        Self {
+            api: "google-vertex",
+            ..self
         }
     }
 
@@ -383,7 +394,7 @@ impl GoogleStream {
             "content".into(),
             self.blocks.iter().map(Block::value).collect(),
         );
-        m.insert("api".into(), json!("google-generative-ai"));
+        m.insert("api".into(), json!(self.api));
         m.insert("provider".into(), json!(self.provider));
         m.insert("model".into(), json!(self.model));
         m.insert(
