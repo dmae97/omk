@@ -3,6 +3,7 @@ import type { Api, Model } from "omk-ai";
 import type { CompactionSettings } from "./compaction/compaction-headroom.ts";
 import type { CompactionUsageBoundary } from "./compaction-entry-time.ts";
 import { createTokenCounterForMode, type TokenCounterAdapter } from "./context-budget-token-counter.ts";
+import { core4HiddenToolGroup } from "./core4-lazy-schema.ts";
 import { morphAndFilterToolsForTurn } from "./pareto-session-bridge.ts";
 import { admissionKey } from "./performance-upgrade/admission-key.ts";
 import { PromptInputCapacityError } from "./prompt-budget.ts";
@@ -133,7 +134,7 @@ export class SessionTurnAdmission {
 			? new Set(
 					admitted
 						.filter((tool) => {
-							const grp = groupOf(tool.name);
+							const grp = groupOf(tool.name) ?? core4HiddenToolGroup(tool.name);
 							return grp !== undefined && activated.has(grp);
 						})
 						.map((tool) => tool.name),

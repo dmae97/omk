@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- `tool_search` now finds extension tools hidden by `OMK_CORE4_LAZY_SCHEMA`, also when no MCP server is connected, and a tool it finds is callable on the next turn of the same run.
 - Tiered compaction no longer folds a file read after a later edit or re-read of that file failed, and no longer clears a failed check unless the same command passes.
 - `bash` output over 3 KB is no longer shortened before the model sees it once when `OMK_TIERED_COMPACTION` is on.
 - Stale-output masking (`OMK_COMPACT_MASK_STALE_TOOL_OUTPUT`) and tiered compaction (`OMK_TIERED_COMPACTION`) no longer shorten tool results the model has not answered yet. When keeping them would fill 75% or more of the context window, they are compacted as before.
