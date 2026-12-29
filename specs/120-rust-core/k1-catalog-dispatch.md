@@ -59,7 +59,8 @@ host enables `include_fallback`; an explicit supplied fallback takes precedence.
 unresolved stored keys and malformed/unreadable stores do not switch accounts. This
 fail-closed boundary is stricter than any higher-level Node models.json substitution after
 an unresolved stored key; the positive dispatch recordings do not claim that error-policy
-parity. Commands and stored OAuth still require unimplemented host ownership. Bearer OAuth
+parity. Commands and stored OAuth, except fixed OpenCode keys, still require unimplemented
+host ownership. Bearer OAuth
 token strings and special Copilot/Cloudflare/Kimi client paths are refused.
 
 `Prepared` cannot be Debug/Serialize. Header values are marked sensitive; header/framing

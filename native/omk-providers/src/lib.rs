@@ -31,6 +31,7 @@ pub mod dispatch;
 pub mod google;
 pub mod google_stream;
 pub mod json_parse;
+pub mod oauth_account;
 pub mod openai_completions;
 pub mod openai_completions_stream;
 pub mod openai_responses;

@@ -163,7 +163,9 @@ synthetic keys, not real credentials. It never reads auth files or ambient envir
 Snapshots are read-only and must be refreshed by their host before use. File storage,
 locking, OAuth refresh, command execution and provider environment-name policy remain
 unimplemented. The separate catalog/dispatch adapter below consumes these snapshots.
-Commands and OAuth entries return typed host-required refusals rather than falling back. See
+An unexpired OpenCode login (`opencode-go`, `opencode-zen`) stores a fixed key and resolves
+from its selected account. Commands and every other OAuth entry return typed host-required
+refusals rather than falling back. See
 [the auth-resolution unit](../../specs/120-rust-core/k1-auth-resolution.md).
 
 ## Explicit catalog and authenticated dispatch

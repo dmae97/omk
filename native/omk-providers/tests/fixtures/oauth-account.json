@@ -1,0 +1,419 @@
+[
+  {
+    "name": "single",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9
+    },
+    "index": 0,
+    "selected": {
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9
+    }
+  },
+  {
+    "name": "emptyAccounts",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": []
+    },
+    "index": 0,
+    "selected": {
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9
+    }
+  },
+  {
+    "name": "accountsNotArray",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": {
+        "0": {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        }
+      }
+    },
+    "index": 0,
+    "selected": {
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9
+    }
+  },
+  {
+    "name": "noIndex",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": [
+        {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        },
+        {
+          "access": "a1",
+          "refresh": "r1",
+          "expires": 1
+        },
+        {
+          "access": "a2",
+          "refresh": "r2",
+          "expires": 2
+        }
+      ]
+    },
+    "index": 0,
+    "selected": {
+      "access": "a0",
+      "refresh": "r0",
+      "expires": 0
+    }
+  },
+  {
+    "name": "active1",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": [
+        {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        },
+        {
+          "access": "a1",
+          "refresh": "r1",
+          "expires": 1
+        },
+        {
+          "access": "a2",
+          "refresh": "r2",
+          "expires": 2
+        }
+      ],
+      "activeAccount": 1
+    },
+    "index": 1,
+    "selected": {
+      "access": "a1",
+      "refresh": "r1",
+      "expires": 1
+    }
+  },
+  {
+    "name": "activeNegative",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": [
+        {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        },
+        {
+          "access": "a1",
+          "refresh": "r1",
+          "expires": 1
+        },
+        {
+          "access": "a2",
+          "refresh": "r2",
+          "expires": 2
+        }
+      ],
+      "activeAccount": -1
+    },
+    "index": 2,
+    "selected": {
+      "access": "a2",
+      "refresh": "r2",
+      "expires": 2
+    }
+  },
+  {
+    "name": "activeWraps",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": [
+        {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        },
+        {
+          "access": "a1",
+          "refresh": "r1",
+          "expires": 1
+        },
+        {
+          "access": "a2",
+          "refresh": "r2",
+          "expires": 2
+        }
+      ],
+      "activeAccount": 5
+    },
+    "index": 2,
+    "selected": {
+      "access": "a2",
+      "refresh": "r2",
+      "expires": 2
+    }
+  },
+  {
+    "name": "activeFraction",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": [
+        {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        },
+        {
+          "access": "a1",
+          "refresh": "r1",
+          "expires": 1
+        },
+        {
+          "access": "a2",
+          "refresh": "r2",
+          "expires": 2
+        }
+      ],
+      "activeAccount": 1.5
+    },
+    "index": 0,
+    "selected": {
+      "access": "a0",
+      "refresh": "r0",
+      "expires": 0
+    }
+  },
+  {
+    "name": "activeIntegralFloat",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": [
+        {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        },
+        {
+          "access": "a1",
+          "refresh": "r1",
+          "expires": 1
+        },
+        {
+          "access": "a2",
+          "refresh": "r2",
+          "expires": 2
+        }
+      ],
+      "activeAccount": 2
+    },
+    "index": 2,
+    "selected": {
+      "access": "a2",
+      "refresh": "r2",
+      "expires": 2
+    }
+  },
+  {
+    "name": "activeString",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": [
+        {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        },
+        {
+          "access": "a1",
+          "refresh": "r1",
+          "expires": 1
+        },
+        {
+          "access": "a2",
+          "refresh": "r2",
+          "expires": 2
+        }
+      ],
+      "activeAccount": "1"
+    },
+    "index": 0,
+    "selected": {
+      "access": "a0",
+      "refresh": "r0",
+      "expires": 0
+    }
+  },
+  {
+    "name": "activeNullUsesNext",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": [
+        {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        },
+        {
+          "access": "a1",
+          "refresh": "r1",
+          "expires": 1
+        },
+        {
+          "access": "a2",
+          "refresh": "r2",
+          "expires": 2
+        }
+      ],
+      "activeAccount": null,
+      "nextAccount": 2
+    },
+    "index": 2,
+    "selected": {
+      "access": "a2",
+      "refresh": "r2",
+      "expires": 2
+    }
+  },
+  {
+    "name": "legacyNext",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": [
+        {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        },
+        {
+          "access": "a1",
+          "refresh": "r1",
+          "expires": 1
+        },
+        {
+          "access": "a2",
+          "refresh": "r2",
+          "expires": 2
+        }
+      ],
+      "nextAccount": 1
+    },
+    "index": 1,
+    "selected": {
+      "access": "a1",
+      "refresh": "r1",
+      "expires": 1
+    }
+  },
+  {
+    "name": "activeBeatsNext",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": [
+        {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        },
+        {
+          "access": "a1",
+          "refresh": "r1",
+          "expires": 1
+        },
+        {
+          "access": "a2",
+          "refresh": "r2",
+          "expires": 2
+        }
+      ],
+      "activeAccount": 0,
+      "nextAccount": 2
+    },
+    "index": 0,
+    "selected": {
+      "access": "a0",
+      "refresh": "r0",
+      "expires": 0
+    }
+  },
+  {
+    "name": "activeHuge",
+    "credential": {
+      "type": "oauth",
+      "access": "a9",
+      "refresh": "r9",
+      "expires": 9,
+      "accounts": [
+        {
+          "access": "a0",
+          "refresh": "r0",
+          "expires": 0
+        },
+        {
+          "access": "a1",
+          "refresh": "r1",
+          "expires": 1
+        },
+        {
+          "access": "a2",
+          "refresh": "r2",
+          "expires": 2
+        }
+      ],
+      "activeAccount": 100000000000000000000
+    },
+    "index": 1,
+    "selected": {
+      "access": "a1",
+      "refresh": "r1",
+      "expires": 1
+    }
+  }
+]
