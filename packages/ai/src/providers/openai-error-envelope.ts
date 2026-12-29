@@ -1,5 +1,5 @@
 /**
- * Normalize WorkBuddy's `{ code, msg, requestId }` refusals for the OpenAI SDK,
+ * Normalize WorkBuddy's `{ code, msg, requestId, displayTips }` refusals for the OpenAI SDK,
  * which otherwise reports "<status> status code (no body)". Used only by WorkBuddy;
  * status and headers survive, and successful or unrecognized responses pass through.
  */
@@ -33,10 +33,12 @@ function providerEnvelopeMessage(text: string): string | undefined {
 		return undefined;
 	}
 	if (typeof body !== "object" || body === null || "error" in body) return undefined;
-	const { msg, code, requestId } = body as Record<string, unknown>;
+	const { msg, code, requestId, displayTips } = body as Record<string, unknown>;
 	if (typeof msg !== "string" || msg.trim() === "") return undefined;
 	const details: string[] = [];
 	if (typeof code === "number" || (typeof code === "string" && code !== "")) details.push(`code ${code}`);
 	if (typeof requestId === "string" && requestId !== "") details.push(`request ${requestId}`);
-	return details.length > 0 ? `${msg} (${details.join(", ")})` : msg;
+	const summary = details.length > 0 ? `${msg} (${details.join(", ")})` : msg;
+	const tip = (displayTips as { en?: unknown } | null | undefined)?.en;
+	return typeof tip === "string" && tip.trim() !== "" ? `${summary}: ${tip}` : summary;
 }
