@@ -1,7 +1,7 @@
 {
   "schema": "omk.google-vertex-adc.v1",
   "source": {
-    "scripts/fixtures/google-vertex-adc-recorder.ts": "ec6706a836cb1e6847819629b05770b1f408b85a7eeeefc4a6b265b5a7daa995",
+    "scripts/fixtures/google-vertex-adc-recorder.ts": "fe355c84a331e4cfec0b3445642eda31e88a21207fe208de91bebb82661915cb",
     "packages/ai/src/providers/google-vertex.ts": "a80b02f088b8137213dc56982cf90fcfb86d272f1d878c098b7189f0ec62da57",
     "packages/ai/src/providers/google-shared.ts": "d20e9bfde1d51e334db916951cd801a389dec7d2dfd480464b25fafc56c61e32",
     "node_modules/@google/genai/package.json": "ec761756421ea5502c23dbebfb4bc2b74c3ff842597199f2f330afc49cbdedc7",
@@ -50,7 +50,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -82,7 +82,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -124,7 +124,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -156,7 +156,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -198,7 +198,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -230,7 +230,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -272,7 +272,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -304,7 +304,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -346,7 +346,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -378,7 +378,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -421,7 +421,7 @@
         "GCLOUD_PROJECT": "gcloud-project"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -453,7 +453,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -496,7 +496,7 @@
         "GCLOUD_PROJECT": "gcloud-project"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -528,7 +528,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -570,7 +570,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -604,7 +604,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -646,7 +646,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -680,7 +680,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -722,7 +722,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -755,7 +755,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -797,7 +797,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://synthetic.invalid/proxy",
@@ -829,7 +829,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -871,7 +871,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://synthetic.invalid/v1beta1/",
@@ -903,7 +903,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -946,7 +946,7 @@
         "GOOGLE_VERTEX_BASE_URL": "https://synthetic.invalid/private/"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -978,7 +978,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -1080,7 +1080,7 @@
         "GOOGLE_VERTEX_BASE_URL": " https://synthetic.invalid/private\n"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -1112,7 +1112,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -1155,7 +1155,7 @@
         "GOOGLE_VERTEX_BASE_URL": " "
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -1187,7 +1187,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -1230,7 +1230,7 @@
         "GOOGLE_VERTEX_BASE_URL": "https://synthetic.invalid/private"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://synthetic.invalid/proxy",
@@ -1262,7 +1262,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -1304,7 +1304,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -1339,7 +1339,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -1374,7 +1374,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "apiKey": "<authenticated>",
       "input": {
@@ -1407,7 +1407,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -1449,7 +1449,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "apiKey": "gcp-vertex-credentials",
       "input": {
@@ -1482,7 +1482,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -1524,7 +1524,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "apiKey": "  ",
       "input": {
@@ -1557,7 +1557,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -1599,7 +1599,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "apiKey": "faux-key",
       "input": {
@@ -1719,7 +1719,7 @@
       },
       "files": {
         ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//gcloud\"}",
-        "key.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        "key.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -1751,7 +1751,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -1794,7 +1794,7 @@
         "google_application_credentials": "$HOME/key.json"
       },
       "files": {
-        "key.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        "key.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -1826,7 +1826,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -1869,7 +1869,7 @@
         "GOOGLE_APPLICATION_CREDENTIALS": ""
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -1901,7 +1901,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -1944,7 +1944,7 @@
         "GOOGLE_APPLICATION_CREDENTIALS": "$HOME/key.json"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -1980,7 +1980,7 @@
         "GOOGLE_APPLICATION_CREDENTIALS": "$HOME"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -2118,7 +2118,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"a b*c\",\"client_secret\":\"~é&=+%\",\"refresh_token\":\"1//r+t/_-.\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"a b*c\",\"client_secret\":\"~é&=+%\",\"refresh_token\":\"1//example-r+t/_-.\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -2150,7 +2150,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fr%2Bt%2F_-.&client_id=a+b*c&client_secret=%7E%C3%A9%26%3D%2B%25&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample-r%2Bt%2F_-.&client_id=a+b*c&client_secret=%7E%C3%A9%26%3D%2B%25&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -2192,7 +2192,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -2227,7 +2227,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -2297,7 +2297,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\",\"quota_project_id\":\"file-quota\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\",\"quota_project_id\":\"file-quota\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -2329,7 +2329,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -2373,7 +2373,7 @@
         "GOOGLE_CLOUD_QUOTA_PROJECT": "env-quota"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\",\"quota_project_id\":\"file-quota\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\",\"quota_project_id\":\"file-quota\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -2405,7 +2405,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -2448,7 +2448,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "headers": {
         "Authorization": "Bearer gateway"
@@ -2483,7 +2483,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -2525,7 +2525,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\",\"quota_project_id\":\"file-quota\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\",\"quota_project_id\":\"file-quota\"}"
       },
       "headers": {
         "X-Goog-User-Project": "header-quota"
@@ -2560,7 +2560,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "request": {
@@ -3935,7 +3935,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"impersonated_service_account\",\"delegates\":[],\"service_account_impersonation_url\":\"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/target@synthetic-project.iam.gserviceaccount.com:generateAccessToken\",\"source_credentials\":{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"impersonated_service_account\",\"delegates\":[],\"service_account_impersonation_url\":\"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/target@synthetic-project.iam.gserviceaccount.com:generateAccessToken\",\"source_credentials\":{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -3972,7 +3972,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         },
         {
           "method": "POST",
@@ -4116,7 +4116,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"impersonated_service_account\",\"delegates\":[],\"service_account_impersonation_url\":\"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/target@synthetic-project.iam.gserviceaccount.com:generateAccessToken\",\"source_credentials\":{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\",\"quota_project_id\":\"source-quota\"},\"quota_project_id\":\"outer-quota\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"impersonated_service_account\",\"delegates\":[],\"service_account_impersonation_url\":\"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/target@synthetic-project.iam.gserviceaccount.com:generateAccessToken\",\"source_credentials\":{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\",\"quota_project_id\":\"source-quota\"},\"quota_project_id\":\"outer-quota\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -4153,7 +4153,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         },
         {
           "method": "POST",
@@ -4206,7 +4206,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"impersonated_service_account\",\"service_account_impersonation_url\":\"https://synthetic.invalid/x/target@synthetic-project.iam.gserviceaccount.com:generateIdToken\",\"source_credentials\":{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"impersonated_service_account\",\"service_account_impersonation_url\":\"https://synthetic.invalid/x/target@synthetic-project.iam.gserviceaccount.com:generateIdToken\",\"source_credentials\":{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -4243,7 +4243,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         },
         {
           "method": "POST",
@@ -4294,7 +4294,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"impersonated_service_account\",\"delegates\":[],\"service_account_impersonation_url\":\"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/target@synthetic-project.iam.gserviceaccount.com:signBlob\",\"source_credentials\":{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"impersonated_service_account\",\"delegates\":[],\"service_account_impersonation_url\":\"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/target@synthetic-project.iam.gserviceaccount.com:signBlob\",\"source_credentials\":{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -5518,7 +5518,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -5550,7 +5550,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "error": "invalid_grant",
@@ -5568,7 +5568,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -5600,7 +5600,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "error": "{\"error\":\"invalid_grant\",\"error_description\":\"reauth related error (invalid_rapt)\",\"error_subtype\":\"invalid_rapt\"}",
@@ -5618,7 +5618,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -5650,7 +5650,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "error": "invalid_client",
@@ -5668,7 +5668,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -5715,7 +5715,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         },
         {
           "method": "POST",
@@ -5723,7 +5723,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         },
         {
           "method": "POST",
@@ -5731,7 +5731,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         },
         {
           "method": "POST",
@@ -5739,7 +5739,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "waits": [
@@ -5786,7 +5786,7 @@
         "APPDATA": "$HOME/.config"
       },
       "files": {
-        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//synthetic\"}"
+        ".config/gcloud/application_default_credentials.json": "{\"type\":\"authorized_user\",\"client_id\":\"synthetic-client\",\"client_secret\":\"synthetic\",\"refresh_token\":\"1//example\"}"
       },
       "input": {
         "baseUrl": "https://{location}-aiplatform.googleapis.com",
@@ -5833,7 +5833,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         },
         {
           "method": "POST",
@@ -5841,7 +5841,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         },
         {
           "method": "POST",
@@ -5849,7 +5849,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         },
         {
           "method": "POST",
@@ -5857,7 +5857,7 @@
           "headers": {
             "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
           },
-          "body": "refresh_token=1%2F%2Fsynthetic&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
+          "body": "refresh_token=1%2F%2Fexample&client_id=synthetic-client&client_secret=synthetic&grant_type=refresh_token"
         }
       ],
       "waits": [

@@ -52,7 +52,7 @@ const json = (value: unknown, status?: number): Answer => ({ ...(status && { sta
 const token = json({ access_token: "synthetic-token", expires_in: 3599, token_type: "Bearer" });
 const minted = json({ accessToken: "synthetic-minted", expireTime: "2026-09-21T14:13:20Z" });
 const flavored = { ...token, headers: { "metadata-flavor": "Google" } };
-const user = { type: "authorized_user", client_id: "synthetic-client", client_secret: "synthetic", refresh_token: "1//synthetic" };
+const user = { type: "authorized_user", client_id: "synthetic-client", client_secret: "synthetic", refresh_token: "1//example" };
 const robot = {
 	type: "service_account",
 	client_email: "robot@synthetic-project.iam.gserviceaccount.com",
@@ -130,7 +130,7 @@ const scenarios: Scenario[] = [
 	{ id: "malformed-json", files: adc("{") },
 	{ id: "json-is-not-an-object", files: adc("[]") },
 
-	{ id: "user-form-encoding", files: adc({ ...user, client_id: "a b*c", client_secret: "~é&=+%", refresh_token: "1//r+t/_-." }) },
+	{ id: "user-form-encoding", files: adc({ ...user, client_id: "a b*c", client_secret: "~é&=+%", refresh_token: "1//example-r+t/_-." }) },
 	{ id: "user-without-client-id", files: adc(without(user, "client_id")) },
 	{ id: "user-without-client-secret", files: adc(without(user, "client_secret")) },
 	{ id: "user-with-empty-refresh-token", files: adc({ ...user, refresh_token: "" }) },
