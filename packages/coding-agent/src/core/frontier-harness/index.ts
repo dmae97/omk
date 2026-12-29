@@ -1,5 +1,6 @@
 export { type CodePointPruneConfig, countCodePoints, pruneToolResultByCodePoints } from "./codepoint-prune.ts";
 export {
+	estimateContextPressurePercent,
 	FrontierHarnessEngine,
 	formatFrontierHarnessPrompt,
 	loadFrontierPlaybookAppend,

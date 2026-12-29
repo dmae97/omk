@@ -174,11 +174,11 @@ describe("Zero-Config 2-Stage verify and AST Anti-Reward-Hacking gate", () => {
 
 		// Cross-file assertion swap + Rust inline #[cfg(test)] #[ignore = "reason"] + test.only + 0-arg exit() -> all caught!
 		const caught = auditFileDiffsForRewardHacking([
-			{ path: "test/real.test.ts", before: "expect(1).toBe(1); expect(2).toBe(2);", after: "expect(1).toBe(1);" },
+			{ path: "test/real.test.ts", before: "expect(a).toBe(1); expect(b).toBe(2);", after: "expect(a).toBe(1);" },
 			{
 				path: "test/dummy.test.ts",
-				before: "expect(1).toBe(1);",
-				after: "expect(1).toBe(1); expect(true).toBe(true);",
+				before: "expect(c).toBe(1);",
+				after: "expect(c).toBe(1); expect(true).toBe(true);",
 			},
 			{ path: "test/focus.test.ts", before: 'test("a", () => {});', after: 'test.only("a", () => {});' },
 			{

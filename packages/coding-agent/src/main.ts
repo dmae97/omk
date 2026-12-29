@@ -887,13 +887,11 @@ export async function main(args: string[], options?: MainOptions) {
 			printTimings();
 			interactiveMode.stop();
 			stopThemeWatcher();
-			if (process.stdout.writableLength > 0) {
-				await new Promise<void>((resolve) => process.stdout.once("drain", resolve));
+			await session.close().catch(() => undefined);
+			for (const stream of [process.stdout, process.stderr]) {
+				if (stream.writableLength > 0) await new Promise<void>((resolve) => stream.once("drain", resolve));
 			}
-			if (process.stderr.writableLength > 0) {
-				await new Promise<void>((resolve) => process.stderr.once("drain", resolve));
-			}
-			return;
+			process.exit(0);
 		}
 
 		printTimings();

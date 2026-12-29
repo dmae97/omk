@@ -166,16 +166,17 @@ const SHORT_CLUSTER = /^-[A-Za-z][A-Za-z0-9]*$/;
 const PYTHON_COMMANDS: ReadonlySet<string> = new Set(["python", "python3"]);
 const hasClusterFlag = (arg: string, re: RegExp): boolean => SHORT_CLUSTER.test(arg) && re.test(arg.slice(1));
 
+/** GNU tools accept any unambiguous prefix of a long option, so `--outp=x` is `--output=x`. */
+function abbreviates(arg: string, options: readonly string[]): boolean {
+	const name = arg.split("=", 1)[0];
+	return name.length > 2 && name.startsWith("--") && options.some((option) => option.startsWith(name));
+}
+
+const UNSAFE_LONG_OPTIONS = ["--output", "--in-place", "--write", "--delete", "--compress-program"];
+
 function hasUnsafeSimpleFlag(cmd: string, arg: string): boolean {
 	if (
-		arg === "--output" ||
-		arg.startsWith("--output=") ||
-		arg === "--in-place" ||
-		arg.startsWith("--in-place=") ||
-		arg === "--write" ||
-		arg === "--delete" ||
-		arg === "--compress-program" ||
-		arg.startsWith("--compress-program=") ||
+		abbreviates(arg, UNSAFE_LONG_OPTIONS) ||
 		arg === "-exec" ||
 		arg === "-execdir" ||
 		arg === "--exec" ||
@@ -186,14 +187,13 @@ function hasUnsafeSimpleFlag(cmd: string, arg: string): boolean {
 		return true;
 	}
 	if ((cmd === "sort" || cmd === "tree") && (arg.startsWith("-o") || hasClusterFlag(arg, /o/))) return true;
+	// `tree -R` writes 00Tree.html files and `file -C` writes a compiled magic file.
+	if (cmd === "tree" && hasClusterFlag(arg, /R/)) return true;
+	if (cmd === "file" && (hasClusterFlag(arg, /C/) || abbreviates(arg, ["--compile"]))) return true;
 	if (cmd === "fd" && (arg.startsWith("-x") || arg.startsWith("-X") || hasClusterFlag(arg, /[xX]/))) return true;
 	if (
 		cmd === "tail" &&
-		(arg.startsWith("-f") ||
-			arg.startsWith("-F") ||
-			arg === "--follow" ||
-			arg.startsWith("--follow=") ||
-			hasClusterFlag(arg, /[fF]/))
+		(arg.startsWith("-f") || arg.startsWith("-F") || abbreviates(arg, ["--follow"]) || hasClusterFlag(arg, /[fF]/))
 	) {
 		return true;
 	}

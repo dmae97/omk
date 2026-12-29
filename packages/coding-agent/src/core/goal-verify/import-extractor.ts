@@ -10,6 +10,14 @@ export function extractImportSpecifiers(source: string, language: SourceLanguage
 			if (tok.kind === "ident" && (tok.value === "from" || tok.value === "import")) {
 				const next = tokens[i + 1];
 				if (next?.kind === "string" && next.value.trim().length > 0) imports.add(next.value.trim());
+				else if (
+					tok.value === "import" &&
+					next?.value === "(" &&
+					tokens[i + 2]?.kind === "string" &&
+					tokens[i + 2].value.trim().length > 0
+				) {
+					imports.add(tokens[i + 2].value.trim());
+				}
 			} else if (
 				tok.kind === "ident" &&
 				tok.value === "require" &&
@@ -46,7 +54,19 @@ export function extractImportSpecifiers(source: string, language: SourceLanguage
 					parts.push(tokens[cursor].value);
 					cursor += 1;
 				}
-				if (parts.length > 0) imports.add(parts.join(""));
+				const prefix = parts.join("");
+				if (tok.value === "use" && tokens[cursor]?.value === "{" && prefix.endsWith("::")) {
+					cursor += 1;
+					while (cursor < tokens.length && tokens[cursor].value !== "}") {
+						if (tokens[cursor].kind === "ident" && tokens[cursor].value !== "as") {
+							imports.add(`${prefix}${tokens[cursor].value}`);
+						}
+						if (tokens[cursor].value === "as") cursor += 1;
+						cursor += 1;
+					}
+				} else if (prefix.length > 0) {
+					imports.add(prefix);
+				}
 			}
 		} else if (language === "go" && tok.kind === "ident" && tok.value === "import") {
 			if (tokens[i + 1]?.kind === "string") {

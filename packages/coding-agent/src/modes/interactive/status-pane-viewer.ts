@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { truncateToWidth } from "omk-tui";
 
@@ -13,9 +13,11 @@ let finished = false;
 function paint(): void {
 	try {
 		process.kill(owner, 0);
-	} catch {
-		finish();
-		return;
+	} catch (error) {
+		if (!error || typeof error !== "object" || !("code" in error) || error.code !== "EPERM") {
+			finish(true);
+			return;
+		}
 	}
 	const columns = Math.max(10, (process.stdout.columns || 40) - 1);
 	const rows = Math.max(3, process.stdout.rows || 32);
@@ -47,12 +49,19 @@ function paint(): void {
 	}
 }
 
-function finish(): void {
+function finish(ownerDead = false): void {
 	if (finished) return;
 	finished = true;
 	clearInterval(timer);
 	if (process.stdin.isTTY) process.stdin.setRawMode(false);
 	process.stdout.write("\x1b[0m\x1b[?25h\x1b[?1049l");
+	if (ownerDead) {
+		try {
+			rmSync(directory, { recursive: true, force: true });
+		} catch {
+			// Best-effort cleanup when owner died abruptly.
+		}
+	}
 	process.exit(0);
 }
 
@@ -80,9 +89,9 @@ process.stdin.on("data", (data: Buffer) => {
 	if (key === "G" || key === "\x1b[F") offset = lineCount;
 	paint();
 });
-process.on("SIGTERM", finish);
-process.on("SIGINT", finish);
-process.on("SIGHUP", finish);
+process.on("SIGTERM", () => finish());
+process.on("SIGINT", () => finish());
+process.on("SIGHUP", () => finish());
 process.stdout.on("resize", () => {
 	previous = "";
 	paint();

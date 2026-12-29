@@ -31,6 +31,7 @@ export class TmuxStatusRail {
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private disposed = false;
 	private startedAt = 0;
+	private lastPublishAt = 0;
 	private previousFrame = "";
 	private lastResizeAttemptColumns: number | undefined;
 	private columnsBeforeSplit: number | undefined;
@@ -86,6 +87,7 @@ export class TmuxStatusRail {
 			this.pane = pane;
 			this.columnsBeforeSplit = columnsBeforeSplit;
 			this.startedAt = performance.now();
+			this.lastPublishAt = this.startedAt;
 			this.publish();
 			if (!this.active) return false;
 			this.timer = setInterval(() => this.publish(), 1000);
@@ -100,6 +102,10 @@ export class TmuxStatusRail {
 	private publish(): void {
 		if (!this.directory) return;
 		try {
+			const nowPerf = performance.now();
+			const tickGap = nowPerf - this.lastPublishAt;
+			this.lastPublishAt = nowPerf;
+			const stalled = tickGap > 3000;
 			let columns = 40;
 			let rows = 32;
 			try {
@@ -107,12 +113,16 @@ export class TmuxStatusRail {
 				if (Number.isInteger(size.columns) && size.columns >= 10 && size.columns <= 1000) columns = size.columns;
 				if (Number.isInteger(size.rows) && size.rows >= 3 && size.rows <= 1000) rows = size.rows;
 				// wall-clock: heartbeat timestamp supplied by the separate viewer process.
+				// Skip teardown when our own event loop stalled, so a startup/GC pause does not kill a live viewer.
 				if (!Number.isFinite(size.at) || Date.now() - size.at > 6000) {
-					this.stop();
-					return;
+					if (!stalled) {
+						this.stop();
+						return;
+					}
 				}
 			} catch {
-				if (performance.now() - this.startedAt > 10000) {
+				if (stalled) this.startedAt += tickGap - 1000;
+				if (nowPerf - this.startedAt > 25000) {
 					this.stop();
 					return;
 				}
@@ -141,7 +151,7 @@ export class TmuxStatusRail {
 		}
 	}
 
-	async waitForInitialResize(timeoutMs = 150): Promise<void> {
+	async waitForInitialResize(timeoutMs = 500): Promise<void> {
 		if (
 			!this.active ||
 			!process.stdout.isTTY ||
@@ -181,6 +191,7 @@ export class TmuxStatusRail {
 		this.previousFrame = "";
 		this.lastResizeAttemptColumns = undefined;
 		this.columnsBeforeSplit = undefined;
+		this.lastPublishAt = 0;
 		if (pane) this.options.onClose?.();
 	}
 

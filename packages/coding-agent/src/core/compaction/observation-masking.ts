@@ -9,11 +9,23 @@
 
 import type { AgentMessage } from "omk-agent-core";
 import type { ToolResultMessage } from "omk-ai";
-import { FrontierHarnessEngine, type FrontierModelRef, isFrontierHarnessEnabled } from "../frontier-harness/index.ts";
+import {
+	estimateContextPressurePercent,
+	FrontierHarnessEngine,
+	type FrontierModelRef,
+	isFrontierHarnessEnabled,
+} from "../frontier-harness/index.ts";
 import { appendRunLog, RUN_LOG_DIR_ENV } from "../run-log.ts";
 import { invalidateSessionReadDedupByToolCallIds, isReadDedupEnabled } from "../tools/read-dedup.ts";
 import { isOverflowEmergencyShedEnabled, shedOversizedToolResults } from "./emergency-shed.ts";
+import {
+	collectKeptTailToolCallIds,
+	type SessionBranchReader,
+	withUnseenToolCallIds,
+} from "./protected-tool-results.ts";
 import { applyTieredObservationCompaction, isTieredCompactionEnabled } from "./tiered-observation-compaction.ts";
+
+export { collectKeptTailToolCallIds, type SessionBranchReader } from "./protected-tool-results.ts";
 
 export const COMPACT_MASK_STALE_ENV = "OMK_COMPACT_MASK_STALE_TOOL_OUTPUT";
 export const COMPACTION_MASK_RUN_LOG = "compaction-mask";
@@ -163,42 +175,6 @@ export class ObservationMasker {
 	}
 }
 
-export interface SessionBranchReader {
-	getBranch(): readonly {
-		readonly type: string;
-		readonly id: string;
-		readonly firstKeptEntryId?: string;
-		readonly message?: { readonly role?: string; readonly toolCallId?: string };
-	}[];
-	getSessionId(): string;
-}
-
-/** Collect toolCallIds inside the latest compaction's kept tail so C1 never masks them. */
-export function collectKeptTailToolCallIds(
-	branch: ReturnType<SessionBranchReader["getBranch"]>,
-): ReadonlySet<string> | undefined {
-	let compactionIdx = -1;
-	for (let i = branch.length - 1; i >= 0; i--) {
-		if (branch[i].type === "compaction") {
-			compactionIdx = i;
-			break;
-		}
-	}
-	if (compactionIdx < 0) return undefined;
-	const firstKeptId = branch[compactionIdx].firstKeptEntryId;
-	if (!firstKeptId) return undefined;
-	const ids = new Set<string>();
-	let inKept = false;
-	for (let i = 0; i < compactionIdx; i++) {
-		const entry = branch[i];
-		if (entry.id === firstKeptId) inKept = true;
-		if (inKept && entry.type === "message" && entry.message?.role === "toolResult" && entry.message.toolCallId) {
-			ids.add(entry.message.toolCallId);
-		}
-	}
-	return ids.size > 0 ? ids : undefined;
-}
-
 function syncEvictedReadsWithDedup(
 	original: readonly AgentMessage[],
 	projected: readonly AgentMessage[],
@@ -229,7 +205,10 @@ export function applySessionObservationMasking(
 ): AgentMessage[] {
 	let current = messages;
 	if (isObservationMaskingEnabled(env)) {
-		const protectedToolCallIds = collectKeptTailToolCallIds(sessionManager.getBranch());
+		const protectedToolCallIds = withUnseenToolCallIds(
+			messages,
+			collectKeptTailToolCallIds(sessionManager.getBranch()),
+		);
 		current = masker.project(current, {
 			protectedToolCallIds,
 			sessionId: sessionManager.getSessionId(),
@@ -242,6 +221,9 @@ export function applySessionObservationMasking(
 	syncEvictedReadsWithDedup(messages, current, sessionManager, env);
 	return current;
 }
+
+/** Above this share of the window, unseen results are compacted too, leaving room for the system prompt and reply. */
+const UNSEEN_PROTECTION_MAX_PRESSURE_PERCENT = 75;
 
 const frontierEngines = new WeakMap<ObservationMasker, FrontierHarnessEngine>();
 
@@ -256,32 +238,41 @@ export function applySessionOutboundContext(
 	const maskEnabled = isObservationMaskingEnabled(env);
 	const frontierEnabled = Boolean(model && isFrontierHarnessEnabled(env));
 	const tieredEnabled = isTieredCompactionEnabled(env);
-	const protectedToolCallIds =
+	const keptTail =
 		maskEnabled || frontierEnabled || tieredEnabled
 			? collectKeptTailToolCallIds(sessionManager.getBranch())
 			: undefined;
-	let current = messages;
-	if (maskEnabled) {
-		current = masker.project(current, {
-			protectedToolCallIds,
-			sessionId: sessionManager.getSessionId(),
-			env,
-		}).messages;
-	}
-	if (frontierEnabled && model) {
-		let engine = frontierEngines.get(masker);
-		if (!engine) {
-			engine = new FrontierHarnessEngine();
-			frontierEngines.set(masker, engine);
+	const project = (protectedToolCallIds: ReadonlySet<string> | undefined): AgentMessage[] => {
+		let projected = messages;
+		if (maskEnabled) {
+			projected = masker.project(projected, {
+				protectedToolCallIds,
+				sessionId: sessionManager.getSessionId(),
+				env,
+			}).messages;
 		}
-		current = engine.projectContext(current, model, {
-			protectedToolCallIds,
-			sessionId: sessionManager.getSessionId(),
-			env,
-		}).messages;
-	}
-	if (tieredEnabled) {
-		current = applyTieredObservationCompaction(current, { env, protectedToolCallIds }).messages;
+		if (frontierEnabled && model) {
+			let engine = frontierEngines.get(masker);
+			if (!engine) {
+				engine = new FrontierHarnessEngine();
+				frontierEngines.set(masker, engine);
+			}
+			projected = engine.projectContext(projected, model, {
+				protectedToolCallIds,
+				sessionId: sessionManager.getSessionId(),
+				env,
+			}).messages;
+		}
+		if (tieredEnabled) {
+			projected = applyTieredObservationCompaction(projected, { env, protectedToolCallIds }).messages;
+		}
+		return projected;
+	};
+	const withUnseen = maskEnabled || tieredEnabled ? withUnseenToolCallIds(messages, keptTail) : keptTail;
+	let current = project(withUnseen);
+	if (withUnseen !== keptTail && model?.contextWindow) {
+		const pressure = estimateContextPressurePercent(current, model.contextWindow);
+		if (pressure !== undefined && pressure >= UNSEEN_PROTECTION_MAX_PRESSURE_PERCENT) current = project(keptTail);
 	}
 	if (model?.contextWindow && model.contextWindow > 0 && isOverflowEmergencyShedEnabled(env)) {
 		current = shedOversizedToolResults(current, model.contextWindow, { env }).messages;

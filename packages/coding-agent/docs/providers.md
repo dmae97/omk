@@ -324,6 +324,11 @@ Endpoint and limits, verified against the live service on 2026-09-19:
   `www.codebuddy.ai`, not by the `*.cn` hosts.
 - The first message must be a `system` message. OMK sends the system prompt in
   that position and prepends an empty one when a session has no system prompt.
+- On 2026-12-29 the endpoint refused every request OMK sent with one account's
+  key (`400`, code `11128`, "failed channel verification, possibly because it was
+  not sent from an official client"), whatever the model or body. An invalid key
+  still answered `401`. If you see this error, ask the provider whether your plan
+  allows third-party clients. OMK does not imitate the official client.
 - `max_tokens` carries the output cap; `max_completion_tokens` is ignored
   upstream.
 - Images are sent as data URIs, which is the only form the endpoint accepts.

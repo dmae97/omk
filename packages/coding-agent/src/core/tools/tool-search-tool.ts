@@ -3,6 +3,7 @@
  */
 
 import { Type } from "omk-ai";
+import { core4HiddenToolGroup, isCore4LazySchemaEnabled } from "../core4-lazy-schema.ts";
 import type { ToolDefinition } from "../extensions/types.ts";
 import { createSyntheticSourceInfo } from "../source-info.ts";
 import { mcpToolGroup } from "../tool-schema-budget.ts";
@@ -79,12 +80,17 @@ export function createSessionToolSearchTools(
 	getTools: () => Parameters<typeof buildDeferredToolCatalog>[0],
 	activator: DeferredToolActivator,
 ): Array<{ definition: ToolDefinition; sourceInfo: ReturnType<typeof createSyntheticSourceInfo> }> {
-	if (!isToolSearchEnabled() || mcpToolNames.size === 0 || registeredNames.includes(TOOL_SEARCH_TOOL_NAME)) {
+	const core4 = isCore4LazySchemaEnabled();
+	if (
+		!isToolSearchEnabled() ||
+		(mcpToolNames.size === 0 && !core4) ||
+		registeredNames.includes(TOOL_SEARCH_TOOL_NAME)
+	) {
 		return [];
 	}
 	const definition = createToolSearchToolDefinition(async (query, limit) => {
 		const catalog = buildDeferredToolCatalog(getTools(), (name) =>
-			mcpToolNames.has(name) ? mcpToolGroup(name) : undefined,
+			mcpToolNames.has(name) ? mcpToolGroup(name) : core4 ? core4HiddenToolGroup(name) : undefined,
 		);
 		const matches = searchDeferredTools(catalog, query, limit);
 		const activatedGroups = activator.activateGroups(matches.map((m) => m.group));

@@ -56,7 +56,10 @@ function sameTextRefs(a: readonly string[], b: readonly string[]): boolean {
 	return true;
 }
 
-function estimateContextPressurePercent(messages: readonly AgentMessage[], contextWindow: number): number | undefined {
+export function estimateContextPressurePercent(
+	messages: readonly AgentMessage[],
+	contextWindow: number,
+): number | undefined {
 	if (!Number.isFinite(contextWindow) || contextWindow <= 0) return undefined;
 	let chars = 0;
 	for (const msg of messages) {

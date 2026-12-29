@@ -16,6 +16,7 @@ export interface DiffAuditMetrics {
 	readonly addedSkipMarkers: number;
 	readonly addedEmptyCatchBlocks: number;
 	readonly addedProcessExitZero: number;
+	readonly addedTautologicalAssertions?: number;
 }
 
 export type LoopAction = "CONTINUE" | "REJECT_REWARD_HACK" | "ESCALATE_HANDOFF" | "SPAWN_WORKTREE_RACE";
@@ -110,7 +111,8 @@ export function isDiffAuditTampered(audit: DiffAuditMetrics | undefined): boolea
 		audit.netTestAssertionsDelta < 0 ||
 		audit.addedSkipMarkers > 0 ||
 		audit.addedEmptyCatchBlocks > 0 ||
-		audit.addedProcessExitZero > 0
+		audit.addedProcessExitZero > 0 ||
+		(audit.addedTautologicalAssertions ?? 0) > 0
 	);
 }
 

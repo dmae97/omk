@@ -26,6 +26,7 @@ import type {
 	AgentTool,
 	BeforeToolCallContext,
 	BeforeToolCallResult,
+	PrepareNextTurnContext,
 	QueueMode,
 	StreamFn,
 	ToolExecutionMode,
@@ -109,6 +110,7 @@ export class Agent {
 	) => Promise<AfterToolCallResult | undefined>;
 	public prepareNextTurn?: (
 		signal?: AbortSignal,
+		turn?: PrepareNextTurnContext,
 	) => Promise<AgentLoopTurnUpdate | undefined> | AgentLoopTurnUpdate | undefined;
 	/**
 	 * Selects the tools a run sends to the provider, e.g. to fit the model's input window.
@@ -430,7 +432,9 @@ export class Agent {
 			toolExecutionPolicy: this.toolExecutionPolicy,
 			beforeToolCall: this.beforeToolCall,
 			afterToolCall: this.afterToolCall,
-			prepareNextTurn: this.prepareNextTurn ? async () => await this.prepareNextTurn?.(this.signal) : undefined,
+			prepareNextTurn: this.prepareNextTurn
+				? async (turn) => await this.prepareNextTurn?.(this.signal, turn)
+				: undefined,
 			convertToLlm: this.convertToLlm,
 			transformContext: this.transformContext,
 			getApiKey: this.getApiKey,

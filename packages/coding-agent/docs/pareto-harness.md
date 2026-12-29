@@ -17,7 +17,7 @@ Coding-agent runtime modules import these constants from `packages/coding-agent/
 | `tool-morphing/cross-provider-handoff.ts` | `HANDOFF_PACKET_MAX_TOKENS` | `1800` | Caps cross-provider handoff state packets to avoid cold prefill. |
 | `omk-adaptorch-wpl/coupling-gate.ts` | `MAX_PARALLEL_WRITE_COUPLING` | `0.25` | Downgrades coupled parallel write lanes to sequential execution. |
 | `goal-verify/autoconfig-two-stage.ts` | `STAGE1_FAST_CHECK_TIMEOUT_MS` | `15000` | Bounds intermediate Stage-1 related-test runs to 15 seconds. |
-| `tools/tier3-obs-spill.ts` | `TIER3_BULK_STDOUT_BYTES` | `3072` | Keeps 15 head + 25 tail lines and spills raw stdout to `0600` log files. |
+| `tools/tier3-obs-spill.ts` | `TIER3_BULK_STDOUT_BYTES` | `3072` | Keeps at least 15 head + 25 tail lines, more while whole lines fit, and spills raw stdout to `0600` log files. |
 
 ## Algorithms
 
