@@ -59,6 +59,30 @@ describe("workbuddy error envelope", () => {
 		expect(error).toBe("400 first message is not system prompt (code 11128, request req-fixture-400)");
 	});
 
+	// Observed live on 2026-12-29 for every request and model: `msg` alone does not say why.
+	it("adds the provider's explanation when it sends one", async () => {
+		const tip = "This call failed channel verification, possibly because it was not sent from an official client.";
+		const error = await errorFor(
+			400,
+			JSON.stringify({
+				code: 11128,
+				msg: "request illegal",
+				requestId: "req-fixture-tip",
+				displayMsg: { en: "Request blocked. Please send it again" },
+				displayTips: { en: tip, zh: "fixture" },
+			}),
+		);
+		expect(error).toBe(`400 request illegal (code 11128, request req-fixture-tip): ${tip}`);
+	});
+
+	it.each([null, "text", {}, { en: " " }, { en: 42 }, { zh: "fixture" }])(
+		"ignores an explanation without English text: %j",
+		async (displayTips) => {
+			const error = await errorFor(400, JSON.stringify({ code: 1, msg: "fixture", displayTips }));
+			expect(error).toBe("400 fixture (code 1)");
+		},
+	);
+
 	it("keeps the provider's reason on a 429 instead of reporting an empty body", async () => {
 		const error = await errorFor(
 			429,

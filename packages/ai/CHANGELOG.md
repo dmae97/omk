@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- WorkBuddy errors now include the provider's explanation, such as a request refused for not coming from an official client.
+
 ## [3.1.7] - 2026-12-27
 
 ### Added
