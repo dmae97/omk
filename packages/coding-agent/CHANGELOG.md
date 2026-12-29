@@ -8,6 +8,9 @@
 
 ### Fixed
 
+- The opt-in patch tools (`OMK_TOOL_MORPHING`) move and restore files byte for byte, with their mode. A move or a failed patch used to go through text, which damaged binary files and dropped the executable bit, and a rollback removed a file that had existed but could not be read.
+- `edit` refuses a file that is not UTF-8. It used to report success and replace every character it could not decode with U+FFFD, for example all Korean text of an EUC-KR source file.
+- `edit` changes no line endings outside the text it replaces. One edit in a file with mixed endings rewrote every line, and a carriage return inside a string became a line break. The displayed diff showed neither. New lines take the ending of the line they replace.
 - `tool_search` now finds extension tools hidden by `OMK_CORE4_LAZY_SCHEMA`, also when no MCP server is connected, and a tool it finds is callable on the next turn of the same run.
 - Tiered compaction no longer folds a file read after a later edit or re-read of that file failed, and no longer clears a failed check unless the same command passes.
 - `bash` output over 3 KB is no longer shortened before the model sees it once when `OMK_TIERED_COMPACTION` is on.
