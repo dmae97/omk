@@ -25,6 +25,8 @@ mod anthropic_stream;
 pub mod auth;
 pub mod catalog;
 mod catalog_overlay;
+#[cfg(unix)]
+mod config_command;
 mod config_value;
 pub mod cost;
 pub mod dispatch;

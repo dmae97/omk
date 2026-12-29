@@ -161,11 +161,11 @@ both library and `replay-auth`. Run `node scripts/record-auth-fixtures.mjs --che
 This offline diagnostic explicitly prints resolved **supplied stdin values**; use only
 synthetic keys, not real credentials. It never reads auth files or ambient environment.
 Snapshots are read-only and must be refreshed by their host before use. File storage,
-locking, OAuth refresh, command execution and provider environment-name policy remain
-unimplemented. The separate catalog/dispatch adapter below consumes these snapshots.
+locking, OAuth refresh and provider environment-name policy remain unimplemented. The separate catalog/dispatch adapter below consumes these snapshots.
 An unexpired OpenCode login (`opencode-go`, `opencode-zen`) stores a fixed key and resolves
-from its selected account. Commands and every other OAuth entry return typed host-required
-refusals rather than falling back. See
+from its selected account. Every other OAuth entry returns a typed host-required refusal
+rather than falling back. `!command` values are refused the same way unless the caller opts
+in with `Snapshot::allow_commands` (`allowCommands` on `provider stream`). See
 [the auth-resolution unit](../../specs/120-rust-core/k1-auth-resolution.md).
 
 ## Explicit catalog and authenticated dispatch

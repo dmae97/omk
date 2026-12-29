@@ -1,0 +1,97 @@
+[
+  {
+    "name": "plain",
+    "config": "!echo key",
+    "value": "key"
+  },
+  {
+    "name": "trimmed",
+    "config": "!printf '\\n\\t key \\n\\n'",
+    "value": "key"
+  },
+  {
+    "name": "ecmascriptWhitespace",
+    "config": "!printf '\\302\\240\\357\\273\\277key\\302\\240'",
+    "value": "key"
+  },
+  {
+    "name": "nextLineIsKept",
+    "config": "!printf 'key\\302\\205'",
+    "value": "key"
+  },
+  {
+    "name": "outputIsNotATemplate",
+    "config": "!printf '$HOME $$ !x'",
+    "value": "$HOME $$ !x"
+  },
+  {
+    "name": "innerNewline",
+    "config": "!printf 'a\\nb\\n'",
+    "value": "a\nb"
+  },
+  {
+    "name": "shellSyntax",
+    "config": "!X=ab; echo \"$X\"cd",
+    "value": "abcd"
+  },
+  {
+    "name": "noOutput",
+    "config": "!true",
+    "value": null
+  },
+  {
+    "name": "blankOutput",
+    "config": "!printf ' \\n'",
+    "value": null
+  },
+  {
+    "name": "emptyCommand",
+    "config": "!",
+    "value": null
+  },
+  {
+    "name": "nonzeroExit",
+    "config": "!echo key; exit 3",
+    "value": null
+  },
+  {
+    "name": "missingProgram",
+    "config": "!omk-no-such-program",
+    "value": null
+  },
+  {
+    "name": "stderrOnly",
+    "config": "!echo key >&2",
+    "value": null
+  },
+  {
+    "name": "stdinIsClosed",
+    "config": "!cat; echo end",
+    "value": "end"
+  },
+  {
+    "name": "invalidUtf8",
+    "config": "!printf 'a\\377b'",
+    "value": "a�b"
+  },
+  {
+    "name": "killedBySignal",
+    "config": "!echo key; kill -9 $$",
+    "value": null
+  },
+  {
+    "name": "overOneMebibyte",
+    "config": "!head -c 1048577 /dev/zero | tr '\\0' x",
+    "value": null
+  },
+  {
+    "name": "oneMebibyteOfBlanks",
+    "config": "!echo key; head -c 1048572 /dev/zero | tr '\\0' ' '",
+    "value": "key"
+  },
+  {
+    "name": "closesStdoutBeforeExit",
+    "config": "!echo key; exec >&-; sleep 1",
+    "value": "key"
+  }
+]

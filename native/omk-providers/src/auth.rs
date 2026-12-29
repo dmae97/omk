@@ -43,10 +43,13 @@ pub struct KeySources<'a> {
     pub include_fallback: bool,
 }
 /// An unreadable/malformed store is retained as failure, never converted to an empty map.
-pub struct Snapshot(Result<BTreeMap<String, Value>, ()>);
+pub struct Snapshot {
+    data: Result<BTreeMap<String, Value>, ()>,
+    commands: bool,
+}
 impl Snapshot {
     pub fn from_json(raw: Result<Option<&str>, ()>) -> Self {
-        Self(raw.and_then(|text| {
+        let data = raw.and_then(|text| {
             let text = text.filter(|text| !text.is_empty()).unwrap_or("{}");
             if text.len() > 1024 * 1024 {
                 return Err(());
@@ -54,7 +57,34 @@ impl Snapshot {
             let mut data: BTreeMap<String, Value> = serde_json::from_str(text).map_err(|_| ())?;
             data.remove("grok-oauth-proxy");
             Ok(data)
-        }))
+        });
+        Self {
+            data,
+            commands: false,
+        }
+    }
+    /// Lets `!command` values in the store and in models.json run in a shell. Without this
+    /// they are refused. Windows always refuses: Node looks for a bash there.
+    pub fn allow_commands(mut self) -> Self {
+        self.commands = true;
+        self
+    }
+    /// Resolves one config value under this snapshot's command permission.
+    pub(crate) fn resolve_config(
+        &self,
+        config: &str,
+        env: impl Fn(&str) -> Option<String>,
+    ) -> Result<Option<Secret>, Error> {
+        #[cfg(unix)]
+        if self.commands
+            && config.len() <= 65536
+            && let Some(command) = config.strip_prefix('!')
+        {
+            return crate::config_command::run(command)
+                .map(|output| bounded_secret(&output))
+                .transpose();
+        }
+        resolve_config(config, env)
     }
     pub fn resolve(
         &self,
@@ -65,7 +95,7 @@ impl Snapshot {
         if let Some(key) = sources.runtime.filter(|key| !key.is_empty()) {
             return bounded_secret(key).map(Some);
         }
-        let data = self.0.as_ref().map_err(|_| Error::UnavailableStore)?;
+        let data = self.data.as_ref().map_err(|_| Error::UnavailableStore)?;
         if let Some(credential) = data.get(provider) {
             match credential.get("type").and_then(Value::as_str) {
                 Some("api_key") => {
@@ -74,7 +104,7 @@ impl Snapshot {
                         .and_then(Value::as_str)
                         .ok_or(Error::InvalidCredential)?;
                     // A missing referenced variable must not silently select another account.
-                    return resolve_config(key, env);
+                    return self.resolve_config(key, env);
                 }
                 Some("oauth") => {
                     let token = crate::oauth_account::static_token(provider, credential)
@@ -90,7 +120,7 @@ impl Snapshot {
         if sources.include_fallback
             && let Some(config) = sources.fallback
         {
-            return resolve_config(config, env);
+            return self.resolve_config(config, env);
         }
         Ok(None)
     }
