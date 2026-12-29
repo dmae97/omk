@@ -3,7 +3,7 @@
 //! headers models.json layers on top of a request. Never reads ambient credentials: the
 //! environment arrives through `env` and `KeySources`.
 use crate::{
-    auth::{KeySources, Secret, Snapshot, resolve_config},
+    auth::{KeySources, Secret, Snapshot},
     catalog::Catalog,
     dispatch::Error,
 };
@@ -60,13 +60,14 @@ impl<'a> Access<'a> {
             config.get("headers"),
             catalog.model_headers(provider, model_id),
         ];
-        let headers = resolve_headers(layers.into_iter().flatten(), &env).map(|mut headers| {
-            if config["authHeader"] == true {
-                let bearer = Secret(format!("Bearer {}", key.expose()));
-                headers.push(("authorization".into(), bearer));
-            }
-            headers
-        });
+        let headers =
+            resolve_headers(snapshot, layers.into_iter().flatten(), &env).map(|mut headers| {
+                if config["authHeader"] == true {
+                    let bearer = Secret(format!("Bearer {}", key.expose()));
+                    headers.push(("authorization".into(), bearer));
+                }
+                headers
+            });
         Ok(Self {
             model,
             key,
@@ -131,13 +132,15 @@ pub(crate) struct Target<'a> {
 }
 
 fn resolve_headers<'v>(
+    snapshot: &Snapshot,
     layers: impl Iterator<Item = &'v Value>,
     env: &impl Fn(&str) -> Option<String>,
 ) -> Result<Vec<(String, Secret)>, Error> {
     let mut out = Vec::new();
     for layer in layers {
         for (name, value) in layer.as_object().ok_or(Error::Headers)? {
-            let value = resolve_config(value.as_str().ok_or(Error::Headers)?, env)
+            let value = snapshot
+                .resolve_config(value.as_str().ok_or(Error::Headers)?, env)
                 .map_err(|_| Error::Headers)?
                 .ok_or(Error::Headers)?;
             out.push((name.clone(), value));

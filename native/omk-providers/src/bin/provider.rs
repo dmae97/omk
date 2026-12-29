@@ -38,6 +38,9 @@ struct StreamInput {
     environment: Option<String>,
     #[serde(default)]
     env: BTreeMap<String, String>,
+    /// Runs `!command` values instead of refusing them.
+    #[serde(default)]
+    allow_commands: bool,
     timeout_ms: Option<u64>,
     max_response_bytes: Option<usize>,
     now_ms: Option<u64>,
@@ -116,7 +119,10 @@ fn run() -> Result<(), String> {
         .ok_or_else(|| dispatch::Error::UnknownModel.to_string())?;
     let api = model["api"].as_str().map(str::to_owned);
     let base_url = model["baseUrl"].as_str().map(str::to_owned);
-    let snapshot = Snapshot::from_json(Ok(input.store.as_deref()));
+    let mut snapshot = Snapshot::from_json(Ok(input.store.as_deref()));
+    if input.allow_commands {
+        snapshot = snapshot.allow_commands();
+    }
     let sources = KeySources {
         runtime: input.runtime.as_deref(),
         environment: input.environment.as_deref(),

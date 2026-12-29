@@ -59,8 +59,8 @@ host enables `include_fallback`; an explicit supplied fallback takes precedence.
 unresolved stored keys and malformed/unreadable stores do not switch accounts. This
 fail-closed boundary is stricter than any higher-level Node models.json substitution after
 an unresolved stored key; the positive dispatch recordings do not claim that error-policy
-parity. Commands and stored OAuth, except fixed OpenCode keys, still require unimplemented
-host ownership. Bearer OAuth
+parity. Stored OAuth, except fixed OpenCode keys, still requires unimplemented host
+ownership; commands need the caller to opt in. Bearer OAuth
 token strings and special Copilot/Cloudflare/Kimi client paths are refused.
 
 `Prepared` cannot be Debug/Serialize. Header values are marked sensitive; header/framing
@@ -79,7 +79,8 @@ product commands. Input is bounded at 2 MiB and unknown fields fail closed. Stre
 flushed `{event: ...}` lines followed by `{result: ...}`. Its protocol exit status alone is
 not provider success; callers inspect the terminal event/result. It consumes only supplied
 snapshot values, including a supplied provider-selected environment key. It does not read
-ambient keys/auth files, refresh OAuth, execute commands or choose an installed engine.
+ambient keys/auth files, refresh OAuth or choose an installed engine. It executes commands
+only when the input sets `allowCommands`.
 
 ## Verification
 

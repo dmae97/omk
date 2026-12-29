@@ -2,7 +2,7 @@
 use crate::{
     adc,
     anthropic::{Input, Replay, Stream},
-    auth::{KeySources, Snapshot, resolve_config},
+    auth::{KeySources, Snapshot},
     catalog::Catalog,
     request::build_body,
     transport::{self, Cancellation, Limits, Transport},
@@ -148,7 +148,8 @@ pub fn prepare(
     .flatten()
     {
         for (name, value) in source.as_object().ok_or(Error::Headers)? {
-            let value = resolve_config(value.as_str().ok_or(Error::Headers)?, &env)
+            let value = snapshot
+                .resolve_config(value.as_str().ok_or(Error::Headers)?, &env)
                 .map_err(|_| Error::Headers)?
                 .ok_or(Error::Headers)?;
             insert(&mut headers, name, value.expose())?;
