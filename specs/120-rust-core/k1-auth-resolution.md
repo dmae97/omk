@@ -63,9 +63,11 @@ an explicit test-only exposure, not a production credential-printing command.
 
 ## Remaining required work
 
-OAuth refresh/account selection, cross-process file locks/storage, shell-command
-execution and provider-specific environment-name selection remain host work.
-Commands return `CommandRequiresHost`; OAuth entries return `OAuthRequiresHost`.
+OAuth refresh, cross-process file locks/storage, shell-command execution and
+provider-specific environment-name selection remain host work. Account selection follows
+Node (`node --import tsx scripts/record-oauth-account-fixtures.mjs --check`). Only unexpired
+`opencode-go` and `opencode-zen` logins resolve, because their stored key never refreshes.
+Commands return `CommandRequiresHost`; other OAuth entries return `OAuthRequiresHost`.
 Those refusals are safety boundaries, not completed Node OAuth/command parity.
 An unresolved shell/OAuth credential never selects a different account.
 

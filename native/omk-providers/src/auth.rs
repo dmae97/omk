@@ -76,7 +76,11 @@ impl Snapshot {
                     // A missing referenced variable must not silently select another account.
                     return resolve_config(key, env);
                 }
-                Some("oauth") => return Err(Error::OAuthRequiresHost),
+                Some("oauth") => {
+                    let token = crate::oauth_account::static_token(provider, credential)
+                        .ok_or(Error::OAuthRequiresHost)?;
+                    return bounded_secret(token).map(Some);
+                }
                 _ => return Err(Error::InvalidCredential),
             }
         }
