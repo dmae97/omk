@@ -76,7 +76,7 @@ message=400 {"error":{"type":"invalid_request_error","message":"function name is
 
 ## 5. 원인 체인
 
-1. `/home/dmae97/.omk/mcp.json`에 `21st` 서버가 등록되어 있다 (`https://21st.dev/api/mcp`, `mcp-remote` 경유).
+1. 로컬 MCP 설정 파일에 `21st` 서버가 등록되어 있다 (`https://21st.dev/api/mcp`, `mcp-remote` 경유).
 2. `packages/coding-agent/src/core/mcp/tools.ts:22` `MCP_TOOL_NAME_SEPARATOR = "__"`.
 3. 같은 파일 `buildMcpToolName()`이 `서버명__도구명`으로 이름을 만든다. 서버명이 `21st`라서 결과가 `21st__search`.
 4. 같은 파일 `sanitizeToolNameSegment()`는 허용되지 않는 **문자만** 치환하고, 첫 글자 규칙은 강제하지 않는다.
@@ -108,8 +108,8 @@ omk -p "..." --model kimi-coding/k3 --no-tools
 
 ## 7. 함께 발견한 설정 문제
 
-- `/home/dmae97/.omk/mcp.json`의 `21st` 항목에 API 키가 평문으로 들어 있다. 이 파일은 저장소 밖이지만 백업과 대화 로그로 복제되기 쉽다. 키 회전과 환경변수 참조 방식으로의 전환을 권한다.
-- `~/.omk/agent/models.json`의 `kimi-coding.apiKey`가 `cat /home/yu/.omk/agent/secrets/kimi-coding-plan.key` 셸 명령이다. 이 경로는 존재하지 않는다(실제 파일은 `/home/dmae97/.omk/agent/secrets/kimi-coding-plan.key`). 인증 저장소 값이 우선 적용되어 지금은 동작하지만, 저장소가 비워지면 즉시 실패한다.
+- 로컬 MCP 설정 파일의 `21st` 항목에 API 키가 평문으로 들어 있다. 이 파일은 저장소 밖이지만 백업과 대화 로그로 복제되기 쉽다. 키 회전과 환경변수 참조 방식으로의 전환을 권한다.
+- 로컬 모델 설정 파일의 `kimi-coding.apiKey`가 존재하지 않는 로컬 키 파일 경로를 읽는 셸 명령이다. 인증 저장소 값이 우선 적용되어 지금은 동작하지만, 저장소가 비워지면 즉시 실패한다.
 - 두 파일 모두 이번 진단에서 읽었으며 값은 이 문서에 남기지 않았다.
 
 ## 8. 재현 환경 정리

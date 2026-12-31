@@ -1,6 +1,6 @@
 # 세션 로그 2026-10-28: suggestion 탭 고도화 요청과 kimi sub 400 진단
 
-- 저장소: `/home/dmae97/Project/omk`
+- 저장소: `<repo>`
 - 기준 커밋: `674faa15d0` (`test(tools): 기본 내장 도구 목록에 explore를 반영하라`)
 - 설치된 CLI: `omk 1.5.10` (`~/.omk/agent/bin/omk`)
 - 작업 성격: 이번 세션은 조사와 진단만 수행했고, suggestion 탭과 kimi 400에 대한 코드 수정은 하지 않았다.
@@ -57,7 +57,7 @@ Python 쪽 KDA 검증(`test_kda.py`, `test_modules.py`, `test_fla_crosscheck.py`
 ## 3. 핵심 발견과 판단
 
 - ~~Kimi 400은 재현 불가~~ 이 항목은 이후 세션에서 정정됐다. 같은 날 추가 조사에서 400이 재현됐고 원인은 **MCP 도구 이름**이었다. 상세는 `notes/2026-10-28-kimi-400-root-cause-matrix.md` 참고.
-- 확정 원인: `/home/dmae97/.omk/mcp.json`의 `21st` MCP 서버가 만드는 `21st__*` 도구 이름이 숫자로 시작해서 Kimi anthropic-messages 엔드포인트가 요청 전체를 400으로 거부한다. 모델(`k3`, `k3.1-pro`)과 thinking 레벨은 무관하다.
+- 확정 원인: 로컬 MCP 설정 파일의 `21st` MCP 서버가 만드는 `21st__*` 도구 이름이 숫자로 시작해서 Kimi anthropic-messages 엔드포인트가 요청 전체를 400으로 거부한다. 모델(`k3`, `k3.1-pro`)과 thinking 레벨은 무관하다.
 - 사용량 엔드포인트와 메시지 엔드포인트 단독 호출은 200이므로 "구독 만료"나 "엔드포인트 폐기" 가설은 지지되지 않는다.
 - suggestion 탭과 구독 표시가 같은 reader 를 공유하므로, suggestion 탭 고도화는 사용량 표시 실패를 격리해서 다뤄야 한다. 최근 커밋 `603a6cba8a` ("사용량 소스가 없는 호스트를 오류 대신 빈 상태로 표시") 와 `829bfdd683` (`fix/subscription-usage-empty-host`) 가 이미 같은 문제 계열을 다뤘다.
 - 저장소에는 이번 세션과 무관한 미커밋 변경이 있다. `packages/ai/scripts/generate-models.ts`, `packages/ai/src/models.generated.ts`, `packages/ai/test/gpt61-sol-catalog.test.ts`, 그리고 `README.md`/`docs/{context-files,models,pstack}.md`, `init-cli.ts`, `pstack-install.ts`, `context-init.test.ts` 이다. 이번 세션은 이 파일들을 건드리지 않았다.

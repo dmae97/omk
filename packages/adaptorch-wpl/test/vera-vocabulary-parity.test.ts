@@ -18,9 +18,9 @@ import {
  * source and fail on any drift; without a checkout they skip loudly rather
  * than pass vacuously.
  */
-const SOURCE_ROOT = process.env.ADAPTORCH_SOURCE ?? "/home/yu/projects/adaptorch";
-const ENGINE_DIR = join(SOURCE_ROOT, "src", "adaptorch");
-const available = existsSync(join(ENGINE_DIR, "vera_types.py"));
+const SOURCE_ROOT = process.env.ADAPTORCH_SOURCE ?? "";
+const ENGINE_DIR = SOURCE_ROOT ? join(SOURCE_ROOT, "src", "adaptorch") : "";
+const available = Boolean(ENGINE_DIR) && existsSync(join(ENGINE_DIR, "vera_types.py"));
 
 function readEngine(relative: string): string {
 	return readFileSync(join(ENGINE_DIR, relative), "utf8");

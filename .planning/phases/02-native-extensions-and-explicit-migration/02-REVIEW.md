@@ -69,7 +69,7 @@ status: clean
 **Resolution:** `ExtensionRunner.invalidate(message, replacementRuntime?)` always retires runner contexts but invalidates its runtime only when the incoming runtime differs (`src/core/extensions/runner.ts:458-466`); AgentSession supplies the incoming runtime after loader reload (`src/core/agent-session.ts:4780-4782`).
 **Recheck:** Retained API remains usable through repeated reload, old contexts reject, incoming contexts work, reload handler errors are empty, and omitted/different runtime controls still invalidate old APIs/runtimes.
 **File:** `packages/coding-agent/src/core/agent-session.ts:4774-4785`
-**Full path:** `/home/dmae97/Project/omk/packages/coding-agent/src/core/agent-session.ts:4781`
+**Full path:** `<repo>/packages/coding-agent/src/core/agent-session.ts:4781`
 **Issue:** (Historical, resolved.) The newly unconditional `this._extensionRunner.invalidate()` invalidated the shared ExtensionRuntime, not just the outgoing runner/context.
 
 - `ExtensionRunner.invalidate()` calls `runtime.invalidate()` (`src/core/extensions/runner.ts:458-464`), whose stale state is permanent (`src/core/extensions/loader.ts:217-250`).
@@ -77,7 +77,7 @@ status: clean
 - `_buildRuntime()` then constructs the incoming runner with that same runtime (`src/core/agent-session.ts:4737-4755`), so retained extension handlers throw stale errors even when invoked with the new context.
 - This is not restricted to native mode: it also breaks existing compatibility-mode SDK/custom-loader consumers.
 
-**Historical reproduction (pre-fix assertions):** Run from `/home/dmae97/Project/omk`; this creates only an isolated temporary directory and makes no provider calls; the focused recheck below reverses only the defect expectations.
+**Historical reproduction (pre-fix assertions):** Run from `<repo>`; this creates only an isolated temporary directory and makes no provider calls; the focused recheck below reverses only the defect expectations.
 
 ```bash
 env -i PATH="$PATH" HOME=/mnt/omkdata/tmp/opencode TMPDIR=/mnt/omkdata/tmp/opencode OMK_OFFLINE=1 OMK_SKIP_VERSION_CHECK=1 OMK_GOAL_AUTONOMY=0 OMK_DOMAIN_ROUTING=0 OMK_VERIFIED_MEMORY=0 node --import tsx --input-type=module -e '
@@ -155,14 +155,14 @@ try {
 **Resolution:** Native direct discovery catches resolver failures per entry and continues to later siblings, while explicit compatibility rethrows to the original outer error boundary (`src/core/extensions/direct-discovery-entries.ts:76-86`).
 **Recheck:** The original dangling-symlink fixture now discovers its valid file in both dialects; public-discovery tests preserve valid files before and after a dangling link under native, explicit compatibility and omission.
 **File:** `packages/coding-agent/src/core/extensions/direct-discovery-entries.ts:17,66-82`
-**Full path:** `/home/dmae97/Project/omk/packages/coding-agent/src/core/extensions/direct-discovery-entries.ts:17`
+**Full path:** `<repo>/packages/coding-agent/src/core/extensions/direct-discovery-entries.ts:17`
 **Issue:** (Historical, resolved.) Native resolution called realpathSync before checking whether an entry existed, while discovery passed every symlink without a .ts/.js suffix to that resolver and caught errors around the entire directory walk.
 
 - A dangling directory symlink makes realpathSync throw ENOENT; the outer catch returns `[]`, discarding valid extensions already collected and preventing later siblings from being examined.
 - Compatibility mode still discovers the valid sibling, and the original backed-up algorithm did not require realpath for these entries.
 - `discoverAndLoadExtensions()` uses this helper for project/global/configured direct discovery (`src/core/extensions/loader.ts:605-624`), so the failure produces missing extensions without a load error.
 
-**Historical reproduction (pre-fix assertions):** Run from `/home/dmae97/Project/omk`; the focused recheck below reverses only the defect expectation.
+**Historical reproduction (pre-fix assertions):** Run from `<repo>`; the focused recheck below reverses only the defect expectation.
 
 ```bash
 env -i PATH="$PATH" HOME=/mnt/omkdata/tmp/opencode TMPDIR=/mnt/omkdata/tmp/opencode node --import tsx --input-type=module -e '
@@ -195,7 +195,7 @@ try {
 - Focused existing source controls, exit 0, **20 tests across 3 files**:
 
 ```bash
-# Working directory: /home/dmae97/Project/omk/packages/coding-agent
+# Working directory: <repo>/packages/coding-agent
 env -i PATH="$PATH" HOME=/mnt/omkdata/tmp/opencode TMPDIR=/mnt/omkdata/tmp/opencode OMK_CODING_AGENT_DIR=/mnt/omkdata/tmp/opencode/phase2-review-no-user-agent LIVE_E2E=0 node ../../node_modules/vitest/dist/cli.js --run test/extensions-native-resolution-routes.test.ts test/package-doctor-native-profile.test.ts test/extension-loader-lazy-imports.test.ts
 ```
 
@@ -228,7 +228,7 @@ a23eccad5ff33d5050a75e0c06fa8ebba6284fd264cc22c58d5ffcb336ce9770  packages/codin
 
 ### Independent regression execution
 
-Working directory: `/home/dmae97/Project/omk/packages/coding-agent`.
+Working directory: `<repo>/packages/coding-agent`.
 
 ```bash
 env -i PATH="$PATH" HOME=/mnt/omkdata/tmp/opencode TMPDIR=/mnt/omkdata/tmp/opencode OMK_CODING_AGENT_DIR=/mnt/omkdata/tmp/opencode/phase2-review-no-user-agent LIVE_E2E=0 node ../../node_modules/vitest/dist/cli.js --run test/native-extension-retained-runtime.test.ts test/extensions-native-discovery.test.ts test/native-extension-lifecycle.test.ts test/interactive-reload-core.test.ts test/session-extension-settlement.test.ts test/extensions-runner.test.ts test/native-extension-services.test.ts --maxWorkers=1
@@ -250,7 +250,7 @@ Observed exit 0: **68 passed, seven files**, comprising the parent's six-file/65
 Ran the two historical repro scripts above unchanged except their defect expectations, using this command from the repository root:
 
 ```bash
-python3 -c 'import pathlib,re,subprocess; text=pathlib.Path(".planning/phases/02-native-extensions-and-explicit-migration/02-REVIEW.md").read_text(); blocks=re.findall(r"```bash\n(.*?)```",text,re.S); cases=[blocks[0].replace("assert.match(after,/stale/);", "assert.equal(after,\"active\");").replace("assert.deepEqual(starts,[\"startup\"]);", "assert.deepEqual(starts,[\"startup\",\"reload\"]);").replace("assert.equal(errors.length,1);", "assert.equal(errors.length,0);"), blocks[1].replace("assert.equal(native.length, 0);", "assert.deepEqual(native, compat);")]; [(print("FIXED_ORIGINAL_REPRO",i+1,"exit",r.returncode),print(r.stdout),print(r.stderr),r.check_returncode()) for i,b in enumerate(cases) for r in [subprocess.run(["bash","-c",b],cwd="/home/dmae97/Project/omk",capture_output=True,text=True,timeout=120)]]'
+python3 -c 'import pathlib,re,subprocess; text=pathlib.Path(".planning/phases/02-native-extensions-and-explicit-migration/02-REVIEW.md").read_text(); blocks=re.findall(r"```bash\n(.*?)```",text,re.S); cases=[blocks[0].replace("assert.match(after,/stale/);", "assert.equal(after,\"active\");").replace("assert.deepEqual(starts,[\"startup\"]);", "assert.deepEqual(starts,[\"startup\",\"reload\"]);").replace("assert.equal(errors.length,1);", "assert.equal(errors.length,0);"), blocks[1].replace("assert.equal(native.length, 0);", "assert.deepEqual(native, compat);")]; [(print("FIXED_ORIGINAL_REPRO",i+1,"exit",r.returncode),print(r.stdout),print(r.stderr),r.check_returncode()) for i,b in enumerate(cases) for r in [subprocess.run(["bash","-c",b],cwd="<repo>",capture_output=True,text=True,timeout=120)]]'
 ```
 
 Both exited 0 with these outputs:

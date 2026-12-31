@@ -78,7 +78,7 @@ Commands ran from the checkout root. Every Atelier test run after the safety upd
 | Command | Exit/result | Evidence under E |
 | --- | --- | --- |
 | `npm --silent --prefix .omk/extensions/atelier test -- test/import-migration.test.ts -t 'native package' --reporter=junit --outputFile=E/native-package-red.xml` before runtime migration | 1; planned errors-array assertion, zero collection errors | `native-package-red.xml`, `.log`, `.exit`, `.json` |
-| `node /home/dmae97/.config/opencode/gsd-core/bin/gsd-tools.cjs check tdd-red-evidence native-package-red.json --raw` from E | 0; `RED_EVIDENCE_OK` | `native-package-red-classifier.log` |
+| `node ~/.config/opencode/gsd-core/bin/gsd-tools.cjs check tdd-red-evidence native-package-red.json --raw` from E | 0; `RED_EVIDENCE_OK` | `native-package-red-classifier.log` |
 | `npm --prefix .omk/extensions/atelier test -- test/import-migration.test.ts -t 'native package'` after runtime migration and fixture correction | 0; native package passed | `native-package-isolated-green.log`, `.exit`, `.root` |
 | Same command repeated as tracer feedback gate before expansion | 0; native package passed | `native-package-tracer-gate.log`, `.exit`, `.root` |
 | `npm --silent --prefix .omk/extensions/atelier test -- test/discovery.test.ts -t 'batch B state' --reporter=junit --outputFile=E/batch-b-state-red.xml` before state imports | 1; four intended AST assertion failures, zero collection errors | `batch-b-state-red.xml`, `.log`, `.exit`, `.json`, `.root` |

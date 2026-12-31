@@ -70,7 +70,7 @@ All commands ran from the checkout root unless explicitly noted.
 | --- | --- | --- |
 | `npm --silent --prefix .omk/extensions/atelier test -- test/import-migration.test.ts --reporter=tap-flat` | 1; 19 intended assertion failures, 2 behavior passes, no collection errors | `import-migration-red.tap`, `.stderr`, `.exit` |
 | Same test with `--reporter=junit --outputFile=E/import-migration-red.xml` | 1; same intended RED | `import-migration-red.xml`, `import-migration-junit-red.log`, `.exit`, `.json` |
-| `node /home/dmae97/.config/opencode/gsd-core/bin/gsd-tools.cjs check tdd-red-evidence import-migration-junit-red.json --raw` from E | 0; `RED_EVIDENCE_OK`, no report errors | `import-migration-junit-red-classifier.log` |
+| `node ~/.config/opencode/gsd-core/bin/gsd-tools.cjs check tdd-red-evidence import-migration-junit-red.json --raw` from E | 0; `RED_EVIDENCE_OK`, no report errors | `import-migration-junit-red-classifier.log` |
 | `npm --prefix .omk/extensions/atelier test -- test/import-migration.test.ts -t 'batch A text'` | 0; 5 passed | `batch-a-text-green.log`, `.exit` |
 | Same tracer command, repeated before expansion | 0; 5 passed | `batch-a-tracer-gate.log` |
 | `npm --prefix .omk/extensions/atelier test -- test/import-migration.test.ts -t 'batch A'` | 0; 10 passed | `batch-a-green.log`, `.exit` |

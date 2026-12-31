@@ -71,7 +71,7 @@ import하지도 않는다. HEAD만 체크아웃한 별도 worktree(`/tmp/omk-bas
 | `npx vitest --run` 5개 대상 파일 | 종료 0, 43 테스트 통과 |
 | `env -u OMK_PACKAGE_DIR node packages/coding-agent/dist/cli.js --version` | `1.5.2` |
 | `OMK_PACKAGE_DIR=<stale 1.4.3> ... --version` | `1.4.3` (변수 영향 재확인) |
-| `OMK_ENGINE_ROOT=/home/dmae97/Project/omk ~/.omk/agent/bin/omk --version` | `1.5.2` |
+| `OMK_ENGINE_ROOT=<repo> ~/.omk/agent/bin/omk --version` | `1.5.2` |
 | 기본 런처 `omk --version` | `1.4.3` (설치본 유지, 미교체) |
 | `node scripts/local-release.mjs --skip-check --skip-test --out /tmp/omk-release-1.5.2 --force` | 종료 0. 7 tarball + linux-x64 Bun 바이너리 + 격리 npm/Bun 설치 생성 |
 | 격리 npm 설치 CLI `--version` | `1.5.2` |
@@ -81,7 +81,7 @@ import하지도 않는다. HEAD만 체크아웃한 별도 worktree(`/tmp/omk-bas
 
 ### AdaptOrch 검증 (별도)
 
-- 인터페이스: `adaptorch.verification.CommandVerifier`, 엔진 `/home/dmae97/Project/adaptorch`,
+- 인터페이스: `adaptorch.verification.CommandVerifier`, 엔진 `<adaptorch-repo>`,
   revision `8f992a3fd`, version `0.1.2`.
 - 첫 시도는 `SandboxLimits(max_processes=64)`에서 110 ms 만에 `SIGABRT`(exit -6)로 실패했다.
   스택은 `uv_thread_create` assertion이며, RLIMIT_NPROC가 Node 워커 스레드 생성을 막은 것이다.
@@ -135,9 +135,9 @@ import하지도 않는다. HEAD만 체크아웃한 별도 worktree(`/tmp/omk-bas
   부하가 없을 때 같은 파일들이 통과했다. 릴리스 판정은 단독 실행 결과를 기준으로 해야 한다.
 - **운영 반영 미실행:** `npm run build`와 빌드 CLI smoke는 통과했지만, 설치된 런처의 `dist` 교체와
   실행 중인 TUI 재시작은 하지 않았다. 기본 런처는 여전히 `1.4.3`을 출력한다. 개발 트리를
-  쓰려면 `OMK_ENGINE_ROOT=/home/dmae97/Project/omk`로 실행하고, 운영 반영은
-  `/home/dmae97/.omk/agent/engines/`에 새 엔진을 두고 `~/omk` 심링크를 바꾸는 절차가 필요하다.
-- **stale `OMK_PACKAGE_DIR`:** 이 환경의 `OMK_PACKAGE_DIR=/home/dmae97/omk/packages/coding-agent`가
+  쓰려면 `OMK_ENGINE_ROOT=<repo>`로 실행하고, 운영 반영은
+  `~/.omk/agent/engines/`에 새 엔진을 두고 `~/omk` 심링크를 바꾸는 절차가 필요하다.
+- **stale `OMK_PACKAGE_DIR`:** 이 환경의 `OMK_PACKAGE_DIR=<installed-omk>/packages/coding-agent`가
   설치본 `1.4.3`을 가리킨다. 그대로 두면 새 빌드 CLI도 `--version`에서 1.4.3을 출력한다. 새 배포를
   검증하거나 실행할 때는 이 변수를 unset하거나 1.5.2 설치 경로로 갱신해야 한다.
 - **실공급자 미호출:** 유료 모델, 실제 계정, 실제 이미지 디코더의 장시간 RSS를 측정하지 않았다.
@@ -352,7 +352,7 @@ size/ctime 경쟁이 4회 연속 발생하면 `journal_truncated`가 아니라 `
 | 도구 노출 | 이 세션에서 `adaptorch__*` 도구가 실제로 노출됨 |
 | `adaptorch_usage` | 성공. tenant `tenant_9bffe861...`, plan `team`, 2026-10, 14/2500 사용 |
 | `adaptorch_capabilities` | 성공. synthesis 4종, topology 6종, connector 40여 종. `verification_commands_enabled: false` |
-| `adaptorch-prod` 경로 | `/home/dmae97/projects/adaptorch`는 존재하지 않음. `/home/dmae97/Project/adaptorch`로 수정하고 JSON 유효성 확인. 파일은 `_disabledMcpServers`에 있어 계속 비활성 |
+| `adaptorch-prod` 경로 | `<missing-adaptorch-path>`는 존재하지 않음. `<adaptorch-repo>`로 수정하고 JSON 유효성 확인. 파일은 `_disabledMcpServers`에 있어 계속 비활성 |
 | `_note`의 swe-2 pin | 런처, venv(editable `adaptorch 0.1.2`), `adaptorch.mcp_server` 어디에도 pin 구현이 없음(`swe2_pin`, allow-list, `pinned` 검색 0건). `_note`를 사실대로 고침(백업 `~/.omk/mcp.json.bak-note-20261019`). control plane 측 제약은 미검증 |
 
 `~/.omk/agent/mcp.json`은 OMK의 MCP 탐색 경로(`~/.kimi/mcp.json`, `~/.omk/mcp.json`,
