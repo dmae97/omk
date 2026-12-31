@@ -328,7 +328,7 @@ No new helper abstraction is proposed. The existing `*ForTests` loader entry poi
 
 ## Focused Vitest invocation conventions
 
-**Authority:** root `AGENTS.md:43-60` documents the one-file invocation. Working directory must be `/home/dmae97/Project/omk/packages/coding-agent` so the package's configuration/setup files load.
+**Authority:** root `AGENTS.md:43-60` documents the one-file invocation. Working directory must be `<repo>/packages/coding-agent` so the package's configuration/setup files load.
 
 Existing analog, focused registration cases only:
 

@@ -5,11 +5,10 @@
  * (`VerificationOutcomeKind`, `EvidenceCausality`, `EvidenceSeverity`,
  * `VerificationDecision`, `DriftStatus`), read at engine revision
  * `81b5fb2fe` on 2026-09-04. `test/vera-vocabulary-parity.test.ts` re-reads
- * the engine source whenever a checkout is available (`ADAPTORCH_SOURCE`,
- * default `/home/yu/projects/adaptorch`), so a value added or renamed on the
- * engine side fails here instead of drifting silently. These arrays are the
- * only place the values are written down on the OMK side; every guard and
- * projection in this package derives from them.
+ * the engine source when `ADAPTORCH_SOURCE` points to a local checkout, so a
+ * value added or renamed on the engine side fails here instead of drifting
+ * silently. These arrays are the only place the values are written down on the
+ * OMK side; every guard and projection in this package derives from them.
  *
  * What a VERA decision is not: `SHIP` is a provenance-bearing classification
  * of verifier evidence, never a release authorization or a correctness proof.
