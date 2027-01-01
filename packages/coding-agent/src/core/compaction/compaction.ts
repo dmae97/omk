@@ -515,7 +515,9 @@ function createSummarizationOptions(
 ): SimpleStreamOptions {
 	const options: SimpleStreamOptions = { maxTokens, signal, apiKey, headers };
 	if (model.reasoning && thinkingLevel && thinkingLevel !== "off") {
-		options.reasoning = thinkingLevel;
+		const raw = process.env.OMK_COMPACT_LOW_EFFORT?.trim().toLowerCase();
+		const lowClamp = raw === "1" || raw === "true" || raw === "on" || raw === "yes";
+		options.reasoning = lowClamp && thinkingLevel !== "minimal" && thinkingLevel !== "low" ? "low" : thinkingLevel;
 	}
 	return options;
 }

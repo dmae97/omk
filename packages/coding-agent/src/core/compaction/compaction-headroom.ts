@@ -1,4 +1,5 @@
 import { computeReservedTokenBudget } from "../context-budget-reserved-tokens.ts";
+import { shouldDeferCompactionWithTokenEconomy } from "../token-economy/hybrid-compaction-gate.ts";
 import { type CompactionHysteresisConfig, createCompactionHysteresisConfig } from "./hysteresis.ts";
 
 export interface CompactionSettings {
@@ -145,4 +146,27 @@ export function compactionHysteresisConfigFor(
 export function shouldCompact(contextTokens: number, contextWindow: number, settings: CompactionSettings): boolean {
 	const threshold = getCompactionHeadroomThreshold(contextWindow, settings);
 	return threshold !== undefined && Number.isFinite(contextTokens) && contextTokens >= threshold.triggerTokens;
+}
+
+/**
+ * Defer non-emergency summarization when deterministic token-economy reduction
+ * keeps projected context safely below the trigger threshold.
+ */
+export function shouldDeferThresholdCompaction(
+	unmaskedTokens: number,
+	projectedTokens: number,
+	contextWindow: number,
+	settings: CompactionSettings,
+	emergency = false,
+	env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+	const threshold = getCompactionHeadroomThreshold(contextWindow, settings);
+	if (!threshold) return false;
+	return shouldDeferCompactionWithTokenEconomy({
+		unmaskedTokens,
+		projectedTokens,
+		triggerTokens: threshold.triggerTokens,
+		emergency,
+		env,
+	});
 }

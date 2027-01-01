@@ -5,12 +5,13 @@
  * `extensions/builtin/native-subagents.ts` and `sdk.ts`.
  */
 
-import type { Api, Model } from "omk-ai";
+import type { Api, Model, ThinkingLevel } from "omk-ai";
 import type { ModelRegistry } from "../model-registry.ts";
 import type { SubagentRunner } from "./types.ts";
 
 export interface DefaultSubagentRunnerHost {
 	readonly getModel: () => Model<Api> | undefined;
+	readonly getThinkingLevel?: () => ThinkingLevel | undefined;
 	readonly modelRegistry: ModelRegistry;
 	readonly agentDir?: string;
 }

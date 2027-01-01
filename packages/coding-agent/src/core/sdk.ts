@@ -23,6 +23,7 @@ import { tryDevinHarnessDispatch } from "./devin-harness-dispatch.ts";
 import { createDomainDispatchRuntimeSession, scopedDomainPolicy } from "./domain-dispatch.ts";
 import type { ExtensionRunner, LoadExtensionsResult, SessionStartEvent, ToolDefinition } from "./extensions/index.ts";
 import { tryGrokHarnessDispatch } from "./grok-harness-dispatch.ts";
+import { resolveHarnessEnvFromSettings } from "./harness-profile.ts";
 import { collectHarnessV32Extensions } from "./harness-v32-extensions.ts";
 import type { LoadoutAccessPolicy } from "./loadout-access-policy.ts";
 import type { ScopeHints } from "./loadout-compose.ts";
@@ -497,6 +498,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 
 	const extensionRunnerRef: { current?: ExtensionRunner } = {};
 	const observationMasker = new ObservationMasker();
+	const harnessEnv = resolveHarnessEnvFromSettings(settingsManager, process.env);
 
 	agent = new Agent({
 		initialState: {
@@ -512,6 +514,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 			modelRegistry,
 			settingsManager,
 			modelContract: options.modelContract,
+			harnessEnv,
 			onRateLimit: (apiKey, snapshot, responseModel) => {
 				if (apiKey && /^openai-codex(?:-|$)/.test(responseModel.provider)) {
 					recordCodexPassiveUsage(apiKey, snapshot);
@@ -541,7 +544,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 		sessionId: sessionManager.getSessionId(),
 		transformContext: async (messages) => {
 			const next = extensionRunnerRef.current ? await extensionRunnerRef.current.emitContext(messages) : messages;
-			return applySessionOutboundContext(observationMasker, next, sessionManager, agent.state.model);
+			return applySessionOutboundContext(observationMasker, next, sessionManager, agent.state.model, harnessEnv);
 		},
 		steeringMode: settingsManager.getSteeringMode(),
 		followUpMode: settingsManager.getFollowUpMode(),

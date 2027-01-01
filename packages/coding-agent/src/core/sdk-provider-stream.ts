@@ -27,6 +27,7 @@ interface SdkProviderRuntime {
 	readonly modelRegistry: ModelRegistry;
 	readonly settingsManager: SettingsManager;
 	readonly modelContract?: ModelContract;
+	readonly harnessEnv?: Readonly<Record<string, string | undefined>>;
 	readonly onRateLimit?: (
 		apiKey: string | undefined,
 		...args: Parameters<NonNullable<SimpleStreamOptions["onRateLimit"]>>
@@ -49,7 +50,20 @@ export function createSdkProviderStream(runtime: SdkProviderRuntime): StreamFn {
 		),
 		resolveResponseReasoningCapConfig(),
 	);
-	return isDefaultOnEnvFlag(process.env.OMK_ADAPTIVE_EFFORT) ? createLazyAdaptiveEffortStreamFn(capped) : capped;
+	const env = runtime.harnessEnv ?? process.env;
+	if (!isDefaultOnEnvFlag(env.OMK_ADAPTIVE_EFFORT)) return capped;
+	const engine = env.OMK_EFFORT_ENGINE?.trim().toLowerCase();
+	if (engine === "off" || engine === "0" || engine === "false") return capped;
+	if (engine === "v2") return createLazyEffortV2StreamFn(capped, env);
+	return createLazyAdaptiveEffortStreamFn(capped);
+}
+
+function createLazyEffortV2StreamFn(inner: StreamFn, env: Readonly<Record<string, string | undefined>>): StreamFn {
+	let engine: Promise<StreamFn> | undefined;
+	return async (model, context, options) => {
+		engine ??= import("./effort/effort-stream.ts").then((module) => module.createEffortV2StreamFn(inner, { env }));
+		return (await engine)(model, context, options);
+	};
 }
 
 /**

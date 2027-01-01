@@ -6,7 +6,14 @@
  * conversation context while `createSubagentLoopGuard` enforces loop/cap stops.
  */
 
-import type { Api, AssistantMessage, Message, Model } from "omk-ai";
+import {
+	type Api,
+	type AssistantMessage,
+	clampThinkingLevel,
+	type Message,
+	type Model,
+	type ThinkingLevel,
+} from "omk-ai";
 import type { AgentSession } from "../agent-session.ts";
 import type { ModelRegistry } from "../model-registry.ts";
 import { createAgentSession } from "../sdk.ts";
@@ -19,6 +26,7 @@ import type { SubagentRunner, SubagentTurnRequest, SubagentTurnResult } from "./
 
 export interface SessionSubagentRunnerHost {
 	readonly getModel: () => Model<Api> | undefined;
+	readonly getThinkingLevel?: () => ThinkingLevel | undefined;
 	readonly modelRegistry: ModelRegistry;
 	readonly agentDir?: string;
 }
@@ -58,11 +66,17 @@ export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): Su
 		const resolvedModel = resolveSubagentModelTier(request.modelTier, host.getModel(), available);
 		const tools = resolveSubagentToolNames(request.spec);
 		const guard = createSubagentLoopGuard({ caps: request.spec.defaultCaps });
+		const desiredThinking = request.thinkingLevel ?? host.getThinkingLevel?.();
+		const thinkingLevel =
+			resolvedModel && desiredThinking
+				? (clampThinkingLevel(resolvedModel, desiredThinking) as ThinkingLevel)
+				: undefined;
 
 		const created = await createAgentSession({
 			cwd: request.workspace.cwd,
 			agentDir: host.agentDir,
 			model: resolvedModel,
+			...(thinkingLevel ? { thinkingLevel } : {}),
 			modelRegistry: host.modelRegistry,
 			sessionManager: SessionManager.inMemory(request.workspace.cwd),
 			settingsManager: SettingsManager.inMemory(),

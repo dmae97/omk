@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import type { SubagentSearchMatch } from "./catalog-search.ts";
 import {
 	buildSubagentSnapshot,
 	type ManagedSubagentRecord,
@@ -32,6 +33,7 @@ export interface SubagentManagerOptions {
 	readonly runner: SubagentRunner;
 	readonly maxDepth?: number;
 	readonly maxActive?: number;
+	readonly discoveredSpecs?: readonly SubagentTypeSpec[];
 	readonly git?: GitCommandRunner;
 	readonly now?: () => number;
 	readonly onNotification?: (notification: SubagentNotification) => void;
@@ -57,10 +59,17 @@ export class SubagentManager {
 		this.git = options.git;
 		this.now = options.now ?? Date.now;
 		this.onNotification = options.onNotification;
+		if (options.discoveredSpecs && options.discoveredSpecs.length > 0) {
+			this.registry.registerDiscovered(options.discoveredSpecs);
+		}
 	}
 
 	listTypes(): SubagentTypeSpec[] {
 		return this.registry.list();
+	}
+
+	discoverTypes(query = "", limit = 10): SubagentSearchMatch[] {
+		return this.registry.search(query, limit);
 	}
 
 	define(input: DefineSubagentInput): SubagentTypeSpec {
@@ -86,7 +95,7 @@ export class SubagentManager {
 			throw new Error(`Active subagent limit (${this.maxActive}) reached. Kill idle/finished workers first.`);
 		}
 
-		const mode = input.workspace ?? "inherit";
+		const mode = input.workspace ?? spec.defaultWorkspaceMode ?? "inherit";
 		const id = `subagent-${++this.seq}-${randomUUID().slice(0, 8)}`;
 		const baseCwd = parent?.workspace.cwd ?? this.cwd;
 		const workspace = await prepareSubagentWorkspace(mode, baseCwd, id, this.git);
@@ -96,7 +105,7 @@ export class SubagentManager {
 			id,
 			spec,
 			role,
-			modelTier: input.model?.trim() || "inherit",
+			modelTier: input.model?.trim() || spec.defaultModelTier || "inherit",
 			workspace,
 			parentId: input.parentId,
 			depth,
@@ -208,6 +217,7 @@ export class SubagentManager {
 						prompt,
 						isFollowUp: record.turns > 0,
 						modelTier: record.modelTier,
+						thinkingLevel: record.spec.defaultThinkingLevel,
 						workspace: record.workspace,
 						depth: record.depth,
 						signal: controller.signal,

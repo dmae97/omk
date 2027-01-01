@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.1.9] - 2027-01-01
+
+### Added
+
+- Added opt-in `EffortEngineV2` (`OMK_EFFORT_ENGINE=v2`) with canonical rung difficulty coordinates, smooth convex dual shadow pricing, emergency high-surprise escalation, partial `thinkingLevelMap` support, and `OMK_COMPACT_LOW_EFFORT=1` low-effort summarization clamping (inline check, zero cold-path policy import).
+- Added opt-in cache-aware outbound token economy pipeline (`OMK_TOKEN_ECONOMY=1`): `OMK_CACHE_COST_GATE=1` (sticky committed prefix and right-to-left optimal suffix-cut selection with `toolCall`/`thinking` token accounting), `OMK_TRAJECTORY_DIET=1` (ReDoS-safe ANSI/log folding, mutation-aware redundant lookup elision, segment-keyed bash resolution), `OMK_GOAL_AWARE_SKIMMER=1` (camelCase-aware structural line skimmer), and `OMK_EPISODE_FOLDING=1` (stable monotonic episode IDs).
+- Added multi-source subagent discovery (`agent-discovery.ts`) with 1-level subdir recursion, body-derived descriptions, strict `realpath` root containment against symlink escapes, normalized OMK defaults (`defaults.ts`), BM25F English/Korean catalog search (`catalog-search.ts`), `OMK_NATIVE_SUBAGENTS=auto`, and `getThinkingLevel` forwarding on `DefaultSubagentRunnerHost`.
+- Added opt-in `OMK_HARNESS_PROFILE` (`off` | `minimal` | `balanced` | `apex`), `settings.harnessFlags` precedence bridge (`harness-profile.ts`), and the lazy-loaded zero-tool `/harness` inspection command (enabled when `OMK_HARNESS_PROFILE` is active or `OMK_HARNESS_COMMAND=1`, opt-out via `OMK_HARNESS_COMMAND=0`).
+
+### Fixed
+
+- Enforced per-permission `write`/`edit` denies in `defaults.ts`, stripped `bash` from read-only `allowedTools`, and changed `resolveSubagentToolNames` to fail closed on empty intersections instead of falling back to all read-only tools.
+- Fixed `applyGlobalApexHarnessFlagsToEnv` so per-flag `settings.harnessFlags` overrides beat profile presets, guarded lookup maps with `Object.hasOwn`, and scoped `OMK_EFFORT_ENGINE` / `OMK_HARNESS_PROFILE` / `OMK_NATIVE_SUBAGENTS` values in `harness-flag-snapshot.ts`.
+- Split oversized modules (`cache-pricing.ts`, `diet-helpers.ts`, `apex-harness-report.ts`) and moved `/harness` out of `HARNESS_FACTORIES` and `extensions/builtin/` so module-size, capability-matrix, cold-path, and `native-builtin-extension-preservation` checks all stay green.
+
 ## [3.1.8] - 2026-12-31
 
 ### Added

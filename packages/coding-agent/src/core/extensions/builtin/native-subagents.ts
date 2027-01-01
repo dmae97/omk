@@ -11,6 +11,8 @@
  */
 
 import { StringEnum, Type } from "omk-ai";
+import { discoverSubagentSpecs } from "../../subagents/agent-discovery.ts";
+import { formatSubagentDiscovery } from "../../subagents/catalog-search.ts";
 import { SubagentManager } from "../../subagents/manager.ts";
 import { getDefaultSubagentRunnerFactory } from "../../subagents/runner-hook.ts";
 import { NATIVE_SUBAGENTS_ENV, type SubagentNotification, type SubagentRunner } from "../../subagents/types.ts";
@@ -21,10 +23,17 @@ export interface NativeSubagentsExtensionOptions {
 	readonly runnerFactory?: (ctx: ExtensionContext) => Promise<SubagentRunner> | SubagentRunner;
 	readonly maxDepth?: number;
 	readonly maxActive?: number;
+	readonly autoDiscover?: boolean;
+	readonly agentDir?: string;
+	readonly hasExternalSubagentTool?: boolean;
 }
 
-export function isNativeSubagentsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+export function isNativeSubagentsEnabled(
+	env: NodeJS.ProcessEnv = process.env,
+	options: { readonly hasExternalSubagentTool?: boolean } = {},
+): boolean {
 	const raw = env[NATIVE_SUBAGENTS_ENV]?.trim().toLowerCase();
+	if (raw === "auto") return options.hasExternalSubagentTool !== true;
 	return raw === "1" || raw === "true" || raw === "yes" || raw === "on";
 }
 
@@ -45,7 +54,7 @@ function formatKilled(mgr: SubagentManager, killed: readonly string[]): string {
 
 export function createNativeSubagentsExtension(options: NativeSubagentsExtensionOptions = {}) {
 	return function nativeSubagentsExtension(omk: ExtensionAPI): void {
-		if (!isNativeSubagentsEnabled(options.env)) return;
+		if (!isNativeSubagentsEnabled(options.env, { hasExternalSubagentTool: options.hasExternalSubagentTool })) return;
 
 		let manager: SubagentManager | undefined;
 
@@ -61,14 +70,23 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 				}
 				runner = factory({
 					getModel: () => ctx.model,
+					getThinkingLevel: () => {
+						const level = omk.getThinkingLevel?.();
+						return level && level !== "off" ? level : undefined;
+					},
 					modelRegistry: ctx.modelRegistry,
 				});
 			}
+			const discoveredSpecs =
+				options.autoDiscover === false
+					? undefined
+					: discoverSubagentSpecs({ cwd: ctx.cwd, agentDir: options.agentDir });
 			manager = new SubagentManager({
 				cwd: ctx.cwd,
 				runner,
 				maxDepth: options.maxDepth,
 				maxActive: options.maxActive,
+				discoveredSpecs,
 				onNotification: (note) => {
 					omk.sendMessage(
 						{
@@ -182,17 +200,40 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 			name: "manage_subagents",
 			label: "Manage subagents",
 			description:
-				"List active subagents with live state, or kill specific/all subagents and tear down ephemeral workspaces.",
+				"List active subagents, discover available agent types on demand, or kill specific/all subagents and tear down ephemeral workspaces.",
 			parameters: Type.Object({
-				action: StringEnum(["list", "kill", "kill_all"] as const, {
-					description: "list reports direct subagents; kill terminates conversationIds; kill_all terminates all.",
+				action: StringEnum(["list", "discover", "kill", "kill_all"] as const, {
+					description:
+						"list reports direct subagents; discover searches registered agent types; kill terminates conversationIds; kill_all terminates all.",
 				}),
+				query: Type.Optional(
+					Type.String({ description: "Search query for action='discover' (English or Korean)." }),
+				),
+				limit: Type.Optional(
+					Type.Number({ description: "Maximum number of matches for action='discover' (default 10)." }),
+				),
 				conversationIds: Type.Optional(
 					Type.Array(Type.String(), { description: "Subagent IDs to kill (required for action='kill')." }),
 				),
 			}),
 			async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 				const mgr = await getOrCreateManager(ctx);
+				if (params.action === "discover") {
+					const matches = mgr.discoverTypes(params.query ?? "", params.limit ?? 10);
+					const totalCount = mgr.listTypes().length;
+					return {
+						content: [{ type: "text", text: formatSubagentDiscovery(matches, totalCount) }],
+						details: {
+							matches: matches.map((m) => ({
+								name: m.spec.name,
+								score: m.score,
+								source: m.spec.source,
+								archetype: m.spec.archetype,
+							})),
+							totalCount,
+						},
+					};
+				}
 				if (params.action === "list") {
 					const items = mgr.list();
 					const summary =

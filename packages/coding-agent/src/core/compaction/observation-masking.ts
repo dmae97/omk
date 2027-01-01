@@ -16,6 +16,7 @@ import {
 	isFrontierHarnessEnabled,
 } from "../frontier-harness/index.ts";
 import { appendRunLog, RUN_LOG_DIR_ENV } from "../run-log.ts";
+import { applyEconomy, isAnyTokenEconomyEnabled, type TokenEconomyModelRef } from "../token-economy/index.ts";
 import { invalidateSessionReadDedupByToolCallIds, isReadDedupEnabled } from "../tools/read-dedup.ts";
 import { isOverflowEmergencyShedEnabled, shedOversizedToolResults } from "./emergency-shed.ts";
 import {
@@ -232,14 +233,15 @@ export function applySessionOutboundContext(
 	masker: ObservationMasker,
 	messages: AgentMessage[],
 	sessionManager: SessionBranchReader,
-	model?: FrontierModelRef,
+	model?: FrontierModelRef | TokenEconomyModelRef,
 	env: NodeJS.ProcessEnv = process.env,
 ): AgentMessage[] {
 	const maskEnabled = isObservationMaskingEnabled(env);
 	const frontierEnabled = Boolean(model && isFrontierHarnessEnabled(env));
 	const tieredEnabled = isTieredCompactionEnabled(env);
+	const economyEnabled = isAnyTokenEconomyEnabled(env);
 	const keptTail =
-		maskEnabled || frontierEnabled || tieredEnabled
+		maskEnabled || frontierEnabled || tieredEnabled || economyEnabled
 			? collectKeptTailToolCallIds(sessionManager.getBranch())
 			: undefined;
 	const project = (protectedToolCallIds: ReadonlySet<string> | undefined): AgentMessage[] => {
@@ -251,6 +253,7 @@ export function applySessionOutboundContext(
 				env,
 			}).messages;
 		}
+		if (economyEnabled) projected = applyEconomy(masker, projected, model, protectedToolCallIds, sessionManager, env);
 		if (frontierEnabled && model) {
 			let engine = frontierEngines.get(masker);
 			if (!engine) {
