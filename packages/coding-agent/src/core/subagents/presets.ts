@@ -71,8 +71,13 @@ export const BUILTIN_SUBAGENT_PRESETS: readonly SubagentTypeSpec[] = [
 ];
 
 /** Resolve allowed built-in tool names for a subagent type spec. */
-export function resolveSubagentToolNames(spec: Pick<SubagentTypeSpec, "enableWriteTools">): ToolName[] {
-	return spec.enableWriteTools ? [...WRITE_SUBAGENT_TOOLS] : [...READ_ONLY_SUBAGENT_TOOLS];
+export function resolveSubagentToolNames(
+	spec: Pick<SubagentTypeSpec, "enableWriteTools" | "allowedTools">,
+): ToolName[] {
+	const base = spec.enableWriteTools ? WRITE_SUBAGENT_TOOLS : READ_ONLY_SUBAGENT_TOOLS;
+	if (!spec.allowedTools || spec.allowedTools.length === 0) return [...base];
+	const allowed = new Set<ToolName>(spec.allowedTools);
+	return base.filter((tool) => allowed.has(tool));
 }
 
 const FLASH_LITE_RE = /\b(lite|nano|haiku|mini|small|fast)\b/i;

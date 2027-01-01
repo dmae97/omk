@@ -11,6 +11,7 @@ export { loadProjectContextFiles };
 export type { ResourceCollision, ResourceDiagnostic } from "./diagnostics.ts";
 
 import { canonicalizePath, isLocalPath, resolvePath } from "../utils/paths.ts";
+import { appendApexHarnessExtensionIfEnabled } from "./apex-harness-status.ts";
 import { loadSkillsWithBundled } from "./bundled-skills.ts";
 import { createEventBus, type EventBus } from "./event-bus.ts";
 import commandSafetyGate from "./extensions/builtin/command-safety-gate.ts";
@@ -456,7 +457,8 @@ export class DefaultResourceLoader implements ResourceLoader {
 		const inlineExtensions = await this.loadExtensionFactories(extensionsResult.runtime);
 		extensionsResult.extensions.push(...inlineExtensions.extensions);
 		extensionsResult.errors.push(...inlineExtensions.errors);
-		if (!this.noExtensions && isNativeSubagentsEnabled()) {
+		const hasExternalSubagentTool = extensionsResult.extensions.some((ext) => ext.tools.has("subagent"));
+		if (!this.noExtensions && isNativeSubagentsEnabled(process.env, { hasExternalSubagentTool })) {
 			const extension = await loadExtensionFromFactory(
 				nativeSubagents,
 				this.cwd,
@@ -466,6 +468,8 @@ export class DefaultResourceLoader implements ResourceLoader {
 			);
 			extensionsResult.extensions.push(extension);
 		}
+		if (!this.noExtensions)
+			await appendApexHarnessExtensionIfEnabled(extensionsResult, this.cwd, this.agentDir, this.eventBus);
 		this.loadedExtensions = [...extensionsResult.extensions];
 
 		// Detect extension conflicts (tools, commands, flags with same names from different extensions)

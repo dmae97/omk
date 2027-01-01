@@ -163,7 +163,7 @@ See the [evaluation criteria](packages/coding-agent/docs/metrics.md).
 - [Documentation](packages/coding-agent/docs/index.md) · [Runtime architecture](packages/coding-agent/docs/runtime-architecture.md) · [Pareto harness algorithms](packages/coding-agent/docs/pareto-harness.md) · [Harness v3.2 / v3.3 safeguards](packages/coding-agent/docs/harness-v33.md) · [npm package](https://www.npmjs.com/package/open-multi-agent-kit)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Notices](NOTICE) · [Discord](https://discord.gg/zgCX5uRy4)
 - [AdaptOrch](https://adaptorch.com/) sponsors OMK. Its [integration](packages/coding-agent/docs/omk-adaptorch.md) is optional and off by default.
-- [Release notes for v3.1.8](.github/RELEASE_NOTES_v3.1.8.md)
+- [Release notes for v3.1.9](.github/RELEASE_NOTES_v3.1.9.md)
 
 ### Repository understanding
 
@@ -171,6 +171,23 @@ Optional OpenWiki retrieval uses [context budget settings](packages/coding-agent
 Generated pages are advisory. Check claims against the current source and tests.
 
 <!-- releases:start -->
+
+## Release v3.1.9
+
+### Added
+
+- Added opt-in `EffortEngineV2` (`OMK_EFFORT_ENGINE=v2`) with canonical rung difficulty coordinates, smooth convex dual shadow pricing, emergency high-surprise escalation, partial `thinkingLevelMap` support, and `OMK_COMPACT_LOW_EFFORT=1` low-effort summarization clamping (inline check, zero cold-path policy import).
+- Added opt-in cache-aware outbound token economy pipeline (`OMK_TOKEN_ECONOMY=1`): `OMK_CACHE_COST_GATE=1` (sticky committed prefix and right-to-left optimal suffix-cut selection with `toolCall`/`thinking` token accounting), `OMK_TRAJECTORY_DIET=1` (ReDoS-safe ANSI/log folding, mutation-aware redundant lookup elision, segment-keyed bash resolution), `OMK_GOAL_AWARE_SKIMMER=1` (camelCase-aware structural line skimmer), and `OMK_EPISODE_FOLDING=1` (stable monotonic episode IDs).
+- Added multi-source subagent discovery (`agent-discovery.ts`) with 1-level subdir recursion, body-derived descriptions, strict `realpath` root containment against symlink escapes, normalized OMK defaults (`defaults.ts`), BM25F English/Korean catalog search (`catalog-search.ts`), `OMK_NATIVE_SUBAGENTS=auto`, and `getThinkingLevel` forwarding on `DefaultSubagentRunnerHost`.
+- Added opt-in `OMK_HARNESS_PROFILE` (`off` | `minimal` | `balanced` | `apex`), `settings.harnessFlags` precedence bridge (`harness-profile.ts`), and the lazy-loaded zero-tool `/harness` inspection command (enabled when `OMK_HARNESS_PROFILE` is active or `OMK_HARNESS_COMMAND=1`, opt-out via `OMK_HARNESS_COMMAND=0`).
+
+### Fixed
+
+- Enforced per-permission `write`/`edit` denies in `defaults.ts`, stripped `bash` from read-only `allowedTools`, and changed `resolveSubagentToolNames` to fail closed on empty intersections instead of falling back to all read-only tools.
+- Fixed `applyGlobalApexHarnessFlagsToEnv` so per-flag `settings.harnessFlags` overrides beat profile presets, guarded lookup maps with `Object.hasOwn`, and scoped `OMK_EFFORT_ENGINE` / `OMK_HARNESS_PROFILE` / `OMK_NATIVE_SUBAGENTS` values in `harness-flag-snapshot.ts`.
+- Split oversized modules (`cache-pricing.ts`, `diet-helpers.ts`, `apex-harness-report.ts`) and moved `/harness` out of `HARNESS_FACTORIES` and `extensions/builtin/` so module-size, capability-matrix, cold-path, and `native-builtin-extension-preservation` checks all stay green.
+
+Release notes live in [RELEASE_NOTES_v3.1.9.md](.github/RELEASE_NOTES_v3.1.9.md).
 
 ## Release v3.1.8
 
@@ -215,19 +232,6 @@ Release notes live in [RELEASE_NOTES_v3.1.8.md](.github/RELEASE_NOTES_v3.1.8.md)
 - Bounded Google SSE buffering and redacted secrets in native `omk-ai` `Debug` output while removing the 30 s total timeout on provider streams (#634, #635, #640).
 
 Release notes live in [RELEASE_NOTES_v3.1.7.md](.github/RELEASE_NOTES_v3.1.7.md).
-
-## Release v3.1.6
-
-### Fixed
-
-- With `OMK_NATIVE_SUBAGENTS=1`, the CLI now registers the session runner, so `invoke_subagent` can start a worker. Before, only the SDK entry point registered it.
-- Killing a native subagent no longer deletes its `share` or `branch` worktree while it holds uncommitted files or commits that no other ref has. The kill result names the worktree it kept.
-
-### Removed
-
-- Removed internal modules that nothing called: the lane isolation planner, package gallery, run usage ledger, computer-use MCP presets and verified-cost metric, plus the operation-trace and effect-journal modules in `omk-agent-core`.
-
-Release notes live in [RELEASE_NOTES_v3.1.6.md](.github/RELEASE_NOTES_v3.1.6.md).
 
 <!-- releases:end -->
 

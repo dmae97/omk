@@ -2,7 +2,9 @@ const OPT_IN_HARNESS_FLAGS: readonly string[] = [
 	"OMK_AUTO_ESCALATION",
 	"OMK_BASH_READONLY_CLAIMS",
 	"OMK_BASH_SANDBOX_PROTECT_PATHS",
+	"OMK_CACHE_COST_GATE",
 	"OMK_COMPACT_KEEP_USER_MESSAGES",
+	"OMK_COMPACT_LOW_EFFORT",
 	"OMK_COMPACT_MASK_STALE_TOOL_OUTPUT",
 	"OMK_COMPACT_STATE_SECTIONS",
 	"OMK_CONTEXT_FOLDING",
@@ -13,17 +15,22 @@ const OPT_IN_HARNESS_FLAGS: readonly string[] = [
 	"OMK_DELIVERABLE_GUARD",
 	"OMK_EDIT_FUZZY_MATCH",
 	"OMK_EDIT_OSCILLATION_GUARD",
+	"OMK_EFFORT_ENGINE",
+	"OMK_EPISODE_FOLDING",
 	"OMK_FILE_CHECKPOINTS",
 	"OMK_FINISH_CHECK_EXTRA_TURN",
 	"OMK_FINISH_CHECK_REVERIFY",
 	"OMK_FRONTIER_HARNESS",
 	"OMK_GOAL_AST_AUDIT",
+	"OMK_GOAL_AWARE_SKIMMER",
 	"OMK_GOAL_CRITIC",
 	"OMK_GOAL_RESUME_PREFLIGHT",
 	"OMK_GOAL_VERIFY_TWO_STAGE",
+	"OMK_HARNESS_PROFILE",
 	"OMK_HARNESS_V32",
 	"OMK_HASHLINE_EDIT",
 	"OMK_L1_AFTER_EDIT",
+	"OMK_NATIVE_SUBAGENTS",
 	"OMK_OVERFLOW_EMERGENCY_SHED",
 	"OMK_PARETO_HARNESS",
 	"OMK_PROGRESS_DIAGRAM",
@@ -34,10 +41,12 @@ const OPT_IN_HARNESS_FLAGS: readonly string[] = [
 	"OMK_SUBAGENT_ADAPTORCH",
 	"OMK_TIERED_COMPACTION",
 	"OMK_TODO_VERIFY",
+	"OMK_TOKEN_ECONOMY",
 	"OMK_TOOL_CIRCUIT_BREAKER",
 	"OMK_TOOL_MORPHING",
 	"OMK_TOOL_RESULT_BUDGET",
 	"OMK_TOOL_SEARCH",
+	"OMK_TRAJECTORY_DIET",
 	"OMK_WORKTREE_RACE",
 	"OMK_WPL_TOOL_GUARD",
 	"OMK_WRITE_STALE_GUARD",
@@ -59,6 +68,12 @@ const ENABLED_FLAG_VALUES = new Set([
 	"metacon",
 ]);
 
+const KEY_SPECIFIC_ENABLED_VALUES: Readonly<Record<string, ReadonlySet<string>>> = {
+	OMK_EFFORT_ENGINE: new Set(["v2"]),
+	OMK_HARNESS_PROFILE: new Set(["minimal", "balanced", "apex"]),
+	OMK_NATIVE_SUBAGENTS: new Set(["auto"]),
+};
+
 /**
  * Collect names (never values) of enabled opt-in/experimental OMK harness flags.
  * Returns `undefined` when none are enabled so flag-off turn metrics stay byte-identical.
@@ -67,7 +82,7 @@ export function collectOptInHarnessFlags(env: NodeJS.ProcessEnv = process.env): 
 	const active: string[] = [];
 	for (const name of OPT_IN_HARNESS_FLAGS) {
 		const raw = env[name]?.trim().toLowerCase();
-		if (raw && ENABLED_FLAG_VALUES.has(raw)) active.push(name);
+		if (raw && (ENABLED_FLAG_VALUES.has(raw) || KEY_SPECIFIC_ENABLED_VALUES[name]?.has(raw))) active.push(name);
 	}
 	return active.length > 0 ? active : undefined;
 }

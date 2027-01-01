@@ -2,6 +2,7 @@
  * Type registry and snapshot helpers for native subagents.
  */
 
+import { type SubagentSearchMatch, searchSubagentSpecs } from "./catalog-search.ts";
 import { BUILTIN_SUBAGENT_PRESETS } from "./presets.ts";
 import type {
 	DefineSubagentInput,
@@ -65,6 +66,7 @@ export function buildSubagentSnapshot(record: ManagedSubagentRecord): SubagentIn
 
 export class SubagentTypeRegistry {
 	private readonly types = new Map<string, SubagentTypeSpec>();
+	private cachedList: SubagentTypeSpec[] | undefined;
 
 	constructor() {
 		for (const preset of BUILTIN_SUBAGENT_PRESETS) {
@@ -77,11 +79,24 @@ export class SubagentTypeRegistry {
 	}
 
 	list(): SubagentTypeSpec[] {
-		return [...this.types.values()];
+		this.cachedList ??= [...this.types.values()];
+		return [...this.cachedList];
 	}
 
 	names(): string[] {
 		return [...this.types.keys()];
+	}
+
+	registerDiscovered(specs: readonly SubagentTypeSpec[]): void {
+		for (const spec of specs) {
+			if (this.types.get(spec.name)?.builtIn) continue;
+			this.types.set(spec.name, spec);
+		}
+		this.cachedList = undefined;
+	}
+
+	search(query: string, limit = 10): SubagentSearchMatch[] {
+		return searchSubagentSpecs(this.list(), query, limit);
 	}
 
 	define(input: DefineSubagentInput): SubagentTypeSpec {
@@ -110,6 +125,7 @@ export class SubagentTypeRegistry {
 			builtIn: false,
 		};
 		this.types.set(name, spec);
+		this.cachedList = undefined;
 		return spec;
 	}
 }

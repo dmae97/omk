@@ -5,13 +5,17 @@
  * persistent bidirectional messaging, and recursive lifecycle cleanup.
  */
 
+import type { ThinkingLevel } from "omk-ai";
 import type { LoopGuardCaps, LoopGuardStop } from "../subagent-loop-guard.ts";
+import type { ToolName } from "../tools/index.ts";
 
 export const NATIVE_SUBAGENTS_ENV = "OMK_NATIVE_SUBAGENTS";
 
 export type SubagentModelTier = "inherit" | "flash_lite" | "flash" | "pro";
 export type SubagentWorkspaceMode = "inherit" | "share" | "branch";
 export type SubagentLiveState = "running" | "idle" | "failed" | "killed";
+export type SubagentArchetype = "readonly_scout" | "adversarial_auditor" | "formal_verifier" | "mutating_builder";
+export type SubagentSource = "builtin" | "user" | "project" | "external" | "runtime";
 
 export interface SubagentTypeSpec {
 	readonly name: string;
@@ -23,6 +27,18 @@ export interface SubagentTypeSpec {
 	readonly enableMcpTools: boolean;
 	/** Allows defining/invoking nested subagents up to `maxDepth`. */
 	readonly enableSubagentTools: boolean;
+	/** Optional explicit tool allowlist normalized to OMK ToolName values. */
+	readonly allowedTools?: readonly ToolName[];
+	/** Default model tier (`inherit` | `flash_lite` | `flash` | `pro` | `provider/id`). */
+	readonly defaultModelTier?: string;
+	/** Default workspace isolation mode (`inherit` for readers, `share` for writers). */
+	readonly defaultWorkspaceMode?: SubagentWorkspaceMode;
+	/** Default thinking level calibrated by archetype. */
+	readonly defaultThinkingLevel?: ThinkingLevel;
+	/** Optional archetype classification assigned during normalization. */
+	readonly archetype?: SubagentArchetype;
+	/** Where this spec originated. */
+	readonly source?: SubagentSource;
 	/** Optional default loop-guard caps applied to workers of this type. */
 	readonly defaultCaps?: LoopGuardCaps;
 	/** True for built-in presets that cannot be overwritten via `define_subagent`. */
@@ -93,6 +109,7 @@ export interface SubagentTurnRequest {
 	readonly prompt: string;
 	readonly isFollowUp: boolean;
 	readonly modelTier: string;
+	readonly thinkingLevel?: ThinkingLevel;
 	readonly workspace: SubagentWorkspaceHandle;
 	readonly depth: number;
 	readonly signal: AbortSignal;
