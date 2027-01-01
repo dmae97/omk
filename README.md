@@ -163,7 +163,7 @@ See the [evaluation criteria](packages/coding-agent/docs/metrics.md).
 - [Documentation](packages/coding-agent/docs/index.md) · [Runtime architecture](packages/coding-agent/docs/runtime-architecture.md) · [Pareto harness algorithms](packages/coding-agent/docs/pareto-harness.md) · [Harness v3.2 / v3.3 safeguards](packages/coding-agent/docs/harness-v33.md) · [npm package](https://www.npmjs.com/package/open-multi-agent-kit)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Notices](NOTICE) · [Discord](https://discord.gg/zgCX5uRy4)
 - [AdaptOrch](https://adaptorch.com/) sponsors OMK. Its [integration](packages/coding-agent/docs/omk-adaptorch.md) is optional and off by default.
-- [Release notes for v3.1.7](.github/RELEASE_NOTES_v3.1.7.md)
+- [Release notes for v3.1.8](.github/RELEASE_NOTES_v3.1.8.md)
 
 ### Repository understanding
 
@@ -171,6 +171,29 @@ Optional OpenWiki retrieval uses [context budget settings](packages/coding-agent
 Generated pages are advisory. Check claims against the current source and tests.
 
 <!-- releases:start -->
+
+## Release v3.1.8
+
+### Added
+
+- Added Vertex Application Default Credentials support (`#657`), static OpenCode OAuth key resolution (`#658`), and opted-in config command execution (`#659`) in `native/omk-providers`.
+
+### Changed
+
+- Shortened tool results now fill their 3 KB budget with whole lines instead of always stopping at 15 head and 25 tail lines.
+- Removed the unreferenced local Python dispatch script under `scripts/adaptorch-dispatch/` and replaced workstation-specific absolute paths in notes, planning records, comments, and test defaults with neutral placeholders or environment-only lookup (`#660`).
+
+### Fixed
+
+- The opt-in patch tools (`OMK_TOOL_MORPHING`) move and restore files byte for byte, with their mode. A move or a failed patch used to go through text, which damaged binary files and dropped the executable bit, and a rollback removed a file that had existed but could not be read.
+- `edit` refuses a file that is not UTF-8. It used to report success and replace every character it could not decode with U+FFFD, for example all Korean text of an EUC-KR source file.
+- `edit` changes no line endings outside the text it replaces. One edit in a file with mixed endings rewrote every line, and a carriage return inside a string became a line break. The displayed diff showed neither. New lines take the ending of the line they replace.
+- `tool_search` now finds extension tools hidden by `OMK_CORE4_LAZY_SCHEMA`, also when no MCP server is connected, and a tool it finds is callable on the next turn of the same run.
+- Tiered compaction no longer folds a file read after a later edit or re-read of that file failed, and no longer clears a failed check unless the same command passes.
+- `bash` output over 3 KB is no longer shortened before the model sees it once when `OMK_TIERED_COMPACTION` is on.
+- Stale-output masking (`OMK_COMPACT_MASK_STALE_TOOL_OUTPUT`) and tiered compaction (`OMK_TIERED_COMPACTION`) no longer shorten tool results the model has not answered yet. When keeping them would fill 75% or more of the context window, they are compacted as before.
+
+Release notes live in [RELEASE_NOTES_v3.1.8.md](.github/RELEASE_NOTES_v3.1.8.md).
 
 ## Release v3.1.7
 
@@ -205,22 +228,6 @@ Release notes live in [RELEASE_NOTES_v3.1.7.md](.github/RELEASE_NOTES_v3.1.7.md)
 - Removed internal modules that nothing called: the lane isolation planner, package gallery, run usage ledger, computer-use MCP presets and verified-cost metric, plus the operation-trace and effect-journal modules in `omk-agent-core`.
 
 Release notes live in [RELEASE_NOTES_v3.1.6.md](.github/RELEASE_NOTES_v3.1.6.md).
-
-## Release v3.1.5
-
-### Added
-
-- Added native Rust `omk-harness` tool-result interceptor (#630) and `omk-verify` lock snapshot and AST audit gate (#632), with Anthropic user-text block-form parity in `omk-providers` (#628) and committed `Cargo.lock` enforcement banning system-library crates.
-
-### Fixed
-
-- Suppressed errorless `idle` MCP server startup warnings in `cli/mcp-attach.ts` while preserving warnings for `idle` entries carrying an error.
-- Waited for tmux post-split terminal resize (`TmuxStatusRail.waitForInitialResize`) before initial TUI render in `modes/interactive/interactive-mode.ts` to avoid 160-column first-frame border wraps in tmux scrollback, and isolated `TMUX_TMPDIR` in `test/tmux-status-rail.test.ts`.
-- Pinned protected sandbox ancestors against rename-away (#629).
-- Failed bash executions when the git control area changes (#631).
-- Updated three production dependencies to patched versions to clear npm audit findings (#627).
-
-Release notes live in [RELEASE_NOTES_v3.1.5.md](.github/RELEASE_NOTES_v3.1.5.md).
 
 <!-- releases:end -->
 

@@ -1,10 +1,15 @@
 # Changelog
 
-## [Unreleased]
+## [3.1.8] - 2026-12-31
+
+### Added
+
+- Added Vertex Application Default Credentials support (`#657`), static OpenCode OAuth key resolution (`#658`), and opted-in config command execution (`#659`) in `native/omk-providers`.
 
 ### Changed
 
 - Shortened tool results now fill their 3 KB budget with whole lines instead of always stopping at 15 head and 25 tail lines.
+- Removed the unreferenced local Python dispatch script under `scripts/adaptorch-dispatch/` and replaced workstation-specific absolute paths in notes, planning records, comments, and test defaults with neutral placeholders or environment-only lookup (`#660`).
 
 ### Fixed
 

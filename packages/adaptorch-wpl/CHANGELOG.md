@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.1.8] - 2026-12-31
+
+### Changed
+
+- Read `ADAPTORCH_SOURCE` from the environment only in the engine parity test (skipping cleanly when unset) and removed the workstation path from the matching `vera-vocabulary.ts` comment (`#660`). The version moves to 3.1.8 in lockstep with the other OMK packages.
+
 ## [3.1.7] - 2026-12-27
 
 ### Changed
