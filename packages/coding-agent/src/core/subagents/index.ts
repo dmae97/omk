@@ -13,6 +13,8 @@ export {
 } from "./defaults.ts";
 export {
 	DEFAULT_MAX_ACTIVE_SUBAGENTS,
+	DEFAULT_MAX_KILLED_HISTORY,
+	DEFAULT_MAX_QUEUE_LENGTH,
 	DEFAULT_MAX_SUBAGENT_DEPTH,
 	SubagentManager,
 	type SubagentManagerOptions,
@@ -24,8 +26,22 @@ export {
 	resolveSubagentToolNames,
 	WRITE_SUBAGENT_TOOLS,
 } from "./presets.ts";
-export { SubagentTypeRegistry } from "./registry.ts";
+export { KilledSubagentHistory, SubagentTypeRegistry } from "./registry.ts";
 export { getDefaultSubagentRunnerFactory, registerDefaultSubagentRunnerFactory } from "./runner-hook.ts";
+export {
+	DEFAULT_IDLE_TTL_MS,
+	DEFAULT_MAX_CHECKPOINTS,
+	DEFAULT_MAX_DISPOSED_TOMBSTONES,
+	DEFAULT_MAX_HANDOFF_CHARS,
+	DEFAULT_MAX_RESIDENT_SESSIONS,
+	DEFAULT_MAX_SUMMARY_CHARS,
+	formatBoundedSubagentHandoff,
+	type HibernatedSubagentCheckpoint,
+	type PooledLiveSession,
+	SubagentSessionMemoryPool,
+	type SubagentSessionPoolOptions,
+	type SubagentSessionPoolStats,
+} from "./session-memory-pool.ts";
 export { createSessionSubagentRunner, type SessionSubagentRunnerHost } from "./session-runner.ts";
 export {
 	type DefineSubagentInput,
@@ -34,6 +50,7 @@ export {
 	type SubagentArchetype,
 	type SubagentInstanceSnapshot,
 	type SubagentLiveState,
+	type SubagentManagerMemoryStats,
 	type SubagentModelTier,
 	type SubagentNotification,
 	type SubagentRunner,

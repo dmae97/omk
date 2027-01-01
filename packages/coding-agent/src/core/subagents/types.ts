@@ -6,8 +6,52 @@
  */
 
 import type { ThinkingLevel } from "omk-ai";
-import type { LoopGuardCaps, LoopGuardStop } from "../subagent-loop-guard.ts";
+import type { LoopGuardCaps, LoopGuardSnapshot, LoopGuardStop } from "../subagent-loop-guard.ts";
 import type { ToolName } from "../tools/index.ts";
+
+export interface HibernatedSubagentCheckpoint {
+	readonly summary: string;
+	readonly turns: number;
+	readonly loopGuardSnapshot: LoopGuardSnapshot;
+	readonly stopped?: LoopGuardStop;
+	readonly resolvedModel?: string;
+	readonly hibernatedAt: number;
+}
+
+export interface PooledLiveSession<TSession> {
+	readonly id: string;
+	readonly session: TSession;
+	readonly unsubscribe: () => void;
+	readonly snapshotGuard: () => LoopGuardSnapshot;
+	readonly getGuardStop?: () => LoopGuardStop | undefined;
+	readonly extractSummary: () => string;
+	readonly abort: () => Promise<void>;
+	readonly dispose: () => void;
+	readonly modelLabel?: string;
+	turns: number;
+	lastActiveAt: number;
+	activeCount: number;
+	reused?: boolean;
+}
+
+export interface SubagentSessionPoolOptions {
+	readonly maxResidentSessions?: number;
+	readonly idleTtlMs?: number;
+	readonly maxCheckpoints?: number;
+	readonly maxDisposedTombstones?: number;
+	readonly maxSummaryChars?: number;
+	readonly now?: () => number;
+}
+
+export interface SubagentSessionPoolStats {
+	readonly liveCount: number;
+	readonly inflightCount: number;
+	readonly busyCount: number;
+	readonly hibernatedCount: number;
+	readonly disposedTombstones: number;
+	readonly totalEvictions: number;
+	readonly totalZombiePrevented: number;
+}
 
 export const NATIVE_SUBAGENTS_ENV = "OMK_NATIVE_SUBAGENTS";
 
@@ -121,7 +165,17 @@ export interface SubagentTurnResult {
 	readonly loopGuardStop?: LoopGuardStop;
 }
 
+export interface SubagentManagerMemoryStats {
+	readonly liveInstances: number;
+	readonly activeInstances: number;
+	readonly killedHistory: number;
+	readonly queuedMessages: number;
+	readonly pool?: SubagentSessionPoolStats;
+}
+
 export interface SubagentRunner {
 	runTurn(request: SubagentTurnRequest): Promise<SubagentTurnResult>;
 	disposeInstance?(subagentId: string): Promise<void> | void;
+	evictIdle?(forceAll?: boolean): Promise<number> | number;
+	getMemoryStats?(): SubagentSessionPoolStats;
 }
