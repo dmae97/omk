@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [3.1.8] - 2026-12-31
 
 ### Fixed
 
