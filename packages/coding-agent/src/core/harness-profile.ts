@@ -34,6 +34,8 @@ export const HARNESS_PROFILE_PRESETS: Readonly<Record<HarnessProfileName, Readon
 		OMK_EDIT_FUZZY_MATCH: "1",
 		OMK_EDIT_THRASH_GUARD: "1",
 		OMK_FILE_CHECKPOINTS: "1",
+		OMK_SUBAGENT_MEMORY_GUARD: "1",
+		OMK_LEAK_DETECTOR: "1",
 	},
 	apex: {
 		OMK_EFFORT_ENGINE: "v2",
@@ -54,6 +56,8 @@ export const HARNESS_PROFILE_PRESETS: Readonly<Record<HarnessProfileName, Readon
 		OMK_FILE_CHECKPOINTS: "1",
 		OMK_TOOL_SEARCH: "1",
 		OMK_GOAL_RESUME_PREFLIGHT: "1",
+		OMK_SUBAGENT_MEMORY_GUARD: "1",
+		OMK_LEAK_DETECTOR: "1",
 	},
 };
 
@@ -68,6 +72,8 @@ const HARNESS_FLAG_ENV_MAP: Readonly<Record<string, string>> = {
 	trajectoryDiet: "OMK_TRAJECTORY_DIET",
 	episodeFolding: "OMK_EPISODE_FOLDING",
 	nativeSubagents: "OMK_NATIVE_SUBAGENTS",
+	subagentMemoryGuard: "OMK_SUBAGENT_MEMORY_GUARD",
+	leakDetector: "OMK_LEAK_DETECTOR",
 	editFuzzyMatch: "OMK_EDIT_FUZZY_MATCH",
 	writeStaleGuard: "OMK_WRITE_STALE_GUARD",
 	editThrashGuard: "OMK_EDIT_THRASH_GUARD",

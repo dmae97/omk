@@ -11,6 +11,7 @@
  */
 
 import { StringEnum, Type } from "omk-ai";
+import { createSubagentMemoryGuardHook, resetMemoryLeakSnapshot } from "../../memory-leak-detector.ts";
 import { discoverSubagentSpecs } from "../../subagents/agent-discovery.ts";
 import { formatSubagentDiscovery } from "../../subagents/catalog-search.ts";
 import { SubagentManager } from "../../subagents/manager.ts";
@@ -45,7 +46,7 @@ function formatNotification(note: SubagentNotification): string {
 }
 
 function formatKilled(mgr: SubagentManager, killed: readonly string[]): string {
-	const kept = killed.flatMap((id) => mgr.get(id)?.keptWorkspace ?? []);
+	const kept = killed.flatMap((id) => mgr.getKeptWorkspace(id) ?? []);
 	return [
 		`Killed ${killed.length} subagent(s): ${killed.join(", ") || "none"}.`,
 		...kept.map((path) => `Kept ${path}: it holds uncommitted files or unmerged commits.`),
@@ -81,20 +82,24 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 				options.autoDiscover === false
 					? undefined
 					: discoverSubagentSpecs({ cwd: ctx.cwd, agentDir: options.agentDir });
+			const memHook = createSubagentMemoryGuardHook(
+				options.env ?? process.env,
+				async (forceAll) => (await manager?.reclaimIdleSessions(forceAll)) ?? 0,
+			);
+			const onSettled = memHook
+				? (st: { liveInstances: number; pool?: { liveCount: number } }) =>
+						memHook(Math.max(st.liveInstances, st.pool?.liveCount ?? 0))
+				: undefined;
 			manager = new SubagentManager({
 				cwd: ctx.cwd,
 				runner,
 				maxDepth: options.maxDepth,
 				maxActive: options.maxActive,
 				discoveredSpecs,
+				onSettled,
 				onNotification: (note) => {
 					omk.sendMessage(
-						{
-							customType: "subagent_message",
-							content: formatNotification(note),
-							display: true,
-							details: note,
-						},
+						{ customType: "subagent_message", content: formatNotification(note), display: true, details: note },
 						{ deliverAs: "followUp", triggerTurn: true },
 					);
 				},
@@ -106,6 +111,7 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 			if (!manager) return;
 			const current = manager;
 			manager = undefined;
+			resetMemoryLeakSnapshot();
 			await current.killAll();
 		});
 
@@ -236,33 +242,24 @@ export function createNativeSubagentsExtension(options: NativeSubagentsExtension
 				}
 				if (params.action === "list") {
 					const items = mgr.list();
-					const summary =
-						items.length === 0
-							? "No active subagents."
-							: items
-									.map(
-										(s) =>
-											`- ${s.id} | ${s.role} (${s.typeName}) | ${s.state} | ws=${s.workspaceMode} | turns=${s.turns}`,
-									)
-									.join("\n");
+					const summary = items.length
+						? items
+								.map(
+									(s) =>
+										`- ${s.id} | ${s.role} (${s.typeName}) | ${s.state} | ws=${s.workspaceMode} | turns=${s.turns}`,
+								)
+								.join("\n")
+						: "No active subagents.";
 					return { content: [{ type: "text", text: summary }], details: { subagents: items } };
 				}
 				if (params.action === "kill_all") {
 					const killed = await mgr.killAll();
-					return {
-						content: [{ type: "text", text: formatKilled(mgr, killed) }],
-						details: { killed },
-					};
+					return { content: [{ type: "text", text: formatKilled(mgr, killed) }], details: { killed } };
 				}
 				const ids = params.conversationIds ?? [];
-				if (ids.length === 0) {
-					throw new Error("conversationIds is required when action is 'kill'.");
-				}
+				if (ids.length === 0) throw new Error("conversationIds is required when action is 'kill'.");
 				const killed = await mgr.kill(ids);
-				return {
-					content: [{ type: "text", text: formatKilled(mgr, killed) }],
-					details: { killed },
-				};
+				return { content: [{ type: "text", text: formatKilled(mgr, killed) }], details: { killed } };
 			},
 		});
 	};

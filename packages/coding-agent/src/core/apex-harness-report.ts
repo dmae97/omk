@@ -6,6 +6,7 @@
 import { getAgentDir } from "../config.ts";
 import { getLastEffortV2Snapshot } from "./effort/effort-telemetry.ts";
 import { describeActiveHarnessProfile, resolveEffectiveHarnessEnv } from "./harness-profile.ts";
+import { getLastMemoryLeakSnapshot } from "./memory-leak-detector.ts";
 import { SettingsManager } from "./settings-manager.ts";
 import { discoverSubagentSpecs } from "./subagents/agent-discovery.ts";
 import { formatSubagentDiscovery, searchSubagentSpecs } from "./subagents/catalog-search.ts";
@@ -40,6 +41,22 @@ function formatEffort(): string {
 	return lines.join("\n");
 }
 
+function formatMemory(): string {
+	const snap = getLastMemoryLeakSnapshot();
+	const mem = process.memoryUsage();
+	const heapMiB = (mem.heapUsed / (1024 * 1024)).toFixed(1);
+	const rssMiB = (mem.rss / (1024 * 1024)).toFixed(1);
+	if (!snap) {
+		return `Memory/Leak: heap=${heapMiB}MiB rss=${rssMiB}MiB (no leak detector samples recorded yet)`;
+	}
+	const slopeKiB = (snap.slopeBytesPerSec / 1024).toFixed(1);
+	const eta = snap.etaToLimitMs === null ? "n/a" : `${Math.round(snap.etaToLimitMs / 1000)}s`;
+	return [
+		`Memory/Leak: severity=${snap.severity} heap=${heapMiB}MiB rss=${rssMiB}MiB samples=${snap.sampleCount} troughs=${snap.troughCount}`,
+		`Trend: slope=${slopeKiB}KiB/s mkZ=${snap.mannKendallZ} risingSteps=${snap.risingTroughSteps} handleSlope=${snap.handleSlopePerSample} ph=${snap.pageHinkleyScore}B eta=${eta} action=${snap.remediation}`,
+	].join("\n");
+}
+
 function formatAgents(cwd: string, query: string, agentDir?: string): string {
 	const discovered = discoverSubagentSpecs({ cwd, agentDir });
 	const all = [...BUILTIN_SUBAGENT_PRESETS, ...discovered];
@@ -61,6 +78,7 @@ export function runApexHarnessCommand(
 	if (sub === "agents") return formatAgents(cwd, rest, agentDir);
 	if (sub === "economy") return formatEconomy();
 	if (sub === "effort") return formatEffort();
+	if (sub === "memory") return formatMemory();
 	if (sub === "status") {
 		const summary = describeActiveHarnessProfile(env);
 		const discoveredCount = discoverSubagentSpecs({ cwd, agentDir }).length + BUILTIN_SUBAGENT_PRESETS.length;
@@ -70,9 +88,10 @@ export function runApexHarnessCommand(
 			`Subagent catalog: ${discoveredCount} available types (/harness agents <query>)`,
 			formatEffort(),
 			formatEconomy(),
+			formatMemory().split("\n")[0]!,
 		].join("\n");
 	}
-	return "Usage: /harness [status | agents [query] | economy | effort]";
+	return "Usage: /harness [status | agents [query] | economy | effort | memory]";
 }
 
 export function runApexHarnessCommandForSession(rawArgs: string, cwd: string, agentDir = getAgentDir()): string {

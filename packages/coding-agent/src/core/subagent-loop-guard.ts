@@ -47,12 +47,21 @@ import { isFileMutatingTool, normalizeErrorSummary } from "./progress-stall.ts";
 import { isSearchNoMatch } from "./shell-search-no-match.ts";
 import {
 	advanceErrorStreak,
+	advanceMonologueStreak,
+	assistantBilledTokens,
 	canonicalJson,
+	detectAlternatingOrCyclicLoop,
 	type ErrorStreakState,
+	extractAssistantText,
+	extractToolResultText,
 	isIdenticalRun,
-	isPingPongRun,
 	type LoopCallRecord,
+	LruDigestSet,
 	loopDigest,
+	type MonologueStreakState,
+	pruneStalePending,
+	recordToolErrorStreak,
+	SUBAGENT_LOOP_GUARD_EXTENDED_RULES,
 } from "./subagent-loop-patterns.ts";
 
 export const SUBAGENT_LOOP_GUARD_RULES = {
@@ -69,6 +78,8 @@ export type LoopGuardRule =
 	| "identical_call"
 	| "same_error"
 	| "ping_pong"
+	| "cycle"
+	| "monologue"
 	| "no_progress"
 	| "nested_spawn"
 	| "turn_cap"
@@ -117,21 +128,9 @@ export interface SubagentLoopGuard {
 }
 
 const WINDOW = 32;
+const MAX_SEEN_OUTPUTS = 512;
 const MAX_TOOL_ERROR_KEYS = 64;
 const PER_KEY_ERROR_RECENCY_TURNS = 8;
-
-function resultText(message: Extract<Message, { role: "toolResult" }>): string {
-	// Images carry their own digest: two different screenshots with the same caption are different output.
-	return message.content
-		.map((part) => (part.type === "text" ? part.text : `[image ${part.mimeType} ${loopDigest(part.data)}]`))
-		.join("\n");
-}
-
-function billed(message: Extract<Message, { role: "assistant" }>): number {
-	const usage = message.usage;
-	if (!usage) return 0;
-	return usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
-}
 
 export function createSubagentLoopGuard(options: SubagentLoopGuardOptions = {}): SubagentLoopGuard {
 	const caps = options.resume?.caps ?? options.caps ?? {};
@@ -142,8 +141,9 @@ export function createSubagentLoopGuard(options: SubagentLoopGuardOptions = {}):
 	let billedTokens = usedBefore.billedTokens;
 	const calls: LoopCallRecord[] = [];
 	const pending = new Map<string, LoopCallRecord>();
-	const seenOutputs = new Set<string>();
+	const seenOutputs = new LruDigestSet(MAX_SEEN_OUTPUTS);
 	let errorStreak: ErrorStreakState | undefined;
+	let monologueStreak: MonologueStreakState | undefined;
 	const toolErrorStreaks = new Map<string, ErrorStreakState>();
 	let turnOpen = false;
 	let turnProgress = false;
@@ -199,27 +199,38 @@ export function createSubagentLoopGuard(options: SubagentLoopGuardOptions = {}):
 			if (stall) return stall;
 		}
 		turns += 1;
-		billedTokens += billed(message);
+		billedTokens += assistantBilledTokens(message);
+		pruneStalePending(pending, turns, WINDOW);
 		turnOpen = true;
 		turnProgress = false;
 		const toolCalls = message.content.filter((part) => part.type === "toolCall");
+		if (toolCalls.length > 0) monologueStreak = undefined;
 		for (const part of toolCalls) {
 			if (part.name === SUBAGENT_TOOL_NAME)
 				return stop("nested_spawn", "workers cannot spawn subagents (depth 1)", 1, part.name);
-			const record: LoopCallRecord = { id: part.id, toolName: part.name, args: part.arguments };
+			const record: LoopCallRecord = { id: part.id, toolName: part.name, args: part.arguments, turn: turns };
 			calls.push(record);
 			pending.set(part.id, record);
 			if (calls.length > WINDOW) calls.splice(0, calls.length - WINDOW);
 		}
-		// A text-only turn is the worker's answer, not a stalled tool turn.
-		if (toolCalls.length === 0) turnOpen = false;
+		if (toolCalls.length === 0) {
+			turnOpen = false;
+			monologueStreak = advanceMonologueStreak(monologueStreak, extractAssistantText(message), turns);
+			if (monologueStreak && monologueStreak.count >= SUBAGENT_LOOP_GUARD_EXTENDED_RULES.monologueTurns) {
+				return stop(
+					"monologue",
+					`repeated tool-less monologue ${monologueStreak.count} turns in a row`,
+					monologueStreak.count,
+				);
+			}
+		}
 		return checkCaps(toolCalls.length > 0);
 	};
 
 	const onToolResult = (message: Extract<Message, { role: "toolResult" }>): LoopGuardStop | undefined => {
 		const record = pending.get(message.toolCallId);
 		pending.delete(message.toolCallId);
-		const text = resultText(message);
+		const text = extractToolResultText(message);
 		if (record) record.result = loopDigest(`${message.isError ? "E" : "O"}:${text}`);
 		// Empty output says nothing about effects, so a new call with empty output still counts as new.
 		const outputKey = text.trim()
@@ -243,18 +254,17 @@ export function createSubagentLoopGuard(options: SubagentLoopGuardOptions = {}):
 			// Parallel calls failing together in one turn (e.g. all skipped after a provider abort) are one attempt.
 			const normalized = normalizeErrorSummary(text) || text;
 			errorStreak = advanceErrorStreak(errorStreak, normalized, turns);
-			let persistentCount = 0;
-			if (callKey !== undefined) {
-				const exactSig = loopDigest(text.trim());
-				const prev = toolErrorStreaks.get(callKey);
-				const recentPrev = prev && turns - prev.turn <= PER_KEY_ERROR_RECENCY_TURNS ? prev : undefined;
-				const next = advanceErrorStreak(recentPrev, exactSig, turns);
-				toolErrorStreaks.delete(callKey);
-				toolErrorStreaks.set(callKey, next);
-				if (toolErrorStreaks.size > MAX_TOOL_ERROR_KEYS)
-					toolErrorStreaks.delete(toolErrorStreaks.keys().next().value!);
-				persistentCount = next.count;
-			}
+			const persistentCount =
+				callKey !== undefined
+					? recordToolErrorStreak(
+							toolErrorStreaks,
+							callKey,
+							loopDigest(text.trim()),
+							turns,
+							PER_KEY_ERROR_RECENCY_TURNS,
+							MAX_TOOL_ERROR_KEYS,
+						)
+					: 0;
 			const hitCount = Math.max(errorStreak.count, persistentCount);
 			if (hitCount >= SUBAGENT_LOOP_GUARD_RULES.sameErrors)
 				return stop(
@@ -267,13 +277,8 @@ export function createSubagentLoopGuard(options: SubagentLoopGuardOptions = {}):
 			errorStreak = undefined;
 			if (callKey !== undefined) toolErrorStreaks.delete(callKey);
 		}
-		if (isPingPongRun(calls, SUBAGENT_LOOP_GUARD_RULES.pingPongCalls))
-			return stop(
-				"ping_pong",
-				`A·B ping-pong over ${SUBAGENT_LOOP_GUARD_RULES.pingPongCalls} calls`,
-				SUBAGENT_LOOP_GUARD_RULES.pingPongCalls,
-				message.toolName,
-			);
+		const pattern = detectAlternatingOrCyclicLoop(calls, SUBAGENT_LOOP_GUARD_RULES.pingPongCalls);
+		if (pattern) return stop(pattern.rule, pattern.message, pattern.count, message.toolName);
 		if (turnOpen && pending.size === 0) return finishTurn() ?? checkCaps(false);
 		return checkCaps(false);
 	};
@@ -281,6 +286,10 @@ export function createSubagentLoopGuard(options: SubagentLoopGuardOptions = {}):
 	return {
 		observe(message) {
 			if (stopped) return stopped;
+			if (message.role === "user") {
+				monologueStreak = undefined;
+				return undefined;
+			}
 			if (message.role === "assistant") return onAssistant(message);
 			if (message.role === "toolResult") return onToolResult(message);
 			return undefined;

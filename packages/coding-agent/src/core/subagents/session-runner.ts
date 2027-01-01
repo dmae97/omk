@@ -1,9 +1,7 @@
 /**
- * Production SubagentRunner backed by in-process isolated AgentSessions.
- *
- * Each subagent instance keeps its own persistent `AgentSession` alive until
- * killed/disposed so follow-up `send_message` calls continue the exact same
- * conversation context while `createSubagentLoopGuard` enforces loop/cap stops.
+ * Production SubagentRunner backed by in-process isolated AgentSessions with
+ * bounded LRU/TTL hibernation, atomic in-flight disposal, unsubscribe cleanup,
+ * checkpointed LoopGuardSnapshot continuity, and bounded parent handoffs.
  */
 
 import {
@@ -22,6 +20,14 @@ import { SettingsManager } from "../settings-manager.ts";
 import { createSubagentLoopGuard, type LoopGuardStop, type SubagentLoopGuard } from "../subagent-loop-guard.ts";
 import { resolveSubagentModelTier, resolveSubagentToolNames } from "./presets.ts";
 import { registerDefaultSubagentRunnerFactory } from "./runner-hook.ts";
+import {
+	DEFAULT_MAX_HANDOFF_CHARS,
+	formatBoundedSubagentHandoff,
+	type HibernatedSubagentCheckpoint,
+	type PooledLiveSession,
+	SubagentSessionMemoryPool,
+	type SubagentSessionPoolOptions,
+} from "./session-memory-pool.ts";
 import type { SubagentRunner, SubagentTurnRequest, SubagentTurnResult } from "./types.ts";
 
 export interface SessionSubagentRunnerHost {
@@ -29,10 +35,11 @@ export interface SessionSubagentRunnerHost {
 	readonly getThinkingLevel?: () => ThinkingLevel | undefined;
 	readonly modelRegistry: ModelRegistry;
 	readonly agentDir?: string;
+	readonly poolOptions?: SubagentSessionPoolOptions;
+	readonly maxHandoffChars?: number;
 }
 
-interface LiveWorkerSession {
-	readonly session: AgentSession;
+interface WorkerSessionMeta {
 	readonly guard: SubagentLoopGuard;
 	readonly modelLabel?: string;
 }
@@ -54,18 +61,23 @@ function extractLastAssistantText(session: AgentSession): string {
 	return "(no assistant output)";
 }
 
-/** Create a session-backed SubagentRunner with persistent conversation reuse and loop-guard enforcement. */
+/** Create a memory-bounded session-backed SubagentRunner with seamless checkpoint resume. */
 export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): SubagentRunner {
-	const sessions = new Map<string, LiveWorkerSession>();
+	const pool = new SubagentSessionMemoryPool<AgentSession>(host.poolOptions);
+	const metaBySession = new WeakMap<AgentSession, WorkerSessionMeta>();
+	const maxHandoffChars = host.maxHandoffChars ?? DEFAULT_MAX_HANDOFF_CHARS;
 
-	async function ensureWorkerSession(request: SubagentTurnRequest): Promise<LiveWorkerSession> {
-		const existing = sessions.get(request.id);
-		if (existing) return existing;
-
+	async function createWorkerEntry(
+		request: SubagentTurnRequest,
+		checkpoint: HibernatedSubagentCheckpoint | undefined,
+	): Promise<PooledLiveSession<AgentSession>> {
 		const available = host.modelRegistry.getAvailable();
 		const resolvedModel = resolveSubagentModelTier(request.modelTier, host.getModel(), available);
 		const tools = resolveSubagentToolNames(request.spec);
-		const guard = createSubagentLoopGuard({ caps: request.spec.defaultCaps });
+		const guard = createSubagentLoopGuard({
+			caps: request.spec.defaultCaps,
+			...(checkpoint ? { resume: checkpoint.loopGuardSnapshot } : {}),
+		});
 		const desiredThinking = request.thinkingLevel ?? host.getThinkingLevel?.();
 		const thinkingLevel =
 			resolvedModel && desiredThinking
@@ -84,59 +96,97 @@ export function createSessionSubagentRunner(host: SessionSubagentRunnerHost): Su
 		});
 
 		const session = created.session;
-		session.subscribe((event) => {
+		const unsubscribe = session.subscribe((event) => {
 			if (event.type !== "message_end") return;
 			const msg = event.message;
-			if (msg.role !== "assistant" && msg.role !== "toolResult") return;
-			const stop = guard.observe(msg as Message);
-			if (stop) {
-				void session.abort();
+			if (msg.role === "user") {
+				guard.observe(msg as Message);
+				return;
 			}
+			if (msg.role !== "assistant" && msg.role !== "toolResult") return;
+			if (guard.observe(msg as Message)) void session.abort().catch(() => {});
 		});
 
-		const live: LiveWorkerSession = {
+		const modelLabel = resolvedModel ? `${resolvedModel.provider}/${resolvedModel.id}` : undefined;
+		metaBySession.set(session, { guard, modelLabel });
+		return {
+			id: request.id,
 			session,
-			guard,
-			modelLabel: resolvedModel ? `${resolvedModel.provider}/${resolvedModel.id}` : undefined,
+			unsubscribe,
+			snapshotGuard: () => guard.snapshot(),
+			getGuardStop: () => guard.stopped,
+			extractSummary: () => extractLastAssistantText(session),
+			abort: () => session.abort(),
+			dispose: () => session.dispose(),
+			modelLabel,
+			turns: checkpoint?.turns ?? 0,
+			lastActiveAt: Date.now(),
+			activeCount: 0,
 		};
-		sessions.set(request.id, live);
-		return live;
 	}
 
 	return {
 		async runTurn(request: SubagentTurnRequest): Promise<SubagentTurnResult> {
-			const live = await ensureWorkerSession(request);
+			const priorCheckpoint = pool.getCheckpoint(request.id);
+			if (priorCheckpoint?.stopped) {
+				const stop = priorCheckpoint.stopped;
+				return {
+					text: formatBoundedSubagentHandoff(
+						`[loop_guard:${stop.rule}] ${stop.message}\n\nPrior summary:\n${priorCheckpoint.summary}`,
+						maxHandoffChars,
+					),
+					resolvedModel: priorCheckpoint.resolvedModel,
+					loopGuardStop: stop,
+				};
+			}
+			const entry = await pool.acquire(request.id, (ckpt) => createWorkerEntry(request, ckpt), request.signal);
+			const meta = metaBySession.get(entry.session);
 			const onAbort = () => {
-				void live.session.abort();
+				void entry.session.abort().catch(() => {});
 			};
+			let ranTurn = false;
 			if (request.signal.aborted) {
 				onAbort();
+				await pool.release(request.id, false);
 				throw new Error("Subagent turn aborted");
 			}
 			request.signal.addEventListener("abort", onAbort, { once: true });
 			try {
-				const promptText = request.isFollowUp
-					? request.prompt
-					: `[Subagent Role: ${request.role} (${request.spec.name})]\n${request.spec.systemPrompt}\n\n---\nTask:\n${request.prompt}`;
-				await live.session.prompt(promptText);
-				const stop: LoopGuardStop | undefined = live.guard.stopped;
-				const text = extractLastAssistantText(live.session);
+				const freshSession = !entry.reused;
+				const promptText =
+					freshSession && priorCheckpoint
+						? `[Subagent Role: ${request.role} (${request.spec.name}) | resumed after idle hibernation (turns=${priorCheckpoint.turns})]\n${request.spec.systemPrompt}\n\nPrior summary:\n${priorCheckpoint.summary}\n\n---\nFollow-up:\n${request.prompt}`
+						: !freshSession && request.isFollowUp
+							? request.prompt
+							: `[Subagent Role: ${request.role} (${request.spec.name})]\n${request.spec.systemPrompt}\n\n---\nTask:\n${request.prompt}`;
+				ranTurn = true;
+				await entry.session.prompt(promptText);
+				const stop: LoopGuardStop | undefined = meta?.guard.stopped;
+				const rawText = extractLastAssistantText(entry.session);
 				return {
-					text: stop ? `[loop_guard:${stop.rule}] ${stop.message}\n\nPartial output:\n${text}` : text,
-					resolvedModel: live.modelLabel,
+					text: formatBoundedSubagentHandoff(
+						stop ? `[loop_guard:${stop.rule}] ${stop.message}\n\nPartial output:\n${rawText}` : rawText,
+						maxHandoffChars,
+					),
+					resolvedModel: entry.modelLabel,
 					...(stop ? { loopGuardStop: stop } : {}),
 				};
 			} finally {
 				request.signal.removeEventListener("abort", onAbort);
+				await pool.release(request.id, ranTurn);
 			}
 		},
 
 		async disposeInstance(subagentId: string): Promise<void> {
-			const live = sessions.get(subagentId);
-			if (!live) return;
-			sessions.delete(subagentId);
-			await live.session.abort().catch(() => {});
-			live.session.dispose();
+			await pool.dispose(subagentId);
+		},
+
+		evictIdle(forceAll = false): Promise<number> {
+			return pool.evictIdle(forceAll);
+		},
+
+		getMemoryStats() {
+			return pool.stats();
 		},
 	};
 }

@@ -10,7 +10,12 @@
 import { randomUUID } from "node:crypto";
 import type { SubagentSearchMatch } from "./catalog-search.ts";
 import {
+	buildManagerMemoryStats,
 	buildSubagentSnapshot,
+	collectKillSubtree,
+	emitSubagentNotification,
+	KilledSubagentHistory,
+	listDirectSnapshots,
 	type ManagedSubagentRecord,
 	previewSubagentText,
 	SubagentTypeRegistry,
@@ -19,6 +24,7 @@ import type {
 	DefineSubagentInput,
 	InvokeSubagentInput,
 	SubagentInstanceSnapshot,
+	SubagentManagerMemoryStats,
 	SubagentNotification,
 	SubagentRunner,
 	SubagentTypeSpec,
@@ -27,16 +33,21 @@ import { cleanupSubagentWorkspace, type GitCommandRunner, prepareSubagentWorkspa
 
 export const DEFAULT_MAX_SUBAGENT_DEPTH = 1;
 export const DEFAULT_MAX_ACTIVE_SUBAGENTS = 6;
+export const DEFAULT_MAX_KILLED_HISTORY = 32;
+export const DEFAULT_MAX_QUEUE_LENGTH = 32;
 
 export interface SubagentManagerOptions {
 	readonly cwd: string;
 	readonly runner: SubagentRunner;
 	readonly maxDepth?: number;
 	readonly maxActive?: number;
+	readonly maxKilledHistory?: number;
+	readonly maxQueueLength?: number;
 	readonly discoveredSpecs?: readonly SubagentTypeSpec[];
 	readonly git?: GitCommandRunner;
 	readonly now?: () => number;
 	readonly onNotification?: (notification: SubagentNotification) => void;
+	readonly onSettled?: (stats: SubagentManagerMemoryStats) => Promise<void> | void;
 }
 
 export class SubagentManager {
@@ -44,11 +55,14 @@ export class SubagentManager {
 	private readonly runner: SubagentRunner;
 	private readonly maxDepth: number;
 	private readonly maxActive: number;
+	private readonly maxQueueLength: number;
 	private readonly git?: GitCommandRunner;
 	private readonly now: () => number;
 	private readonly onNotification?: (notification: SubagentNotification) => void;
+	private readonly onSettled?: (stats: SubagentManagerMemoryStats) => Promise<void> | void;
 	private readonly registry = new SubagentTypeRegistry();
 	private readonly instances = new Map<string, ManagedSubagentRecord>();
+	private readonly killedHistory: KilledSubagentHistory;
 	private seq = 0;
 
 	constructor(options: SubagentManagerOptions) {
@@ -56,9 +70,12 @@ export class SubagentManager {
 		this.runner = options.runner;
 		this.maxDepth = options.maxDepth ?? DEFAULT_MAX_SUBAGENT_DEPTH;
 		this.maxActive = options.maxActive ?? DEFAULT_MAX_ACTIVE_SUBAGENTS;
+		this.maxQueueLength = options.maxQueueLength ?? DEFAULT_MAX_QUEUE_LENGTH;
+		this.killedHistory = new KilledSubagentHistory(options.maxKilledHistory ?? DEFAULT_MAX_KILLED_HISTORY);
 		this.git = options.git;
 		this.now = options.now ?? Date.now;
 		this.onNotification = options.onNotification;
+		this.onSettled = options.onSettled;
 		if (options.discoveredSpecs && options.discoveredSpecs.length > 0) {
 			this.registry.registerDiscovered(options.discoveredSpecs);
 		}
@@ -87,6 +104,7 @@ export class SubagentManager {
 		if (!prompt) throw new Error("Subagent prompt must be non-empty.");
 
 		const parent = input.parentId ? this.instances.get(input.parentId) : undefined;
+		if (input.parentId && !parent) throw new Error(`Parent subagent '${input.parentId}' is not active or killed.`);
 		const depth = parent ? parent.depth + 1 : 1;
 		if (depth > this.maxDepth) {
 			throw new Error(`Subagent depth ${depth} exceeds max depth ${this.maxDepth}.`);
@@ -122,12 +140,16 @@ export class SubagentManager {
 
 	sendMessage(targetId: string, message: string): SubagentInstanceSnapshot {
 		const record = this.instances.get(targetId);
-		if (!record) throw new Error(`Unknown subagent '${targetId}'.`);
-		if (record.state === "killed") {
-			throw new Error(`Subagent '${targetId}' has been killed and cannot receive messages.`);
+		if (!record) {
+			if (this.killedHistory.get(targetId)) throw new Error(`Subagent '${targetId}' has been killed.`);
+			throw new Error(`Unknown subagent '${targetId}'.`);
 		}
+		if (record.state === "killed") throw new Error(`Subagent '${targetId}' has been killed.`);
 		const trimmed = message.trim();
 		if (!trimmed) throw new Error("Message to subagent must be non-empty.");
+		if (record.queue.length >= this.maxQueueLength) {
+			throw new Error(`Subagent '${targetId}' message queue limit (${this.maxQueueLength}) reached.`);
+		}
 		record.queue.push(trimmed);
 		record.updatedAt = this.now();
 		this.pumpQueue(record);
@@ -135,18 +157,20 @@ export class SubagentManager {
 	}
 
 	list(parentId?: string): SubagentInstanceSnapshot[] {
-		const out: SubagentInstanceSnapshot[] = [];
-		for (const record of this.instances.values()) {
-			if (parentId !== undefined && record.parentId !== parentId) continue;
-			if (parentId === undefined && record.parentId !== undefined) continue;
-			out.push(buildSubagentSnapshot(record));
-		}
-		return out;
+		return listDirectSnapshots(this.instances, parentId);
 	}
 
 	get(id: string): SubagentInstanceSnapshot | undefined {
 		const record = this.instances.get(id);
-		return record ? buildSubagentSnapshot(record) : undefined;
+		return record ? buildSubagentSnapshot(record) : this.killedHistory.get(id);
+	}
+
+	async reclaimIdleSessions(forceAll = false): Promise<number> {
+		return (await this.runner.evictIdle?.(forceAll)) ?? 0;
+	}
+
+	memoryStats(): SubagentManagerMemoryStats {
+		return buildManagerMemoryStats(this.instances, this.killedHistory.size, this.runner);
 	}
 
 	async waitForIdle(id: string): Promise<SubagentInstanceSnapshot> {
@@ -157,16 +181,7 @@ export class SubagentManager {
 	}
 
 	async kill(ids: readonly string[]): Promise<string[]> {
-		const toKill = new Set<string>();
-		const collect = (id: string) => {
-			if (toKill.has(id) || !this.instances.has(id)) return;
-			toKill.add(id);
-			for (const candidate of this.instances.values()) {
-				if (candidate.parentId === id) collect(candidate.id);
-			}
-		};
-		for (const id of ids) collect(id);
-
+		const toKill = collectKillSubtree(this.instances, ids);
 		const killed: string[] = [];
 		for (const id of toKill) {
 			const record = this.instances.get(id);
@@ -178,19 +193,24 @@ export class SubagentManager {
 			await record.activeTask?.catch(() => {});
 			await Promise.resolve(this.runner.disposeInstance?.(id)).catch(() => {});
 			if (!(await cleanupSubagentWorkspace(record.workspace, this.git))) record.keptWorkspace = record.workspace.cwd;
+			this.killedHistory.record(buildSubagentSnapshot(record));
+			this.instances.delete(id);
 			killed.push(id);
 		}
 		return killed;
 	}
 
+	getKeptWorkspace(id: string): string | undefined {
+		return this.killedHistory.getKeptWorkspace(id) ?? this.get(id)?.keptWorkspace;
+	}
+
 	async killAll(): Promise<string[]> {
-		const liveIds = [...this.instances.values()].filter((r) => r.state !== "killed").map((r) => r.id);
-		return this.kill(liveIds);
+		return this.kill([...this.instances.values()].filter((r) => r.state !== "killed").map((r) => r.id));
 	}
 
 	private countActive(): number {
 		let count = 0;
-		for (const record of this.instances.values()) if (record.state !== "killed") count += 1;
+		for (const r of this.instances.values()) if (r.state !== "killed") count += 1;
 		return count;
 	}
 
@@ -247,23 +267,12 @@ export class SubagentManager {
 		};
 		const task = run().finally(() => {
 			if (record.activeTask === task) record.activeTask = undefined;
+			void Promise.resolve(this.onSettled?.(this.memoryStats())).catch(() => {});
 		});
 		record.activeTask = task;
 	}
 
 	private notify(record: ManagedSubagentRecord, state: "idle" | "failed", content: string): void {
-		try {
-			this.onNotification?.({
-				subagentId: record.id,
-				role: record.role,
-				typeName: record.spec.name,
-				state,
-				content,
-				turns: record.turns,
-				timestamp: this.now(),
-			});
-		} catch {
-			// Notification sink failures must never crash worker settlement.
-		}
+		emitSubagentNotification(this.onNotification, record, state, content, this.now());
 	}
 }
